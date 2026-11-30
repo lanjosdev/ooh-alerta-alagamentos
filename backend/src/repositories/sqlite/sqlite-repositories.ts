@@ -1,0 +1,34 @@
+import type { DatabaseSync } from 'node:sqlite'
+import type { CgeFloodingSnapshotRepository } from '../cge-flooding-snapshot-repository.js'
+import type { CollectorRunRepository } from '../collector-run-repository.js'
+import type { InmetAlertSnapshotRepository } from '../inmet-alert-snapshot-repository.js'
+import type { IssuedForecastRepository } from '../issued-forecast-repository.js'
+import type { SigrcOccurrenceRepository } from '../sigrc-occurrence-repository.js'
+import type { StationReadingRepository } from '../station-reading-repository.js'
+import { SqliteCgeFloodingSnapshotRepository } from './sqlite-cge-flooding-snapshot-repository.js'
+import { SqliteCollectorRunRepository } from './sqlite-collector-run-repository.js'
+import { SqliteInmetAlertSnapshotRepository } from './sqlite-inmet-alert-snapshot-repository.js'
+import { SqliteIssuedForecastRepository } from './sqlite-issued-forecast-repository.js'
+import { SqliteSigrcOccurrenceRepository } from './sqlite-sigrc-occurrence-repository.js'
+import { SqliteStationReadingRepository } from './sqlite-station-reading-repository.js'
+
+/** Repositórios da camada de armazenamento única, todos sobre a mesma conexão SQLite. */
+export interface StorageRepositories {
+  collectorRuns: CollectorRunRepository
+  sigrcOccurrences: SigrcOccurrenceRepository
+  cgeFloodingSnapshots: CgeFloodingSnapshotRepository
+  stationReadings: StationReadingRepository
+  inmetAlerts: InmetAlertSnapshotRepository
+  issuedForecasts: IssuedForecastRepository
+}
+
+export function createSqliteRepositories(db: DatabaseSync): StorageRepositories {
+  return {
+    collectorRuns: new SqliteCollectorRunRepository(db),
+    sigrcOccurrences: new SqliteSigrcOccurrenceRepository(db),
+    cgeFloodingSnapshots: new SqliteCgeFloodingSnapshotRepository(db),
+    stationReadings: new SqliteStationReadingRepository(db),
+    inmetAlerts: new SqliteInmetAlertSnapshotRepository(db),
+    issuedForecasts: new SqliteIssuedForecastRepository(db),
+  }
+}
