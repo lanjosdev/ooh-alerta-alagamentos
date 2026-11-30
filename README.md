@@ -87,6 +87,8 @@ npm run dev
 | `OVERPASS_URLS` | `maps.mail.ru,overpass-api.de,overpass.private.coffee` | Lista de mirrors Overpass API separados por vírgula |
 | `NOMINATIM_USER_AGENT` | `ooh-alerta-alagamentos/0.2 (...)` | Header `User-Agent` enviado ao Nominatim e Overpass |
 | `STORAGE_PATH` | `./data/ooh-alerta.sqlite` | Arquivo SQLite da camada de armazenamento única (relativo a `backend/` ou absoluto) |
+| `EVIDENCE_ROUTINE_ENABLED` | `true` | Liga a rotina de evidências da cidade (B-47 v1): estações CGE, intensidade recente, quarentena e estabilidade |
+| `EVIDENCE_ROUTINE_INTERVAL_SECONDS` | `300` | Intervalo do ciclo da rotina de evidências (mínimo 60 s) |
 
 ### Endpoints Principais (com `npm run dev`)
 

@@ -1,6 +1,6 @@
 # 06 — Decisão: Horizonte de Risco em Horas e Critérios Antialarmismo
 
-> **Status:** Decisão de escopo fechada (horizonte e princípios). Correções e critérios de implementação estão propostos.
+> **Status:** Decisão de escopo fechada (horizonte e princípios). A etapa 1 do roadmap (30/11/2026) implementou C1 a C4, C6, C7 (em memória) e C9, e C5 de forma provisória; C10 e C11 seguem para as etapas 3 e 4 (seção 2.3).
 > **Relacionados:** [01 — Viabilidade](./01-analise-briefing-e-viabilidade.md) · [03 — Escopo da PoC](./03-escopo-poc-player-dooh.md) · [04 — Vias Vizinhas](./04-escopo-alertas-vias-vizinhas.md) · [05 — Fontes em Tempo Real](./05-avaliacao-fontes-tempo-real.md)
 
 ---
@@ -36,6 +36,22 @@
 | A10 | **Alertas sem prazo de validade.** Não há regra para quanto tempo vale um "provável" sem confirmação, nem um "confirmado" que o CGE demora a encerrar. | Peça presa em alerta após o fim do evento. | — (regra a criar) |
 | A11 | **Ausência de histórico pode ser lida como ausência de risco.** A subnotificação do CGE só aparece como aviso de interface (docs/08). | Ruas residenciais pouco monitoradas parecem seguras. | — (regra a criar) |
 
+### 2.3 Situação após a etapa 1 (30/11/2026)
+
+| # | Situação | Como |
+| :--- | :--- | :--- |
+| A1 | **Resolvida** (B-02) | Vigência `inicio`–`fim` checada no momento da avaliação; aviso futuro só na aba técnica (`inEffect: false`) |
+| A2 | **Resolvida** (B-03) | Só eventos de chuva contam (`rainRelated`); baixa umidade, calor e ventos não alteram nível nem texto |
+| A3 | **Resolvida** (B-05) | "Perigo Potencial" só reforça o texto; "Perigo" e acima, vigente e de chuva, leva no máximo a ATENÇÃO |
+| A4 | **Parcial** | A ocorrência só eleva quando está numa via da cena (ou no bairro da região), na mesma zona do CGE. A vizinhança por distância fica para o B-19 |
+| A5 | **Resolvida** (B-07) | Mancha de água só em via com ocorrência próxima; contorno ou hachura do risco no B-27 |
+| A6 | **Resolvida** (B-05) | Previsão de grade sozinha fica em ATENÇÃO e o texto fala em chuva |
+| A7 | **Resolvida em memória** (B-06 v1) | Confirmação e histerese por evidência; o estado se perde no reinício (versão completa na etapa 4) |
+| A8 | **Resolvida** (B-05) | Classes de evidência: só modelo + observação local ou ocorrência próxima passam de ATENÇÃO |
+| A9 | **Resolvida** (B-46) | Intensidade recente com decaimento, calculada pela rotina de evidências (B-47 v1) |
+| A10 | Aberta | Validade do provável e prazo máximo do confirmado (B-44, etapa 4) |
+| A11 | Aberta | Histórico só aumenta (B-17, B-44); hoje o peso histórico só entra no score |
+
 ---
 
 ## 3. Critérios Antialarmismo (Propostos)
@@ -66,13 +82,13 @@
 
 ## 5. Critérios de Aceite (Propostos)
 
-- [ ] Um aviso INMET com `inicio` no futuro não altera a severidade nem o texto da peça.
-- [ ] Um aviso INMET de evento não relacionado a chuva (ex.: baixa umidade) não altera a severidade nem o texto da peça.
-- [ ] Um sinal isolado (só previsão, ou só aviso INMET) nunca eleva a peça acima de ATENÇÃO.
-- [ ] No nível ATENÇÃO, a peça não desenha mancha de alagamento sem evidência local, e o texto fala em previsão de chuva, não em alagamento.
-- [ ] A severidade não oscila entre ciclos consecutivos sem mudança sustentada das evidências.
-- [ ] Nenhum texto da peça promete antecedência em minutos.
-- [ ] A chuva observada usa a intensidade recente; garoa acumulada sem chuva atual não sustenta ALERTA.
+- [x] Um aviso INMET com `inicio` no futuro não altera a severidade nem o texto da peça.
+- [x] Um aviso INMET de evento não relacionado a chuva (ex.: baixa umidade) não altera a severidade nem o texto da peça.
+- [x] Um sinal isolado (só previsão, ou só aviso INMET) nunca eleva a peça acima de ATENÇÃO.
+- [x] No nível ATENÇÃO, a peça não desenha mancha de alagamento sem evidência local, e o texto fala em previsão de chuva, não em alagamento.
+- [x] A severidade não oscila entre ciclos consecutivos sem mudança sustentada das evidências (em memória; persistência na etapa 4).
+- [x] Nenhum texto da peça promete antecedência em minutos.
+- [x] A chuva observada usa a intensidade recente; garoa acumulada sem chuva atual não sustenta ALERTA.
 - [ ] Provável e confirmado têm prazo de validade definido e testado.
 - [ ] A ausência de histórico não reduz o peso de nenhum trecho.
-- [ ] Os gates obrigatórios do `backend/` e do `frontend/` passam com código de saída `0`.
+- [x] Os gates obrigatórios do `backend/` e do `frontend/` passam com código de saída `0` (etapa 1: o frontend não mudou).
