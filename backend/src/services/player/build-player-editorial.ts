@@ -1,5 +1,6 @@
 import type { SourceExecutionStatus } from '../alerts/alert-types.js'
 import type { OohAlertDecision } from '../alerts/alert-types.js'
+import { listActiveStreets } from '../alerts/occurrence-proximity.js'
 import type { PlayerEditorialContent } from './player-types.js'
 
 export interface BuildPlayerEditorialInput {
@@ -72,17 +73,26 @@ function buildSourcesLabel(input: BuildPlayerEditorialInput): string {
   return labels.length > 0 ? `Dados ${labels.join(' / ')}` : 'Dados OSM / Monitoramento OOH'
 }
 
+/**
+ * Textos do Player (B-04, critérios C1 e C6 do docs/06): escala de horas e linguagem proporcional
+ * ao nível e à origem da evidência. ATENÇÃO fala em chuva, nunca em alagamento; só ocorrência
+ * próxima (via da cena) cita alagamento.
+ */
 export function buildPlayerEditorial(input: BuildPlayerEditorialInput): PlayerEditorialContent {
   const { decision, corridorNameOverride } = input
   const corridorName = corridorNameOverride ?? decision.location.name
   const { telemetryModeLabel, telemetryStatusPill } = buildTelemetryLabels(decision)
   const sourcesLabel = buildSourcesLabel(input)
 
-  const activeCount = decision.flooding.activeInZoneCount
-  const impassableCount = decision.flooding.impassableInZoneCount
+  const activeStreets = listActiveStreets(decision.flooding.nearbyPoints, 2)
+  const streetsText = activeStreets.join(' e ')
   const rainProb = decision.forecast
     ? Math.round(decision.forecast.maxRainProbabilityNext2hPercent)
     : null
+  const countedAlerts = decision.officialAlerts.filter((alert) => alert.countsForRisk)
+  const inmetNote =
+    countedAlerts.length > 0 ? ` Aviso INMET de ${countedAlerts[0].title} em vigor.` : ''
+  const observation = decision.flooding.stationObservation
 
   let headline: string
   let riskWindowLabel: string
@@ -90,38 +100,44 @@ export function buildPlayerEditorial(input: BuildPlayerEditorialInput): PlayerEd
 
   switch (decision.severityLevel) {
     case 3:
-      headline =
-        impassableCount > 0 ? 'ALAGAMENTO INTRANSITÁVEL NA VIA' : 'ALERTA CRÍTICO DE ALAGAMENTO'
-      riskWindowLabel =
-        impassableCount > 0
-          ? 'Via com bloqueio por alagamento'
-          : 'Risco crítico nas próximas 2h'
+      headline = 'ALAGAMENTO INTRANSITÁVEL'
+      riskWindowLabel = 'Via com bloqueio por alagamento'
       statusNote =
-        activeCount > 0
-          ? `${activeCount} ocorrência(s) ativa(s) na região. Evite trechos baixos e busque rotas alternativas.`
-          : 'Chuva intensa com potencial imediato de alagamento. Evite deslocamentos em áreas críticas.'
+        activeStreets.length > 0
+          ? `${streetsText} intransitável: busque rotas alternativas.`
+          : 'Alagamento intransitável registrado na região: busque rotas alternativas.'
       break
 
     case 2:
-      headline = 'ALERTA DE CHUVA E ALAGAMENTO'
-      riskWindowLabel =
-        activeCount > 0 ? 'Alagamento ativo na região' : 'Risco elevado nas próximas 2h'
-      statusNote =
-        activeCount > 0
-          ? `${activeCount} ponto(s) ativo(s) transitável(is) na região. Redobre a atenção no corredor.`
-          : rainProb !== null
-            ? `Chuva forte prevista (${rainProb}% nas próximas 2h). Atenção redobrada em pontos baixos.`
-            : 'Aviso severo vigente na região. Redobre a atenção no trânsito.'
+      if (decision.evidenceOrigin === 'observacao') {
+        headline = 'ALERTA DE CHUVA INTENSA'
+        riskWindowLabel = 'Chuva intensa agora'
+        statusNote = 'Chuva intensa agora na região. Evite áreas baixas e redobre a atenção.'
+      } else {
+        headline = 'ALAGAMENTO REGISTRADO'
+        riskWindowLabel = 'Alagamento registrado pelo CGE'
+        statusNote =
+          activeStreets.length > 0
+            ? `Alagamento em ${streetsText}. Redobre a atenção no corredor.`
+            : 'Alagamento registrado na região. Redobre a atenção no corredor.'
+      }
       break
 
     case 1:
-      headline = 'ATENÇÃO PARA CHUVA FORTE'
-      riskWindowLabel =
-        rainProb !== null ? 'Risco moderado nas próximas 2h' : 'Aviso oficial em vigor'
-      statusNote =
-        rainProb !== null
-          ? `Probabilidade de ${rainProb}% de chuva nas próximas 2h. Monitoramento contínuo do corredor.`
-          : 'Condição de atenção meteorológica ativa para o corredor monitorado.'
+      if (decision.evidenceOrigin === 'observacao') {
+        headline = 'CHUVA FORTE AGORA'
+        riskWindowLabel = 'Chuva forte agora na região'
+        statusNote = observation
+          ? `Chuva forte medida na estação ${observation.stationName ?? observation.stationId}. Monitoramento contínuo do corredor.`
+          : 'Chuva forte agora na região. Monitoramento contínuo do corredor.'
+      } else {
+        headline = 'ATENÇÃO PARA CHUVA FORTE'
+        riskWindowLabel = 'Previsão para as próximas horas'
+        statusNote =
+          rainProb !== null
+            ? `Previsão de chuva forte nas próximas horas (${rainProb}% de chance).${inmetNote}`
+            : `Previsão de chuva forte na região nas próximas horas.${inmetNote}`
+      }
       break
 
     case 0:

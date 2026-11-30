@@ -56,3 +56,21 @@ export function selectNearbyOccurrences(
     return pointNeighborhoods.some((name) => neighborhoods.includes(name))
   })
 }
+
+/** Vias das ocorrências ativas, sem repetir, priorizando as intransitáveis (texto da peça). */
+export function listActiveStreets(points: readonly FloodingPoint[], limit: number = 2): string[] {
+  const prioritized = [...points]
+    .filter((point) => point.active)
+    .sort((a, b) => Number(a.passable) - Number(b.passable))
+
+  const uniqueStreets: string[] = []
+  for (const point of prioritized) {
+    if (!uniqueStreets.includes(point.street)) {
+      uniqueStreets.push(point.street)
+    }
+    if (uniqueStreets.length >= limit) {
+      break
+    }
+  }
+  return uniqueStreets
+}

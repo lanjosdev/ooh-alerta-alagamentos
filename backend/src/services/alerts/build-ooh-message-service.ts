@@ -1,73 +1,71 @@
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { RegionForecast } from '../../providers/forecast-provider.js'
 import type { EvaluatedOfficialAlert, OohDisplayMessage, RiskEvaluation } from './alert-types.js'
+import { listActiveStreets } from './occurrence-proximity.js'
 
 export interface BuildOohMessageInput {
   locationName: string
   zone: string | null
   evaluation: RiskEvaluation
   forecast: RegionForecast | null
+  /** Só as ocorrências próximas entram no texto (as demais da zona ficam na aba técnica). */
   nearbyOccurrences: readonly FloodingPoint[]
   officialAlerts: readonly EvaluatedOfficialAlert[]
 }
 
-function selectTopActiveStreets(points: readonly FloodingPoint[], limit: number = 2): string[] {
-  const prioritized = [...points]
-    .filter((point) => point.active)
-    .sort((a, b) => Number(a.passable) - Number(b.passable))
-
-  const uniqueStreets: string[] = []
-  for (const point of prioritized) {
-    if (!uniqueStreets.includes(point.street)) {
-      uniqueStreets.push(point.street)
-    }
-    if (uniqueStreets.length >= limit) {
-      break
-    }
-  }
-
-  return uniqueStreets
-}
-
+/**
+ * Textos da peça e dos feeds (B-04, critérios C1 e C6 do docs/06):
+ * - escala de horas ("nas próximas horas"), nunca minutos nem horário exato;
+ * - linguagem proporcional ao nível e à origem: ATENÇÃO fala em chuva, nunca em alagamento;
+ *   ALERTA por chuva observada não cita via alagada; só ocorrência real cita alagamento.
+ */
 export class BuildOohMessageService {
   execute(input: BuildOohMessageInput): OohDisplayMessage {
     const { locationName, zone, evaluation, forecast, nearbyOccurrences } = input
-    const officialAlerts = input.officialAlerts.filter((alert) => alert.countsForRisk)
-    const activeStreets = selectTopActiveStreets(nearbyOccurrences, 2)
+    const countedAlerts = input.officialAlerts.filter((alert) => alert.countsForRisk)
+    const activeStreets = listActiveStreets(nearbyOccurrences, 2)
+    const streetsText = activeStreets.join(' e ')
     const rainProb = forecast ? Math.round(forecast.maxRainProbabilityNext2hPercent) : null
     const probabilityNote =
-      rainProb !== null ? ` Probabilidade de chuva nas próximas 2h: ${rainProb}%.` : ''
+      rainProb !== null ? ` Chance de chuva nas próximas horas: ${rainProb}%.` : ''
+    const inmetNote =
+      countedAlerts.length > 0
+        ? ` Aviso INMET de ${countedAlerts[0].title} (${countedAlerts[0].severity}) em vigor.`
+        : ''
 
     let headline: string
     let message: string
 
     switch (evaluation.severityLevel) {
       case 3:
-        headline = `ALERTA CRÍTICO DE ALAGAMENTO — ${locationName}`
+        headline = `ALAGAMENTO INTRANSITÁVEL — ${locationName}`
         message =
           activeStreets.length > 0
-            ? `Alagamento ativo em ${activeStreets.join(' e ')}. Evite vias alagadas e busque rotas alternativas.${probabilityNote}`
-            : `Risco crítico de chuva intensa e alagamentos em ${locationName}.${probabilityNote} Evite deslocamentos em áreas baixas.`
+            ? `${streetsText} com alagamento intransitável: busque rotas alternativas.`
+            : `Alagamento intransitável registrado na região de ${locationName}: busque rotas alternativas.`
         break
 
       case 2:
-        headline = `ALERTA DE CHUVA E ALAGAMENTO — ${locationName}`
-        message =
-          activeStreets.length > 0
-            ? `Ponto de alagamento ativo em ${activeStreets.join(' e ')}. Redobre a atenção no trânsito.${probabilityNote}`
-            : officialAlerts.length > 0
-              ? `${officialAlerts[0].title} (${officialAlerts[0].severity}) em vigor para ${locationName}.${probabilityNote}`
-              : `Condição severa de chuva prevista para ${locationName}.${probabilityNote} Evite áreas sujeitas a alagamento.`
+        if (evaluation.evidenceOrigin === 'observacao') {
+          headline = `ALERTA DE CHUVA INTENSA — ${locationName}`
+          message = `Chuva intensa agora na região de ${locationName}. Evite áreas baixas e redobre a atenção no trânsito.`
+        } else {
+          headline = `ALAGAMENTO REGISTRADO — ${locationName}`
+          message =
+            activeStreets.length > 0
+              ? `Alagamento registrado pelo CGE em ${streetsText}. Redobre a atenção no trânsito.`
+              : `Alagamento registrado na região de ${locationName}. Redobre a atenção no trânsito.`
+        }
         break
 
       case 1:
-        headline = `ATENÇÃO PARA CHUVA FORTE — ${locationName}`
-        message =
-          rainProb !== null
-            ? `Chuva prevista para ${locationName} (${rainProb}% de chance nas próximas 2h). Atenção em pontos críticos.`
-            : officialAlerts.length > 0
-              ? `${officialAlerts[0].title} (${officialAlerts[0].severity}) em vigor para ${locationName}. Atenção no trânsito.`
-              : `Monitoramento em estado de atenção para ${locationName}. Acompanhe novas atualizações.`
+        if (evaluation.evidenceOrigin === 'observacao') {
+          headline = `CHUVA FORTE AGORA — ${locationName}`
+          message = `Chuva forte agora na região de ${locationName}. Atenção no trânsito.${inmetNote}`
+        } else {
+          headline = `ATENÇÃO PARA CHUVA FORTE — ${locationName}`
+          message = `Previsão de chuva forte na região de ${locationName} nas próximas horas.${inmetNote}${probabilityNote}`
+        }
         break
 
       case 0:
@@ -75,8 +73,8 @@ export class BuildOohMessageService {
         headline = `TEMPO ESTÁVEL — ${locationName}`
         message =
           rainProb !== null
-            ? `Sem alertas críticos em ${locationName}. Chance de chuva nas próximas 2h: ${rainProb}%.`
-            : `Sem alertas ativos ou ocorrências críticas registradas para ${locationName}.`
+            ? `Sem alertas para ${locationName}.${probabilityNote}`
+            : `Sem alertas ativos para ${locationName}.`
         break
     }
 
@@ -85,7 +83,7 @@ export class BuildOohMessageService {
       `Nível ${evaluation.severityLabel} (${evaluation.riskScore}/100)`,
     ]
 
-    if (activeStreets.length > 0) {
+    if (evaluation.severityLevel >= 2 && activeStreets.length > 0) {
       subtextParts.push(`CGE-SP: ${activeStreets.join(', ')}`)
     }
     if (evaluation.simulated) {
