@@ -128,7 +128,7 @@ npm run scenarios:report            # Replay dos cenários de referência (B-35)
 npm run scenarios:record -- --scan --from=2025-12-01 --to=2026-03-31   # Varre dias candidatos
 ```
 
-O coletor grava em `STORAGE_PATH`. Ele só roda enquanto o processo estiver aberto e registra os períodos sem coleta. Detalhes em [`backend/docs/architecture.md`](./backend/docs/architecture.md) §3.
+O coletor grava em `STORAGE_PATH`. Ele só roda enquanto o processo estiver aberto e registra os períodos sem coleta. Detalhes em [`backend/docs/architecture.md`](./backend/docs/architecture.md) §3; rotina de operação local em [`docs/12-operacao-local-coletor.md`](./docs/12-operacao-local-coletor.md).
 
 ### Frontend (`cd frontend`)
 ```bash
@@ -155,6 +155,7 @@ npm run build            # Build de produção em frontend/dist/
   - [Escopo — Cadastro e Importação dos Pontos OOH da Campanha (`docs/09-escopo-cadastro-pontos-ooh.md`)](./docs/09-escopo-cadastro-pontos-ooh.md)
   - [Roadmap e Backlog Consolidado (`docs/10-roadmap-e-backlog.md`)](./docs/10-roadmap-e-backlog.md)
   - [Proposta — Matriz de Decisão do Motor de Risco por Trecho (`docs/11-matriz-decisao-motor-risco.md`)](./docs/11-matriz-decisao-motor-risco.md)
+  - [Roteiro de Operação Local do Coletor da Temporada (`docs/12-operacao-local-coletor.md`)](./docs/12-operacao-local-coletor.md)
 - [Diretrizes do Backend (`backend/AGENTS.md`)](./backend/AGENTS.md)
 - [Diretrizes do Frontend (`frontend/AGENTS.md`)](./frontend/AGENTS.md)
 - [Guia do Frontend (`frontend/README.md`)](./frontend/README.md)
