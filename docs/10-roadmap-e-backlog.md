@@ -69,7 +69,7 @@ O motor passa a raciocinar por **trecho de via** (algo como 100–300 m), e não
 - **A etapa 5** desenha o que a etapa 4 decide. O B-16 pode correr em paralelo assim que o B-15 existir.
 - **A etapa 6 fecha a prontidão para a estreia.** A calibração (B-42), o controle operacional (B-40) e o relatório (B-41) não dependem da aprovação; a importação dos pontos oficiais (B-30, B-31, B-33, B-34) sim.
 - **Cada etapa é medida contra os cenários de referência (B-35):** falso alarme e alerta perdido não podem piorar em relação à etapa anterior, com as métricas definidas no [docs/11 §8](./11-matriz-decisao-motor-risco.md).
-- **Temporada de chuvas (iniciada em dezembro):** o coletor (B-43) está em operação desde 30/11/2026, antes do motor novo e sem esperar o desenho da rotina de evidências (B-47). Ele só coleta enquanto estiver rodando (desenvolvimento local, sem servidor 24 h), e os períodos sem coleta ficam registrados. Cada dia sem coletar é dado de campo perdido para o B-35 e o B-42.
+- **Temporada de chuvas (iniciada em dezembro):** o coletor (B-43) está em operação desde 30/11/2026, antes do motor novo e sem esperar o desenho da rotina de evidências (B-47). Ele só coleta enquanto estiver rodando (desenvolvimento local, sem servidor 24 h), e os períodos sem coleta ficam registrados. A rotina de operação está no [docs/12](./12-operacao-local-coletor.md). Cada dia sem coletar é dado de campo perdido para o B-35 e o B-42.
 
 ### 2.4 Ajustes de agrupamento
 
