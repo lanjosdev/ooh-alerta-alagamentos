@@ -44,7 +44,7 @@ Para calibrar "com X mm em Y min na estação próxima, este ponto costuma alaga
 - **O coletor da temporada (B-43) passa a construir a série.** Desde 30/11/2026, guarda a cada 5 min a leitura das 32 estações listadas pelo CGE (28 da capital e 4 vizinhas).
 - **As planilhas diárias de 2010 a 2026 servem para uma calibração grosseira**: mm/dia comparados com os dias de alagamento no CGE.
 - **Ficam como itens de backlog:**
-  - coletar também o JSON do CEMADEN (10 min, 79 postos na capital), o que dobra a densidade da rede observada;
+  - coletar também o JSON do CEMADEN (10 min, 79 postos na capital), o que dobra a densidade da rede observada. **Feito em 30/11/2026 (B-48):** `https://resources.cemaden.gov.br/graficos/interativo/getJson2.php?uf=SP` (corpo JSON com `content-type: text/html`; horário `datahoraUltimovalor` em **UTC**, "DD/MM/AA HH:mm"; "-" é sem dado). As coordenadas vêm da camada de pluviômetros do mapa interativo (`https://resources.cemaden.gov.br/dados/311_24.json`, JSONP), que casa 79 de 79 postos pelo `idestacao`. Cerca de 24 postos estão parados há meses e alguns têm o relógio adiantado (até 17 min);
   - decidir se vale fazer o cadastro na PED do CEMADEN para obter histórico de alta resolução.
 
 ---
