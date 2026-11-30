@@ -92,7 +92,7 @@ Hoje a mancha **não diferencia** alerta de risco (presumido) de ocorrência rea
 
 ### 3.1 Dados e proximidade
 - **R1 — Ocorrências posicionadas:** geocodificar cada ponto CGE-SP ativo (`street` + `reference` + `neighborhood`) para uma posição ou trecho aproximado, com cache TTL longo.
-- **R2 — Vizinhança por distância:** substituir o filtro por zona CGE por um **raio de influência** a partir do ponto OOH, sem restrição de zona. **Refinamento (30/11/2026):** o conjunto avaliado é, no mínimo, **tudo o que a câmera fixa mostra** (maior área entre 9:16 e 16:9), mais uma margem para os indicadores fora do quadro (R12). Ver [docs/11 §5](./11-matriz-decisao-motor-risco.md).
+- **R2 — Vizinhança por distância:** substituir o filtro por zona CGE por um **raio de influência** a partir do ponto OOH, sem restrição de zona. **Refinamento (30/11/2026):** o conjunto avaliado é, no mínimo, **tudo o que a câmera fixa mostra** (maior área entre 9:16 e 16:9), mais uma margem para os indicadores fora do quadro (R12). **Decidido em 30/11/2026 (DEC-10):** margem de 500 m e todas as vias com nome, inclusive residenciais. Ver [docs/11 §5](./11-matriz-decisao-motor-risco.md).
 - **R3 — Raio e geometria adequados a decisões de rota:** ampliar a consulta de geometria para cobrir as vias de acesso e desvio, incluindo ocorrências dentro do raio mesmo fora do snapshot curado.
 
 ### 3.2 Decisão por via
@@ -147,7 +147,7 @@ O confirmado fica parado de propósito: o que é fato não "pisca"; o movimento 
 
 | Tema | Pergunta | Opções iniciais |
 | :--- | :--- | :--- |
-| Raio de influência | Qual distância define "vizinha relevante"? | Raio fixo (ex.: 1–2 km); raio por tipo de via; raio configurável por ativo OOH. **Proposta (docs/11 §5):** área visível na câmera fixa + margem |
+| Raio de influência | Qual distância define "vizinha relevante"? | Raio fixo (ex.: 1–2 km); raio por tipo de via; raio configurável por ativo OOH. **Decidido em 30/11/2026 (DEC-10, docs/11 §5):** área visível na câmera fixa (maior entre 9:16 e 16:9) + margem de 500 m, com todas as vias com nome |
 | Geocodificação CGE | Como posicionar ocorrências sem coordenada? | Nominatim (`street` + `reference`); interseção com geometria OSM da via pelo `neighborhood`; tabela curada de pontos recorrentes |
 | Peso alvo × vizinhas | Uma vizinha intransitável eleva a cena a `CRÍTICO`? | Máximo simples; máximo ponderado pela distância; severidade dupla (alvo / arredores). **Proposta (docs/11 §3):** trechos em risco nunca elevam a cena acima de ATENÇÃO; só provável e confirmado próximos elevam, e CRÍTICO exige ocorrência intransitável localizada no trecho |
 | Presunção no alvo | Manter a mancha presumida no alvo sem evidência? | **Decidido em 30/11/2026 (DEC-12):** sem mancha de água sem evidência local. O risco aparece como contorno ou hachura discreta no trecho suscetível; a mancha de água só existe em provável e confirmado (§3.4.1, C6 do docs/06) |

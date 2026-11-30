@@ -1,7 +1,7 @@
 # 11 — Proposta: Matriz de Decisão do Motor de Risco por Trecho
 
 > **Status:** Proposto (30/11/2026) — documento central da frente de inteligência. Consolida as regras que ligam **evidências → estado de cada trecho → nível da cena → texto e visual da peça**. Valores numéricos (limiares, prazos, raios) são **a calibrar** (DEC-22, B-35, B-42) e não estão decididos.
-> **Já decidido:** ausência de mancha de água sem evidência local (DEC-12, §4). **Etapa 1 entregue em 30/11/2026:** classes de evidência, intensidade recente, quarentena e estabilidade em memória sobre o motor por cena (§8.1). As demais seções são propostas para DEC-10, DEC-11, DEC-15 e DEC-22.
+> **Já decidido:** ausência de mancha de água sem evidência local (DEC-12, §4); conjunto avaliado (DEC-10, §5). **Etapa 1 entregue em 30/11/2026:** classes de evidência, intensidade recente, quarentena e estabilidade em memória sobre o motor por cena (§8.1). As demais seções são propostas para DEC-11, DEC-15 e DEC-22.
 > **Origem:** auditoria da documentação do motor de risco (30/11/2026), revisada após a segunda e a terceira auditorias no mesmo dia.
 > **Relacionados:** [04 — Vias Vizinhas](./04-escopo-alertas-vias-vizinhas.md) · [05 — Fontes em Tempo Real](./05-avaliacao-fontes-tempo-real.md) · [06 — Antialarmismo](./06-criterios-horizonte-e-antialarmismo.md) · [07 — GeoSampa](./07-avaliacao-geosampa-suscetibilidade.md) · [08 — Base Histórica](./08-escopo-base-historica-alagamentos.md) · [10 — Roadmap](./10-roadmap-e-backlog.md)
 
@@ -117,10 +117,12 @@ O selo sempre informa a **origem** (`evidenceOrigin`), atendendo ao C8. Quando h
 
 ---
 
-## 5. Conjunto Avaliado (proposta para DEC-10)
+## 5. Conjunto Avaliado (DEC-10, decidida em 30/11/2026)
 
 - **Mínimo:** todos os trechos **visíveis na câmera fixa** do ponto, usando a **maior área entre 9:16 e 16:9**. Uma via que aparece na peça sem ter sido avaliada parece "sem risco", o que é um erro silencioso.
-- **Mais uma margem** para ocorrências fora do quadro, exibidas como indicador de direção e distância (R12).
+- **Margem de 500 m** além do quadro para ocorrências fora da tela, exibidas como indicador de direção e distância (R12). Elas levam a cena no máximo a ATENÇÃO (§3). Nos 7 pontos curados, o quadro tem cerca de 1,1 a 1,5 km de lado (canto mais distante a ~1 km do ponto), então o conjunto alcança ~1,5 km do ponto.
+- **Tipos de via:** todas as vias **com nome**, inclusive as residenciais, que alagam e são subnotificadas pelo CGE (C11). Ficam de fora só vias sem nome, de serviço e não carroçáveis.
+- **Não confundir com o raio de proximidade** (DEC-22): o conjunto avaliado define o que é mostrado e avaliado; a "vizinha próxima", que pode levar a cena acima de ATENÇÃO, é um raio menor, ainda a calibrar.
 - **Sentido da tela (prioridade baixa):** quando a exibidora informar a face/sentido (DEC-04), priorizar no texto as vias à frente do fluxo de quem vê a tela.
 
 ---
@@ -239,7 +241,6 @@ O que explica a mudança:
 | :--- | :--- |
 | Limiares | Intensidade recente (mm em N min) que define "chuva intensa" por estação; limiar do modelo para "chuva forte" |
 | Validades | Prazo de expiração do provável e prazo máximo do confirmado sem encerramento |
-| Margem fora do quadro | Distância da margem além da câmera fixa |
 | Raio máximo da estação | Distância máxima entre estação e trecho para a observação valer como local |
 | Raio de proximidade | Distância que define "vizinha próxima" (eleva a cena acima de ATENÇÃO) |
 | Quarentena | Diferença em relação às estações vizinhas e salto entre leituras que caracterizam leitura implausível |
