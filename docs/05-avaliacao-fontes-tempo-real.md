@@ -76,6 +76,8 @@ Com isso surge uma camada intermediária de evidência: **"alagamento provável 
 
 Essas camadas se encaixam no eixo **Tipo** da linguagem visual proposta em [docs/04 (R10)](./04-escopo-alertas-vias-vizinhas.md), que passa a ter três níveis de evidência em vez de dois.
 
+> **Atualização (30/11/2026):** as regras de combinação estão na matriz de decisão do [docs/11](./11-matriz-decisao-motor-risco.md). Lá, a **suscetibilidade GeoSampa** deixa de ser fonte de risco e passa à classe **estática** (indica onde o "provável" vale, sem subir o nível por si); o **Estado de Atenção da CGE** é **observação oficial da zona**, que só reforça o texto da ATENÇÃO e não eleva acima dela, porque as zonas são macrorregiões e não localizam o trecho; e o "provável" exige estação **dentro de um raio máximo** do trecho.
+
 ---
 
 ## 5. Próximos Passos (Menor Custo Primeiro)
@@ -95,5 +97,5 @@ Essas camadas se encaixam no eixo **Tipo** da linguagem visual proposta em [docs
 | :--- | :--- |
 | Parcerias institucionais | Há caminho para parceria com Prefeitura/CET (Waze for Cities) ou acesso institucional a CEMADEN e SAISP? |
 | Orçamento | Há verba para incidentes de tráfego comerciais (TomTom/HERE) e nowcasting (Tomorrow.io)? |
-| Linguagem da peça | A peça pode exibir "alagamento provável" (inferido) com o mesmo destaque de uma ocorrência confirmada, ou ele deve ser visualmente intermediário? |
+| Linguagem da peça | A peça pode exibir "alagamento provável" (inferido) com o mesmo destaque de uma ocorrência confirmada, ou ele deve ser visualmente intermediário? **Proposta registrada** (intermediário, distinto do confirmado): [docs/04 §3.4.1](./04-escopo-alertas-vias-vizinhas.md) e DEC-15 no docs/10. |
 | Fonte de verdade | Quando o colaborativo (Waze/TomTom) e o CGE divergem, qual prevalece e por quanto tempo uma ocorrência sem confirmação permanece ativa? |

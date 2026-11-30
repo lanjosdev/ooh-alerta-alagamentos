@@ -139,6 +139,7 @@ npm run build            # Build de produção em frontend/dist/
   - [Escopo — Base Histórica de Alagamentos e Camada no Mapa Explorador (`docs/08-escopo-base-historica-alagamentos.md`)](./docs/08-escopo-base-historica-alagamentos.md)
   - [Escopo — Cadastro e Importação dos Pontos OOH da Campanha (`docs/09-escopo-cadastro-pontos-ooh.md`)](./docs/09-escopo-cadastro-pontos-ooh.md)
   - [Roadmap e Backlog Consolidado (`docs/10-roadmap-e-backlog.md`)](./docs/10-roadmap-e-backlog.md)
+  - [Proposta — Matriz de Decisão do Motor de Risco por Trecho (`docs/11-matriz-decisao-motor-risco.md`)](./docs/11-matriz-decisao-motor-risco.md)
 - [Diretrizes do Backend (`backend/AGENTS.md`)](./backend/AGENTS.md)
 - [Diretrizes do Frontend (`frontend/AGENTS.md`)](./frontend/AGENTS.md)
 - [Guia do Frontend (`frontend/README.md`)](./frontend/README.md)

@@ -3,7 +3,7 @@
 > **Status:** Proposto — decisão fechada de que o cadastro/importação **vai existir** caso o projeto seja aprovado. A geração de imagem/vídeo no servidor fica registrada apenas como **evolução futura**.
 > **Relacionados:** [03 — Escopo da PoC](./03-escopo-poc-player-dooh.md) · [04 — Vias Vizinhas](./04-escopo-alertas-vias-vizinhas.md) · [06 — Antialarmismo](./06-criterios-horizonte-e-antialarmismo.md) · [07 — GeoSampa](./07-avaliacao-geosampa-suscetibilidade.md) · [08 — Base Histórica](./08-escopo-base-historica-alagamentos.md)
 
-Se o projeto for aprovado, a lista de pontos OOH participantes será enviada pela **exibidora (JCDecaux)**, para uma campanha publicitária do Itaú (informação de contexto, sem impacto técnico). Os responsáveis pela lista provavelmente **não são técnicos**. Este documento define como esses pontos chegam ao **mesmo nível de qualidade dos 7 pontos curados** da PoC, mantendo o esforço do cliente mínimo.
+Se o projeto for aprovado, a lista de pontos OOH participantes será enviada pela **exibidora (JCDecaux)**, para uma campanha publicitária do Itaú (informação de contexto, sem impacto técnico). Os responsáveis pela lista provavelmente **não são técnicos**. A campanha roda nos relógios urbanos por **no máximo 4 meses**. Este documento define como esses pontos chegam ao **mesmo nível de qualidade dos 7 pontos curados** da PoC, mantendo o esforço do cliente mínimo. Define também como os pontos são **guardados e monitorados continuamente** (seção 5).
 
 ---
 
@@ -71,18 +71,78 @@ Se o projeto for aprovado, a lista de pontos OOH participantes será enviada pel
 | **5. Enriquecer** | Snapshot GeoSampa (manchas 5/25/100), zona e estação CGE, subprefeitura, pontos crônicos próximos e peso histórico calculado ([docs/07](./07-avaliacao-geosampa-suscetibilidade.md), [docs/08](./08-escopo-base-historica-alagamentos.md)). |
 | **6. Câmera automática** | Centro no ponto, rotação alinhada à via ou à face da tela, zoom proporcional ao raio. Ajuste manual só quando necessário. |
 | **7. Revisão humana** | Modo de revisão na aplicação, mostrando a peça de cada ponto em sequência, com status **rascunho → revisado → publicado** e alertas para casos ambíguos (encaixe incerto, via sem nome, nenhuma vizinha). |
-| **8. Publicar** | Inicialmente, JSON versionado por campanha (validação sem o limite de 7). Na Fase 2, PostGIS, como previsto no [docs/03](./03-escopo-poc-player-dooh.md), mantendo o contrato do repositório. |
+| **8. Publicar** | Gravação na camada de armazenamento única (seção 5.2), sem o limite de 7, mantendo o contrato do repositório. Para uma campanha de até 4 meses com dezenas de pontos, JSON ou SQLite bastam; PostGIS fica como evolução futura. |
 | **9. Manter** | Atualização periódica do OSM, revalidação dos pontos e histórico de versões por ponto. |
 
 **Impactos no frontend:** o contador fixo "Pontos OOH (7)" passa a ser dinâmico, o Mapa Explorador precisa de **agrupamento de marcadores** e a lista de pontos precisa de busca.
 
 ### 4.1 Paridade com o clique livre
 
-As etapas 2 a 6 devem formar **um serviço único**. O **clique livre usa o mesmo serviço, sem a revisão humana**. Isso elimina por construção a diferença atual entre catálogo e clique livre (seção 5), que passa a ser apenas "revisado" × "automático".
+As etapas 2 a 6 devem formar **um serviço único**. O **clique livre usa o mesmo serviço, sem a revisão humana**. Isso elimina por construção a diferença atual entre catálogo e clique livre (seção 6), que passa a ser apenas "revisado" × "automático".
+
+A importação da planilha passa a ser **"salvar vários pontos de uma vez"**: ela reaproveita o serviço de preparação, a camada de armazenamento, o fluxo de revisão e o monitoramento (seção 5). O que é específico da importação é só a leitura e validação da planilha, o **processamento em lote** (fila com intervalo entre chamadas e retomada, para respeitar os limites do Overpass e do GeoSampa) e a **revisão em lote** (lista com filtro por status e pendência).
 
 ---
 
-## 5. Diagnóstico: Diferença Atual entre Catálogo e Clique Livre
+## 5. Pontos Monitorados, Armazenamento e Operação da Campanha
+
+### 5.1 Como os 7 pontos funcionam hoje
+
+- **Parte fixa:** vias, via alvo, apelidos e câmera vêm de um arquivo gerado uma única vez pelo script de curadoria e embutido no código. Não se atualiza sozinho.
+- **Parte calculada na hora:** a lista de pontos (`/v1/player/assets`) e a cena (`/v1/player/scene`) recalculam o risco a cada chamada. O frontend repete as chamadas a cada 60 s **enquanto a página está aberta**.
+- **Não há rotina no backend:** com a página fechada, nada é avaliado nem guardado. Não existe histórico de estados por ponto, de que a estabilidade (C7 do [docs/06](./06-criterios-horizonte-e-antialarmismo.md)) precisa.
+- **Incluir um ponto exige mudança de código** (script, edição, troca do `.length(7)`, gates e nova versão).
+
+### 5.2 Ponto monitorado e camada de armazenamento
+
+- **Produto = acompanhamento do dia atual.** O que o cliente pede é a situação ao vivo da via alvo e das vizinhas de cada ponto. A visualização de cada ponto é **fixa** (mesmo enquadramento); mudam só os textos e as manchas. O replay histórico é **ferramenta de desenvolvimento e testes**, não funcionalidade para o cliente.
+- **Parte fixa × parte variável:** a parte fixa (mapa, câmera, vias, trechos, suscetibilidade) é preparada uma vez por ponto e guardada. A parte variável (estado de cada trecho, manchas e texto) é calculada a cada ciclo.
+- **Camada de armazenamento única** (DEC-18 no [docs/10](./10-roadmap-e-backlog.md)), usada por pontos, estados, cópias da Defesa Civil e base histórica. Para a PoC e uma campanha de até 4 meses, **JSON ou SQLite** bastam.
+- **O que é guardado e por quê:**
+
+| Necessidade | Por que precisa ser guardado |
+| :--- | :--- |
+| Salvar ponto pela tela | O ponto precisa sobreviver a reinícios e novas versões do servidor. |
+| Preparação revisada | Vias, via alvo corrigida à mão, apelidos e câmera não podem ser recalculados a cada consulta nem perder a correção manual. |
+| Monitoramento contínuo | A rotina precisa de uma lista consultável de pontos a avaliar. |
+| Estabilidade e histórico | Subir de nível só após ciclos seguidos exige lembrar o estado anterior de cada ponto. |
+| Revisão | Status rascunho → revisado → publicado e versões anteriores por ponto. |
+| Origem / campanha | Separar pontos de demonstração e cliques salvos dos pontos oficiais da campanha. |
+
+- **Clique livre não é persistido:** é consulta pontual, calculada e descartada.
+
+### 5.3 Os 7 pontos curados no armazenamento
+
+- Entram como **primeiros registros** por migração (seed), **com os dados exatamente como estão**, marcados como revisados. Recalcular só por ação explícita e nova revisão.
+- **Teste obrigatório:** a cena de cada um dos 7 pontos, no mesmo cenário de replay, é idêntica antes e depois da migração. O resultado de alerta e mancha **não muda**; ganha-se edição sem nova versão, monitoramento e histórico.
+- O seed continua **versionado no repositório**, como rede de segurança para recriar os pontos se o armazenamento falhar.
+
+### 5.4 Salvar ponto pela tela
+
+Clicar ou buscar um endereço, conferir o Preview, ajustar a via alvo se precisar, dar um nome e salvar. O ponto entra como **rascunho**, na mesma lista dos pontos curados e importados, com o campo de **origem/campanha**.
+
+### 5.5 Monitoramento contínuo
+
+- **Rotina dentro do próprio backend**, ligada e configurada por variáveis de ambiente (ex.: `MONITORING_ENABLED`, intervalo). Sobe junto com o servidor.
+- **Versão enxuta:** ciclo a cada **5 min** (alinhado ao cache do CGE), **só pontos salvos** (nunca cliques livres), guardando **só mudanças de estado e um resumo diário**. Primeiro sem tela nova: uma consulta na API com a linha do tempo do ponto.
+- **Ganhos:** prova do que o sistema fez no dia (antecedência em relação ao CGE), medição do atraso do CGE (V-01) de graça, estabilidade real, Preview instantâneo (lê resultado pronto) e fidelidade ao uso real (a tela de rua não tem ninguém clicando).
+- **Custos:** disco e escrita desprezíveis (poucos KB/dia guardando só mudanças); leitura **melhora**; fontes externas com carga baixa (CGE e INMET uma vez por ciclo para a cidade toda; pontos salvos não chamam o Overpass; GeoSampa com cache de 24 h). **O impacto real é exigir servidor ligado 24 h** (DEC-20).
+- **Desenvolvimento local:** roda enquanto o backend estiver no ar. Os **períodos sem monitoramento são registrados** e aparecem como tal na linha do tempo, sem estados inventados. Ao reiniciar, a **retomada é conservadora**: as evidências precisam de novo das confirmações de estabilidade.
+- **Estabilidade por evidência, não por ponto:** o estado estável (C7) é guardado por estação, ocorrência e célula de previsão ([docs/11 §6](./11-matriz-decisao-motor-risco.md)). Assim, clique livre, ponto salvo e ponto importado mostram o mesmo estado. O monitoramento por ponto serve à linha do tempo e ao relatório de campanha.
+
+### 5.6 Implicações da campanha de até 4 meses
+
+- **Perdem importância:** PostGIS, base de trechos da cidade inteira (pontos poucos e fixos), salvar ponto pela tela (útil no desenvolvimento, mas a lista da campanha é importada uma vez) e a camada histórica do Explorador (uso interno).
+- **Ganham importância:**
+  - **Período do ano (DEC-21):** as chuvas fortes de SP se concentram de dezembro a março. Em época seca, o estado "sem risco" (DEC-09) vira o conteúdo principal.
+  - **Calibração antes da estreia:** não há tempo de aprender durante a campanha. A base histórica do CGE e os cenários de referência servem para rodar as temporadas de chuva anteriores e ajustar limiares.
+  - **Robustez e operação:** monitoramento estável, aviso à equipe quando uma fonte falha e **controle operacional** (forçar um ponto ao estado normal, pausar alertas, corrigir um texto sem nova versão).
+  - **Hospedagem por 4 meses (DEC-20):** servidor 24 h dimensionado só para o período.
+  - **Relatório de fim de campanha:** alertas emitidos por ponto, antecedência em relação ao CGE e quantos se confirmaram, gerado a partir do registro do monitoramento.
+
+---
+
+## 6. Diagnóstico: Diferença Atual entre Catálogo e Clique Livre
 
 A **decisão de risco é calculada da mesma forma** nos dois casos (`GetPlayerSceneService` sempre chama a análise por coordenada, e o frontend envia os mesmos parâmetros de cenário). A diferença está em **quais vias são carregadas e qual é a via alvo**:
 
@@ -96,7 +156,7 @@ A **decisão de risco é calculada da mesma forma** nos dois casos (`GetPlayerSc
 
 ---
 
-## 6. Evolução Futura: Geração de Imagem/Vídeo no Servidor (Fora de Escopo)
+## 7. Evolução Futura: Geração de Imagem/Vídeo no Servidor (Fora de Escopo)
 
 Registrado apenas como possibilidade, caso os players da exibidora não aceitem HTML5. Hoje o projeto entrega a peça como **HTML5 ao vivo** e os dados como JSON/RSS, sem mídia anexada. O [docs/02](./02-pesquisa-stack-e-fontes-dados.md) (Camada 5) já previa um renderizador `Playwright + FFmpeg`.
 
@@ -109,7 +169,7 @@ Registrado apenas como possibilidade, caso os players da exibidora não aceitem 
 
 ---
 
-## 7. Decisões em Aberto
+## 8. Decisões em Aberto
 
 | Tema | Pergunta |
 | :--- | :--- |
@@ -117,11 +177,13 @@ Registrado apenas como possibilidade, caso os players da exibidora não aceitem 
 | Capacidade do player | Os players da exibidora aceitam HTML5 + WebGL + rede aberta, ou só imagem/vídeo via CMS? |
 | Precisão dos dados | A exibidora tem coordenadas e sentido/face das telas no cadastro de inventário? |
 | Revisão | Quem revisa os pontos e qual o prazo entre receber a lista e publicar? |
-| Persistência | JSON versionado na primeira campanha ou PostGIS desde o início? |
+| Persistência | JSON ou SQLite na camada de armazenamento única? (PostGIS dispensável para a campanha de até 4 meses.) |
+| Hospedagem | Onde o backend fica ligado 24 h durante os 4 meses da campanha? Obrigatório antes de demonstração ao vivo ou piloto. |
+| Período da campanha | Em que meses a campanha roda? Define o peso do estado "sem risco" e as temporadas usadas na calibração. |
 
 ---
 
-## 8. Critérios de Aceite (Propostos)
+## 9. Critérios de Aceite (Propostos)
 
 - [ ] Existe um modelo de planilha com as 4 colunas obrigatórias, as desejáveis, listas de opções e exemplo.
 - [ ] A importação valida a planilha e gera um relatório de pendências em linguagem simples.
@@ -130,4 +192,9 @@ Registrado apenas como possibilidade, caso os players da exibidora não aceitem 
 - [ ] O repositório aceita qualquer quantidade de pontos, mantendo o contrato `OohAssetRepository`.
 - [ ] O clique livre usa o mesmo serviço de preparação, e um ponto importado e um clique livre no mesmo local produzem a mesma via alvo e as mesmas vizinhas.
 - [ ] O Mapa Explorador suporta a quantidade de pontos (contador dinâmico, agrupamento e busca).
+- [ ] Os 7 pontos curados estão no armazenamento com cena idêntica à de antes da migração, e o seed segue versionado no repositório.
+- [ ] Um ponto pode ser salvo pela tela a partir de um clique ou busca, entrando como rascunho com origem/campanha.
+- [ ] O monitoramento contínuo avalia os pontos salvos a cada ciclo, registra mudanças de estado e períodos sem monitoramento, e retoma de forma conservadora após reinício.
+- [ ] Existe controle operacional para forçar um ponto ao estado normal, pausar alertas e corrigir textos sem nova versão.
+- [ ] O registro do monitoramento gera o relatório de fim de campanha.
 - [ ] Os gates obrigatórios do `backend/` e do `frontend/` passam com código de saída `0`.

@@ -92,11 +92,11 @@ Hoje a mancha **não diferencia** alerta de risco (presumido) de ocorrência rea
 
 ### 3.1 Dados e proximidade
 - **R1 — Ocorrências posicionadas:** geocodificar cada ponto CGE-SP ativo (`street` + `reference` + `neighborhood`) para uma posição ou trecho aproximado, com cache TTL longo.
-- **R2 — Vizinhança por distância:** substituir o filtro por zona CGE por um **raio de influência** a partir do ponto OOH, sem restrição de zona.
+- **R2 — Vizinhança por distância:** substituir o filtro por zona CGE por um **raio de influência** a partir do ponto OOH, sem restrição de zona. **Refinamento (30/11/2026):** o conjunto avaliado é, no mínimo, **tudo o que a câmera fixa mostra** (maior área entre 9:16 e 16:9), mais uma margem para os indicadores fora do quadro (R12). Ver [docs/11 §5](./11-matriz-decisao-motor-risco.md).
 - **R3 — Raio e geometria adequados a decisões de rota:** ampliar a consulta de geometria para cobrir as vias de acesso e desvio, incluindo ocorrências dentro do raio mesmo fora do snapshot curado.
 
 ### 3.2 Decisão por via
-- **R4 — Risco por via:** cada via relevante tem estado próprio (`confirmado-intransitavel`, `confirmado-transitavel`, `presumido`, `sem-risco`). A severidade da cena passa a ser o **máximo entre alvo e vizinhas**, preservando a origem.
+- **R4 — Risco por via:** cada trecho relevante tem estado próprio, com os **estados canônicos** do [docs/11 §2.3](./11-matriz-decisao-motor-risco.md) (`sem_risco`, `risco_moderado`, `risco_alto`, `provavel`, `confirmado_transitavel`, `confirmado_intransitavel`), que substituem os nomes propostos originalmente (`presumido`, `confirmado-*`). O nível da cena segue a matriz do [docs/11 §3](./11-matriz-decisao-motor-risco.md): trechos em risco **nunca elevam** a cena acima de ATENÇÃO; só provável e confirmado **próximos** elevam, preservando a origem.
 - **R5 — Evidência acima de presunção:** a via alvo só é pintada como alagada com evidência, ou com estilo explicitamente "presumido". A suscetibilidade GeoSampa reforça o risco, mas sozinha não equivale a ocorrência (papel detalhado em [docs/07](./07-avaliacao-geosampa-suscetibilidade.md)).
 - **R6 — Trecho, não via inteira:** quando houver posição (R1), destacar só o trecho próximo à ocorrência.
 
@@ -115,6 +115,29 @@ Hoje a mancha **não diferencia** alerta de risco (presumido) de ocorrência rea
 - **R11 — Rótulos nas vias afetadas:** marcador ou rótulo curto sobre cada ocorrência confirmada.
 - **R12 — Enquadramento e indicadores fora do quadro:** ajustar a câmera para incluir as ocorrências próximas relevantes, ou exibir indicadores de direção e distância para as que ficarem fora.
 
+#### 3.4.1 Proposta de codificação visual (recomendação para DEC-13 e DEC-15, registrada em 30/11/2026, ainda não decidida)
+
+**Princípio:** **vermelho só para o que aconteceu de fato.** Risco e provável ficam na família do azul (água); o vermelho fica reservado à ocorrência confirmada, de modo que a cor mais forte nunca aparece por causa de uma previsão (antialarmismo, [docs/06](./06-criterios-horizonte-e-antialarmismo.md)). Evitar laranja/âmbar como cor de tipo, para não confundir com a cor da marca do anunciante na peça.
+
+**Mapa, por trecho:** cada tipo é diferenciado por mais de um atributo ao mesmo tempo (cor, preenchimento, ícone e animação), para ser legível à distância e por quem tem daltonismo.
+
+| Tipo | Cor | Preenchimento | Ícone | Animação | Grau |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Risco** | azul claro | **sem mancha de água**: contorno ou hachura discreta sobre o trecho suscetível (C6 do docs/06) | nenhum | respiração lenta | no máximo **2 graus** (moderado / alto), com estilos bem distintos (ex.: contorno simples × hachura) |
+| **Provável** | azul intenso | mancha de água sólida com borda tracejada | gota | pulso moderado | um grau só |
+| **Confirmado** | vermelho | mancha sólida | marcador no ponto da ocorrência | fixo, sem pulso | **intransitável** ganha ícone de bloqueio e rótulo |
+
+O confirmado fica parado de propósito: o que é fato não "pisca"; o movimento fica para o que ainda é incerto. **A mancha de água só aparece em provável e confirmado**; o risco nunca imita água (corrigido em 30/11/2026 após auditoria, para alinhar ao C6). Ocorrência com **localização aproximada** (só pelo nome da via) aparece como rótulo/indicador, nunca como mancha na via inteira.
+
+**Estrutura da peça (de cima para baixo):**
+1. **Selo de nível da cena** (NORMAL, ATENÇÃO, ALERTA, **CRÍTICO**): calculado pela matriz de decisão do [docs/11](./11-matriz-decisao-motor-risco.md), informando a origem (ex.: "ALERTA — alagamento confirmado", "CRÍTICO — intransitável").
+2. **Mapa fixo do ponto** com as manchas por trecho conforme a tabela, e rótulos curtos nas vias com ocorrência (R11).
+3. **Legenda compacta** (R10b) mostrando **só os tipos presentes** no momento.
+4. **Texto** priorizando confirmado → provável → risco, citando as vias e o que fazer (ex.: "R. X intransitável: use a Av. Y"). Quantidade de vias: DEC-14.
+5. **Rodapé** com horário da última atualização e fonte (ex.: "CGE-SP • atualizado 15:05"), atendendo ao critério de transparência.
+
+**Validação antes de decidir:** testar duas ou três variações num quadro real do relógio (9:16) e em 16:9, olhando à distância. Incluir o caso **provável pulsando × confirmado parado**: movimento atrai mais atenção que cor, e o olhar não deve ir primeiro para o incerto. Se isso acontecer, dar ao confirmado um sinal discreto de movimento (por exemplo, no ícone).
+
 ### 3.5 Contrato da API
 - **R13 — Payload de vizinhança em `/v1/player/scene`:** expor a lista de ocorrências próximas (`streetName`, `status`, `distanceMeters`, `bearing`, `direction`, `reference`, `source`), e um estado por feature viária que substitua ou complemente `riskIntensity`. A mudança deve ser retrocompatível ou versionada, e documentada em `backend/API.md`.
 
@@ -124,12 +147,12 @@ Hoje a mancha **não diferencia** alerta de risco (presumido) de ocorrência rea
 
 | Tema | Pergunta | Opções iniciais |
 | :--- | :--- | :--- |
-| Raio de influência | Qual distância define "vizinha relevante"? | Raio fixo (ex.: 1–2 km); raio por tipo de via; raio configurável por ativo OOH |
+| Raio de influência | Qual distância define "vizinha relevante"? | Raio fixo (ex.: 1–2 km); raio por tipo de via; raio configurável por ativo OOH. **Proposta (docs/11 §5):** área visível na câmera fixa + margem |
 | Geocodificação CGE | Como posicionar ocorrências sem coordenada? | Nominatim (`street` + `reference`); interseção com geometria OSM da via pelo `neighborhood`; tabela curada de pontos recorrentes |
-| Peso alvo × vizinhas | Uma vizinha intransitável eleva a cena a `CRÍTICO`? | Máximo simples; máximo ponderado pela distância; severidade dupla (alvo / arredores) |
-| Presunção no alvo | Manter a mancha presumida no alvo sem evidência? | Remover; manter com estilo "presumido"; manter só no nível 3 |
-| Codificação visual risco × ocorrência | Qual combinação de atributos separa os tipos e os graus sem poluir o mapa P&B editorial? | Cor distinta por tipo (ex.: azul = risco, vermelho/âmbar = ocorrência); mesmo matiz com padrão diferente (tracejado × sólido); ícones ou rótulos sobre ocorrências; combinação desses atributos |
-| Animação por tipo | O fluxo/pulso animado vale para os dois tipos? | Animação só em ocorrência real; animação em ambos com ritmos diferentes; risco estático |
+| Peso alvo × vizinhas | Uma vizinha intransitável eleva a cena a `CRÍTICO`? | Máximo simples; máximo ponderado pela distância; severidade dupla (alvo / arredores). **Proposta (docs/11 §3):** trechos em risco nunca elevam a cena acima de ATENÇÃO; só provável e confirmado próximos elevam, e CRÍTICO exige ocorrência intransitável localizada no trecho |
+| Presunção no alvo | Manter a mancha presumida no alvo sem evidência? | **Decidido em 30/11/2026 (DEC-12):** sem mancha de água sem evidência local. O risco aparece como contorno ou hachura discreta no trecho suscetível; a mancha de água só existe em provável e confirmado (§3.4.1, C6 do docs/06) |
+| Codificação visual risco × ocorrência | Qual combinação de atributos separa os tipos e os graus sem poluir o mapa P&B editorial? | Cor distinta por tipo (ex.: azul = risco, vermelho/âmbar = ocorrência); mesmo matiz com padrão diferente (tracejado × sólido); ícones ou rótulos sobre ocorrências; combinação desses atributos. **Recomendação registrada em §3.4.1** |
+| Animação por tipo | O fluxo/pulso animado vale para os dois tipos? | Animação só em ocorrência real; animação em ambos com ritmos diferentes; risco estático. **Recomendação em §3.4.1:** movimento só no incerto (risco e provável), confirmado fixo |
 | Limite editorial | Quantas vias citar no texto? | 1–3 mais críticas/próximas; rotação entre ocorrências |
 | Feeds JSON/RSS | Os alertas de `/v1/alerts` e `/feed.xml` também passam a incluir vizinhas? | Sim, no mesmo contrato; só no Player |
 
