@@ -149,9 +149,9 @@ A **decisão de risco é calculada da mesma forma** nos dois casos (`GetPlayerSc
 | Aspecto | Catálogo | Clique livre |
 | :--- | :--- | :--- |
 | **Origem das vias** | Snapshot local fixo | Overpass ao vivo (raio `300 m`, limite `8 s`). Falha = zero vias, sem mancha; bloqueio de `30 s` para novos cliques fora do cache. |
-| **Via alvo** | Curada à mão, com todas as pistas do corredor | `markNearestStreetAsPrimary`: um único nome, pelo **vértice** mais próximo (não pela linha). Pode escolher transversal, alça ou pista paralela. |
-| **Vias sem nome** | Excluídas no snapshot | Viram "Via sem nome"; se o vértice mais próximo for uma alça sem nome, **todas as alças sem nome** viram via alvo, enquanto o título cita a avenida. |
-| **Apelidos para o CGE** | `aliases` por ativo | Nenhum. Ex.: OSM "Avenida Vinte e Três de Maio" × CGE "Av. 23 de Maio" não casam, e uma ocorrência real deixa de acender a via. |
+| **Via alvo** | Curada à mão, com todas as pistas do corredor | `anchorTargetCorridor` (B-08, entregue): corredor com nome mais próximo **pela distância até a linha**, com as pistas do mesmo corredor agrupadas pela chave normalizada e pelos apelidos. Confiança `ok` (≤ 30 m), `incerto` (≤ 150 m) ou `sem_via` (nenhuma pista marcada). Antes: um único nome pelo **vértice** mais próximo, que podia escolher transversal, alça ou pista paralela. |
+| **Vias sem nome** | Excluídas no snapshot | Continuam na cena como "Via sem nome", mas **nunca** viram via alvo (nem `service` nem alças sem nome). O título usa a mesma via alvo que acende as pistas. Antes, uma alça sem nome no vértice mais próximo marcava todas as alças sem nome. |
+| **Apelidos para o CGE** | `aliases` por ativo + tabela global | Tabela global (B-09, entregue): números por extenso viram dígitos na normalização (OSM "Avenida Vinte e Três de Maio" e CGE "Av. 23 de Maio" casam) e `GLOBAL_STREET_ALIASES` expande os nomes de um mesmo corredor (ex.: Marginal Pinheiros ↔ Av. das Nações Unidas). Nomes que a CGE já usou nos arredores entram com a base histórica ([docs/08](./08-escopo-base-historica-alagamentos.md)). |
 | **Câmera** | Fixa e curada | Ajustada às vias do raio de 300 m. |
 
 ---
