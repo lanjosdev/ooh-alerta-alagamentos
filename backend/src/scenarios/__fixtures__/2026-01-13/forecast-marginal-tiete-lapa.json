@@ -1,0 +1,249 @@
+{
+  "provider": "open-meteo-historical",
+  "dateIso": "2026-01-13",
+  "gridLatitude": -23.514938,
+  "gridLongitude": -46.70526,
+  "timezone": "America/Sao_Paulo",
+  "hourly": [
+    {
+      "time": "2026-01-13T00:00",
+      "precipitationProbabilityPercent": 88,
+      "precipitationMm": 1.4,
+      "rainMm": 0.2,
+      "weatherCode": 80,
+      "temperatureC": 20.8,
+      "humidityPercent": 86,
+      "isDay": false
+    },
+    {
+      "time": "2026-01-13T01:00",
+      "precipitationProbabilityPercent": 70,
+      "precipitationMm": 0.1,
+      "rainMm": 0.1,
+      "weatherCode": 51,
+      "temperatureC": 20.8,
+      "humidityPercent": 88,
+      "isDay": false
+    },
+    {
+      "time": "2026-01-13T02:00",
+      "precipitationProbabilityPercent": 38,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 20.6,
+      "humidityPercent": 89,
+      "isDay": false
+    },
+    {
+      "time": "2026-01-13T03:00",
+      "precipitationProbabilityPercent": 12,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 21.2,
+      "humidityPercent": 91,
+      "isDay": false
+    },
+    {
+      "time": "2026-01-13T04:00",
+      "precipitationProbabilityPercent": 3,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 20.6,
+      "humidityPercent": 92,
+      "isDay": false
+    },
+    {
+      "time": "2026-01-13T05:00",
+      "precipitationProbabilityPercent": 1,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 19.8,
+      "humidityPercent": 92,
+      "isDay": false
+    },
+    {
+      "time": "2026-01-13T06:00",
+      "precipitationProbabilityPercent": 0,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 19.6,
+      "humidityPercent": 90,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T07:00",
+      "precipitationProbabilityPercent": 0,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 20.1,
+      "humidityPercent": 87,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T08:00",
+      "precipitationProbabilityPercent": 0,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 21.4,
+      "humidityPercent": 79,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T09:00",
+      "precipitationProbabilityPercent": 2,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 22.4,
+      "humidityPercent": 73,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T10:00",
+      "precipitationProbabilityPercent": 22,
+      "precipitationMm": 0.2,
+      "rainMm": 0.2,
+      "weatherCode": 51,
+      "temperatureC": 22.3,
+      "humidityPercent": 73,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T11:00",
+      "precipitationProbabilityPercent": 48,
+      "precipitationMm": 0.3,
+      "rainMm": 0.3,
+      "weatherCode": 51,
+      "temperatureC": 22.7,
+      "humidityPercent": 70,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T12:00",
+      "precipitationProbabilityPercent": 65,
+      "precipitationMm": 0.2,
+      "rainMm": 0.2,
+      "weatherCode": 51,
+      "temperatureC": 23.6,
+      "humidityPercent": 68,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T13:00",
+      "precipitationProbabilityPercent": 63,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 24.8,
+      "humidityPercent": 64,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T14:00",
+      "precipitationProbabilityPercent": 53,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 26.1,
+      "humidityPercent": 59,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T15:00",
+      "precipitationProbabilityPercent": 45,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 0,
+      "temperatureC": 28.7,
+      "humidityPercent": 49,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T16:00",
+      "precipitationProbabilityPercent": 46,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 1,
+      "temperatureC": 28.7,
+      "humidityPercent": 47,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T17:00",
+      "precipitationProbabilityPercent": 51,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 2,
+      "temperatureC": 27.7,
+      "humidityPercent": 51,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T18:00",
+      "precipitationProbabilityPercent": 55,
+      "precipitationMm": 0.3,
+      "rainMm": 0,
+      "weatherCode": 51,
+      "temperatureC": 26.8,
+      "humidityPercent": 55,
+      "isDay": true
+    },
+    {
+      "time": "2026-01-13T19:00",
+      "precipitationProbabilityPercent": 57,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 26,
+      "humidityPercent": 60,
+      "isDay": false
+    },
+    {
+      "time": "2026-01-13T20:00",
+      "precipitationProbabilityPercent": 59,
+      "precipitationMm": 1.6,
+      "rainMm": 0,
+      "weatherCode": 80,
+      "temperatureC": 23.6,
+      "humidityPercent": 72,
+      "isDay": false
+    },
+    {
+      "time": "2026-01-13T21:00",
+      "precipitationProbabilityPercent": 63,
+      "precipitationMm": 0.1,
+      "rainMm": 0,
+      "weatherCode": 51,
+      "temperatureC": 21.9,
+      "humidityPercent": 74,
+      "isDay": false
+    },
+    {
+      "time": "2026-01-13T22:00",
+      "precipitationProbabilityPercent": 70,
+      "precipitationMm": 0,
+      "rainMm": 0,
+      "weatherCode": 3,
+      "temperatureC": 20.7,
+      "humidityPercent": 80,
+      "isDay": false
+    },
+    {
+      "time": "2026-01-13T23:00",
+      "precipitationProbabilityPercent": 79,
+      "precipitationMm": 0.1,
+      "rainMm": 0.1,
+      "weatherCode": 51,
+      "temperatureC": 19.8,
+      "humidityPercent": 87,
+      "isDay": false
+    }
+  ]
+}
