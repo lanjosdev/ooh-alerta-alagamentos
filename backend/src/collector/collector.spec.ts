@@ -13,6 +13,8 @@ import {
   CollectCgeFloodingsService,
   extractCgeWindowBounds,
 } from './collect-cge-floodings.js'
+import type { CemadenStationReading } from '../providers/cemaden/cemaden-client.js'
+import { CollectCemadenStationsService } from './collect-cemaden-stations.js'
 import { CollectCgeStationsService } from './collect-cge-stations.js'
 import { CollectInmetAlertsService } from './collect-inmet-alerts.js'
 import { CollectIssuedForecastsService } from './collect-issued-forecasts.js'
@@ -264,6 +266,76 @@ describe('CollectIssuedForecastsService', () => {
     const stored = await repos.issuedForecasts.listForecasts()
     expect(stored).toHaveLength(6)
     expect(stored[0].issuedAt).toBe('2026-12-01T15:00:00.000Z')
+  })
+})
+
+describe('CollectCemadenStationsService (B-48)', () => {
+  const cemadenReading = (
+    stationId: string,
+    measuredAt: string | null,
+    ibgeCode: string = '3550308',
+  ): CemadenStationReading => ({
+    stationId,
+    ibgeCode,
+    stationName: `Posto ${stationId}`,
+    measuredAt,
+    lastValueMm: 0.2,
+    acc1hMm: 1,
+    acc3hMm: 1,
+    acc6hMm: 1,
+    acc12hMm: 1,
+    acc24hMm: 1,
+    acc48hMm: 1,
+    acc72hMm: 1,
+    acc96hMm: 1,
+  })
+
+  it('guarda só a capital, sem repetir medições, e aponta postos parados e fora do catálogo', async () => {
+    const now = new Date('2026-12-01T18:05:00.000Z')
+    const fetchStateReadings = vi.fn(async () => ({
+      readings: [
+        cemadenReading('3085', '2026-12-01T18:00:00.000Z'),
+        cemadenReading('3807', '2025-05-09T16:10:00.000Z'),
+        cemadenReading('99999', '2026-12-01T18:00:00.000Z'),
+        cemadenReading('3090', null),
+        cemadenReading('3082', '2026-12-01T18:20:00.000Z'),
+        cemadenReading('13671', '2026-12-01T18:00:00.000Z', '3548708'),
+      ],
+      invalidCount: 1,
+    }))
+    const task = new CollectCemadenStationsService({
+      client: { fetchStateReadings },
+      repository: repos.cemadenReadings,
+    })
+
+    const first = await task.execute(now)
+    expect(first.itemsCount).toBe(4)
+    expect(first.message).toContain('5 postos na capital, 4 leituras novas')
+    expect(first.message).toContain('1 com horário adiantado')
+    expect(first.message).toContain('1 parados há mais de 6 h')
+    expect(first.message).toContain('1 sem horário legível')
+    expect(first.message).toContain('1 registros malformados')
+    expect(first.message).toContain('fora do catálogo (rode cemaden:stations): 99999')
+
+    const second = await task.execute(new Date('2026-12-01T18:15:00.000Z'))
+    expect(second.itemsCount).toBe(0)
+
+    const stored = await repos.cemadenReadings.listReadings()
+    expect(stored.map((item) => item.stationId).sort()).toEqual(['3082', '3085', '3807', '99999'])
+    expect(stored.every((item) => item.fetchedAt === now.toISOString())).toBe(true)
+  })
+
+  it('falha a execução quando o CEMADEN não traz nenhum posto da capital', async () => {
+    const task = new CollectCemadenStationsService({
+      client: {
+        fetchStateReadings: vi.fn(async () => ({
+          readings: [cemadenReading('13671', '2026-12-01T18:00:00.000Z', '3548708')],
+          invalidCount: 0,
+        })),
+      },
+      repository: repos.cemadenReadings,
+    })
+    await expect(task.execute(new Date())).rejects.toThrow('nenhum pluviômetro da capital')
   })
 })
 

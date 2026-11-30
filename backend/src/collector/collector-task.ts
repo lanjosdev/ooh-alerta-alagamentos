@@ -22,6 +22,8 @@ export const DEFAULT_COLLECTOR_INTERVALS_MINUTES: Record<CollectorSource, number
   'inmet-alerts': 15,
   'issued-forecasts': 60,
   'sigrc-occurrences': 360,
+  /** O CEMADEN publica uma leitura a cada 10 min. */
+  'cemaden-stations': 10,
 }
 
 function toErrorMessage(error: unknown): string {

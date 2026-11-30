@@ -1,10 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { CemadenReadingRepository } from '../cemaden-reading-repository.js'
 import type { CgeFloodingSnapshotRepository } from '../cge-flooding-snapshot-repository.js'
 import type { CollectorRunRepository } from '../collector-run-repository.js'
 import type { InmetAlertSnapshotRepository } from '../inmet-alert-snapshot-repository.js'
 import type { IssuedForecastRepository } from '../issued-forecast-repository.js'
 import type { SigrcOccurrenceRepository } from '../sigrc-occurrence-repository.js'
 import type { StationReadingRepository } from '../station-reading-repository.js'
+import { SqliteCemadenReadingRepository } from './sqlite-cemaden-reading-repository.js'
 import { SqliteCgeFloodingSnapshotRepository } from './sqlite-cge-flooding-snapshot-repository.js'
 import { SqliteCollectorRunRepository } from './sqlite-collector-run-repository.js'
 import { SqliteInmetAlertSnapshotRepository } from './sqlite-inmet-alert-snapshot-repository.js'
@@ -20,6 +22,7 @@ export interface StorageRepositories {
   stationReadings: StationReadingRepository
   inmetAlerts: InmetAlertSnapshotRepository
   issuedForecasts: IssuedForecastRepository
+  cemadenReadings: CemadenReadingRepository
 }
 
 export function createSqliteRepositories(db: DatabaseSync): StorageRepositories {
@@ -30,5 +33,6 @@ export function createSqliteRepositories(db: DatabaseSync): StorageRepositories 
     stationReadings: new SqliteStationReadingRepository(db),
     inmetAlerts: new SqliteInmetAlertSnapshotRepository(db),
     issuedForecasts: new SqliteIssuedForecastRepository(db),
+    cemadenReadings: new SqliteCemadenReadingRepository(db),
   }
 }

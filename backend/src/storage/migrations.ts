@@ -138,6 +138,28 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
       CREATE INDEX idx_issued_forecasts_asset_issued ON issued_forecasts (asset_id, issued_at);
     `,
   },
+  {
+    version: 2,
+    name: 'pluviometros-cemaden',
+    sql: `
+      CREATE TABLE cemaden_readings (
+        station_id TEXT NOT NULL,
+        measured_at TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        last_value_mm REAL,
+        acc_1h_mm REAL,
+        acc_3h_mm REAL,
+        acc_6h_mm REAL,
+        acc_12h_mm REAL,
+        acc_24h_mm REAL,
+        acc_48h_mm REAL,
+        acc_72h_mm REAL,
+        acc_96h_mm REAL,
+        PRIMARY KEY (station_id, measured_at)
+      );
+      CREATE INDEX idx_cemaden_readings_measured ON cemaden_readings (measured_at);
+    `,
+  },
 ]
 
 const appliedVersionRowSchema = z.object({ version: z.number().int() })

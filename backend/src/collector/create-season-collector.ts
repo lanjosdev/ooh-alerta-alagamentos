@@ -1,3 +1,4 @@
+import { CemadenClient } from '../providers/cemaden/cemaden-client.js'
 import { CgeSpPagesClient } from '../providers/cge-sp/cge-sp-pages.js'
 import { GeoSampaOccurrenceProvider } from '../providers/geosampa/geosampa-occurrence-provider.js'
 import { InmetAlertsProvider } from '../providers/inmet/inmet-alerts-provider.js'
@@ -5,6 +6,7 @@ import { OpenMeteoForecastProvider } from '../providers/open-meteo/open-meteo-fo
 import type { CollectorSource } from '../repositories/collector-run-repository.js'
 import { InMemoryOohAssetRepository } from '../repositories/in-memory/in-memory-ooh-asset-repository.js'
 import type { StorageRepositories } from '../repositories/sqlite/sqlite-repositories.js'
+import { CollectCemadenStationsService } from './collect-cemaden-stations.js'
 import { CollectCgeFloodingsService } from './collect-cge-floodings.js'
 import { CollectCgeStationsService } from './collect-cge-stations.js'
 import { CollectInmetAlertsService } from './collect-inmet-alerts.js'
@@ -39,6 +41,10 @@ export function createSeasonCollectorTasks(
       forecastProvider: new OpenMeteoForecastProvider(),
       assetRepository: new InMemoryOohAssetRepository(),
       repository: repositories.issuedForecasts,
+    }),
+    'cemaden-stations': new CollectCemadenStationsService({
+      client: new CemadenClient(),
+      repository: repositories.cemadenReadings,
     }),
   }
 }
