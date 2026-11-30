@@ -1,0 +1,192 @@
+# 11 — Proposta: Matriz de Decisão do Motor de Risco por Trecho
+
+> **Status:** Proposto (30/11/2026) — documento central da frente de inteligência. Consolida as regras que ligam **evidências → estado de cada trecho → nível da cena → texto e visual da peça**. Valores numéricos (limiares, prazos, raios) são **a calibrar** (DEC-22, B-35, B-42) e não estão decididos.
+> **Já decidido:** ausência de mancha de água sem evidência local (DEC-12, §4). As demais seções são propostas para DEC-10, DEC-11, DEC-15 e DEC-22.
+> **Origem:** auditoria da documentação do motor de risco (30/11/2026), revisada após a segunda e a terceira auditorias no mesmo dia.
+> **Relacionados:** [04 — Vias Vizinhas](./04-escopo-alertas-vias-vizinhas.md) · [05 — Fontes em Tempo Real](./05-avaliacao-fontes-tempo-real.md) · [06 — Antialarmismo](./06-criterios-horizonte-e-antialarmismo.md) · [07 — GeoSampa](./07-avaliacao-geosampa-suscetibilidade.md) · [08 — Base Histórica](./08-escopo-base-historica-alagamentos.md) · [10 — Roadmap](./10-roadmap-e-backlog.md)
+
+Sem uma matriz única, cada etapa do roadmap tende a reinventar a regra e o motor novo corre o risco de trocar um tipo de alarmismo por outro. Este documento é a referência para o B-20 (risco por trecho), B-23 (provável), B-24 (editorial), B-25 (payload), B-27 (visual) e para os feeds.
+
+---
+
+## 1. Classes de Evidência
+
+| Classe | Exemplos | Pode subir o nível? |
+| :--- | :--- | :--- |
+| **Modelo** | Previsão Open-Meteo, aviso INMET (vigente e pertinente) | Sim, até **ATENÇÃO** sozinho. Dois modelos **não** são duas evidências independentes. |
+| **Observação local** | Chuva medida em estação CGE **dentro do raio máximo** do trecho (**intensidade recente**, não acumulado), radar (futuro) | Sim. É a única observação que corrobora um modelo acima de ATENÇÃO. Sozinha, leva a cena no máximo a **ATENÇÃO** ("chuva forte agora na região"). |
+| **Observação oficial da zona** | "Estado de Atenção" declarado pelo CGE para a zona | **Não** eleva acima de ATENÇÃO, nem somada a um modelo: as zonas do CGE são macrorregiões e o estado é declarado com frequência no verão, o que levaria a zona inteira a ALERTA sem evidência local (problema D4/A4). Só **reforça o texto** da ATENÇÃO. |
+| **Ocorrência** | Alagamento registrado pelo CGE (ao vivo) | Sim, diretamente, quando **próxima** ao ponto (seção 3), com o teto definido pela qualidade da localização (seção 2.2). |
+| **Estática** | Suscetibilidade GeoSampa (manchas 5/25/100), histórico CGE, **ocorrências da Defesa Civil (SIGRC)** e pontos crônicos | **Não corrobora** um modelo nem sobe o nível por si. **Indica onde** o "provável" vale (trecho crônico ou suscetível) e define o **grau** do risco (seção 2.1). |
+
+O SIGRC entra como **estático**: não tem horário, nome de via nem status de trânsito e é publicado em lote ([docs/08 §3.2](./08-escopo-base-historica-alagamentos.md)), então não confirma nada ao vivo.
+
+**Regra de corroboração (C4 refinado):** acima de ATENÇÃO só com **modelo + observação local**, ou com **ocorrência** ou **provável** próximos. "Previsão + GeoSampa", "previsão + INMET" e "previsão + Estado de Atenção da zona" ficam em ATENÇÃO. A única forma de o dado estático influir no nível é **localizar** uma observação local, formando o "provável".
+
+**Histórico só aumenta (C11):** ausência de registro no histórico **nunca reduz** o peso de um trecho, por causa da subnotificação (especialmente em ruas residenciais, pouco monitoradas pelo CGE).
+
+**Leituras implausíveis:** uma leitura de estação muito acima das estações vizinhas no mesmo ciclo, ou um salto incompatível com a leitura anterior, fica em **quarentena** (não forma "provável") até ser confirmada no ciclo seguinte ou por outra estação. A estabilidade em ciclos consecutivos (C7) já atenua picos; a quarentena evita que um defeito de sensor isolado gere ALERTA.
+
+**Latência acumulada do "provável":** a quarentena (ciclo seguinte) e a estabilidade (ciclos consecutivos) se somam, e o "provável" pode levar **de 10 a 15 min** para aparecer depois do início da chuva intensa. Esse atraso é calibrado junto com a métrica de antecedência (seção 8, DEC-22).
+
+---
+
+## 2. Estado de Cada Trecho
+
+| Tipo do trecho | Quando | Grau (dentro do tipo) | Validade (C10) |
+| :--- | :--- | :--- | :--- |
+| **Sem risco** | Nenhuma evidência aplicável | — | — |
+| **Risco** | Modelo indica chuva forte nas próximas horas **e** o trecho é suscetível (estática) | **Moderado** ou **alto** (seção 2.1), com estilos bem distintos | Enquanto o modelo sustentar, com estabilidade (C7) |
+| **Provável** | **Observação local** de chuva intensa recente (estação dentro do raio máximo) sobre trecho crônico ou suscetível, sem registro CGE ainda | Um grau | **Expira** se a intensidade recente cair abaixo do limiar por N min sem renovação (a calibrar), com decaimento |
+| **Confirmado** | Ocorrência CGE ao vivo **localizada no trecho** | Transitável / **intransitável** | Até o encerramento pela fonte, **com prazo máximo** e rebaixamento quando a chuva observada cessou há X min (o CGE também atrasa o encerramento). Sem estação dentro do raio máximo, usa a estação mais próxima só para o rebaixamento |
+
+### 2.1 Grau do risco (onde o histórico pesa)
+
+| Grau | Critério |
+| :--- | :--- |
+| **Alto** | Trecho **crônico** (histórico CGE ou ocorrências SIGRC recorrentes no trecho, B-17) **ou** dentro da mancha de **5 anos** do GeoSampa |
+| **Moderado** | Trecho só dentro das manchas de **25 ou 100 anos**, sem histórico de ocorrências |
+
+O grau muda o **estilo** do trecho e a ordem em que as vias aparecem no texto; **não muda o nível da cena** (C4). Enquanto a semântica das manchas não for confirmada (V-02) e a base histórica não existir (B-17), todo trecho suscetível conta como **moderado**. O mesmo critério de recorrência define os trechos crônicos onde o "provável" vale.
+
+### 2.2 Qualidade da localização das ocorrências
+
+Uma ocorrência CGE pode estar localizada no trecho (B-14) ou casada só pelo nome da via (localização aproximada). A localização aproximada aparece como **rótulo/indicador** na via, **nunca como mancha na via inteira** (manteria o problema D11/G3), e permite que o B-20 avance antes de o B-14 estar completo. Para não recriar o D4 (ocorrência a quilômetros na mesma avenida), o teto de cada ocorrência depende da localização:
+
+| Localização da ocorrência | Efeito na cena |
+| :--- | :--- |
+| **No trecho** (B-14), dentro do raio de proximidade | Até **CRÍTICO** (intransitável) |
+| **Aproximada**, no **mesmo bairro** do ponto ou num **bairro limítrofe** | No máximo **ALERTA**, mesmo se intransitável, porque a posição é incerta |
+| **Aproximada**, em **outro bairro** | **Não eleva e não aparece na peça**; fica só na aba técnica. Como a posição é incerta, mostrá-la sugeriria um local possivelmente errado |
+
+Uma ocorrência aproximada **não tem posição**, portanto **não tem distância** até o ponto. O texto cita a via e o bairro (ex.: "Alagamento na Av. X, região de Pinheiros"), nunca uma distância.
+
+**Expectativa:** como o CRÍTICO exige localização no trecho, **até o B-14 (ou a tabela curada) ficar pronto não haverá CRÍTICO**; uma via intransitável aparece no máximo como ALERTA. É conservador e intencional, e deve ser considerado nas demonstrações.
+
+A comparação de bairro usa o `neighborhood` do `FloodingPoint`, tolerante a grafia. A lista de **bairros limítrofes** de cada ponto é gerada pelo serviço de preparação (B-32, etapa de enriquecimento do [docs/09 §4](./09-escopo-cadastro-pontos-ooh.md)), porque muitos pontos ficam em divisas (ex.: as marginais).
+
+### 2.3 Estados canônicos (contrato da API)
+
+Nomes únicos para o motor, o payload de `/v1/player/scene` (R13/B-25), os feeds e o frontend:
+
+| Campo | Valores |
+| :--- | :--- |
+| `segmentState` | `sem_risco`, `risco_moderado`, `risco_alto`, `provavel`, `confirmado_transitavel`, `confirmado_intransitavel` |
+| `location` (ocorrências) | `trecho`, `aproximada` |
+| `evidenceOrigin` (selo e aba técnica) | `previsao`, `observacao`, `observacao_zona`, `provavel`, `confirmado` |
+
+Os nomes antigos do docs/04 R4 (`presumido`, `confirmado-*`) ficam substituídos por estes.
+
+---
+
+## 3. Nível da Cena (proposta para DEC-11)
+
+O backend mantém os **4 níveis** (`NORMAL`, `ATENCAO`, `ALERTA`, `CRITICO`).
+
+| Situação no conjunto avaliado | Nível da cena |
+| :--- | :--- |
+| Nenhum modelo acima do limiar, nenhuma observação, nenhuma ocorrência | NORMAL |
+| Só modelo (com ou sem trechos em risco) | ATENÇÃO |
+| Só observação (local ou da zona), sem trecho suscetível e sem modelo | ATENÇÃO |
+| Modelo + Estado de Atenção da zona (sem observação local) | ATENÇÃO (texto reforçado) |
+| Ocorrência **localizada no trecho**, visível, mas fora do raio de proximidade | no mínimo **ATENÇÃO** |
+| Modelo + **observação local** | ALERTA |
+| Trecho **provável** na via alvo ou em vizinha próxima | ALERTA |
+| Trecho **confirmado** na via alvo ou em vizinha próxima | ALERTA (transitável) / **CRÍTICO** (intransitável, só com localização no trecho) |
+
+**Vizinha próxima:** trecho dentro do **raio de proximidade** (menor que a área avaliada, a calibrar na DEC-22). Fora desse raio, um trecho visível é exibido com seu estado e só pode levar a cena a ATENÇÃO, para que nunca apareça uma mancha vermelha com o selo NORMAL.
+
+**Regra das vizinhas:** trechos em **risco** (alvo ou vizinhas) **nunca elevam a cena acima de ATENÇÃO**; só **provável** e **confirmado** próximos elevam. Isso evita que, com mais vizinhas avaliadas, quase sempre exista algum trecho em risco e a peça viva em alerta.
+
+---
+
+## 4. Saída na Peça (texto, selo e visual)
+
+| Situação | Selo | Texto (exemplos, a calibrar com DEC-14) | Visual dos trechos (ver docs/04 §3.4.1) |
+| :--- | :--- | :--- | :--- |
+| NORMAL | NORMAL | Conteúdo do estado "sem risco" (DEC-09) | Mapa limpo |
+| ATENÇÃO por previsão | ATENÇÃO — previsão | "Previsão de chuva forte nas próximas horas" | **Sem mancha de água** (C6, DEC-12). Risco só como **contorno/hachura discreta** nos trechos suscetíveis |
+| ATENÇÃO por observação ou Estado de Atenção | ATENÇÃO — chuva agora | "Chuva forte agora na região" / "CGE em estado de atenção na zona" | Igual à linha anterior |
+| ATENÇÃO por ocorrência fora da proximidade (localizada no trecho) | ATENÇÃO — alagamento próximo | "Alagamento a 1,2 km na Av. X" (R9) | Confirmado com seu estilo, se visível; indicador de direção e distância, se fora do quadro |
+| ALERTA por modelo + observação local | ALERTA — chuva intensa | "Chuva intensa agora na região" (sem citar via como alagada) | Sem mancha de água; risco como contorno/hachura |
+| ALERTA por provável | ALERTA — provável | "Chuva intensa agora. R. X costuma alagar: evite" | Mancha de água do provável |
+| ALERTA por confirmado (transitável ou aproximado) | ALERTA — confirmado | "Alagamento na R. X" / se aproximado: "Alagamento na Av. X, região de Pinheiros" (sem distância) | Mancha vermelha no trecho; rótulo/indicador se aproximado |
+| CRÍTICO | CRÍTICO — intransitável | "R. X intransitável: use a Av. Y" | Confirmado intransitável com ícone de bloqueio e rótulo |
+
+O selo sempre informa a **origem** (`evidenceOrigin`), atendendo ao C8. Quando houver mais de uma origem, prevalece a mais forte (confirmado → provável → observação → previsão).
+
+---
+
+## 5. Conjunto Avaliado (proposta para DEC-10)
+
+- **Mínimo:** todos os trechos **visíveis na câmera fixa** do ponto, usando a **maior área entre 9:16 e 16:9**. Uma via que aparece na peça sem ter sido avaliada parece "sem risco", o que é um erro silencioso.
+- **Mais uma margem** para ocorrências fora do quadro, exibidas como indicador de direção e distância (R12).
+- **Sentido da tela (prioridade baixa):** quando a exibidora informar a face/sentido (DEC-04), priorizar no texto as vias à frente do fluxo de quem vê a tela.
+
+---
+
+## 6. Estabilidade por Evidência
+
+- A estabilidade (C7) é guardada **por evidência da cidade** (por estação, por ocorrência CGE, por célula de previsão), e não por ponto OOH.
+- Consequência: **clique livre, ponto salvo e ponto importado** herdam o mesmo estado estável. A retomada após reinício depende só das evidências, não de cada ponto.
+- **Coletor da temporada (B-43):** guarda os dados brutos (leituras das estações, página de alagamentos do CGE, cópias do SIGRC). É urgente e independe do desenho do motor.
+- **Rotina de evidências da cidade (B-47):** dentro do backend, lê a cada ciclo as estações (base da intensidade recente, já que o `recentDeltaMm` só existe com leituras anteriores da mesma estação), as ocorrências e as previsões, aplica a quarentena de leituras implausíveis e guarda o estado estável de cada evidência (B-06).
+- O monitoramento por ponto (B-39) só **consome** esse resultado, para a **linha do tempo** e o **relatório de campanha**.
+
+---
+
+## 7. Um Motor, Várias Saídas
+
+- Player, feeds `/v1/alerts` e `/feed.xml` e regiões usam **o mesmo motor por trecho**; a diferença é só o formato de saída (DEC-08 decide se os feeds listam vizinhas).
+- O `simulate=` passa a ter **cenários por trecho** (ex.: provável na vizinha, confirmado intransitável no alvo).
+- **Indicador de cobertura/confiança por ponto**, na aba técnica, quando o "provável" opera com menos dados:
+  - ponto fora da área do piloto (base histórica e pontos crônicos ainda não cobertos);
+  - **nenhuma estação dentro do raio máximo**: o "provável" nunca acontece no ponto, e a cena só chega a ALERTA por ocorrência confirmada.
+
+---
+
+## 8. Métricas dos Cenários de Referência (B-35)
+
+- **Acerto:** alerta (ALERTA ou CRÍTICO) emitido até **X h antes** de uma ocorrência dentro de um raio **Y** do trecho (valores a calibrar).
+- **Falso alarme:** ALERTA ou CRÍTICO sem ocorrência no raio Y em até Z h.
+- **Alerta perdido:** ocorrência no raio Y sem ALERTA prévio.
+- **Antecedência:** tempo entre o primeiro ALERTA e o registro da ocorrência.
+- **Cansaço de alerta:** % do tempo em ATENÇÃO ou acima, por ponto. Capta a "peça que vive em atenção", risco típico do verão.
+- **Falso alarme só onde o CGE monitora:** por causa da subnotificação, ausência de ocorrência em trecho não monitorado não conta como falso alarme.
+- Regra de regressão: falso alarme, alerta perdido e cansaço de alerta não pioram entre etapas.
+
+---
+
+## 9. Decisões em Aberto
+
+| Tema | Pergunta |
+| :--- | :--- |
+| Limiares | Intensidade recente (mm em N min) que define "chuva intensa" por estação; limiar do modelo para "chuva forte" |
+| Validades | Prazo de expiração do provável e prazo máximo do confirmado sem encerramento |
+| Margem fora do quadro | Distância da margem além da câmera fixa |
+| Raio máximo da estação | Distância máxima entre estação e trecho para a observação valer como local |
+| Raio de proximidade | Distância que define "vizinha próxima" (eleva a cena acima de ATENÇÃO) |
+| Quarentena | Diferença em relação às estações vizinhas e salto entre leituras que caracterizam leitura implausível |
+| Métricas | Valores de X, Y e Z das métricas de acerto |
+
+Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md).
+
+---
+
+## 10. Critérios de Aceite (Propostos)
+
+- [ ] Nenhuma combinação só de modelos, dados estáticos e Estado de Atenção da zona eleva a cena acima de ATENÇÃO.
+- [ ] Observação de estação fora do raio máximo não forma "provável".
+- [ ] Leitura implausível de uma estação isolada não forma "provável" antes de ser confirmada.
+- [ ] Ocorrência com localização aproximada em outro bairro não eleva a cena e não aparece na peça; no mesmo bairro ou em bairro limítrofe, não passa de ALERTA e o texto não cita distância.
+- [ ] CRÍTICO só ocorre com ocorrência intransitável localizada no trecho.
+- [ ] Uma ocorrência confirmada visível no mapa nunca aparece com o selo NORMAL.
+- [ ] No nível ATENÇÃO, e no ALERTA por modelo + observação, a peça não desenha mancha de água.
+- [ ] O provável expira sem renovação da observação; o confirmado tem prazo máximo.
+- [ ] A chuva observada usa intensidade recente, não o acumulado do período.
+- [ ] Ausência de histórico nunca reduz o peso de um trecho; o grau do risco segue a seção 2.1.
+- [ ] Todo trecho visível na câmera fixa é avaliado.
+- [ ] Trechos em risco nunca elevam a cena acima de ATENÇÃO.
+- [ ] Clique livre e ponto salvo no mesmo local, no mesmo instante, mostram o mesmo estado.
+- [ ] O payload, os feeds e o frontend usam os estados canônicos da seção 2.3.
+- [ ] Cada situação da seção 4 tem selo, texto e visual definidos.

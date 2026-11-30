@@ -127,7 +127,8 @@ Clicar ou buscar um endereço, conferir o Preview, ajustar a via alvo se precisa
 - **Versão enxuta:** ciclo a cada **5 min** (alinhado ao cache do CGE), **só pontos salvos** (nunca cliques livres), guardando **só mudanças de estado e um resumo diário**. Primeiro sem tela nova: uma consulta na API com a linha do tempo do ponto.
 - **Ganhos:** prova do que o sistema fez no dia (antecedência em relação ao CGE), medição do atraso do CGE (V-01) de graça, estabilidade real, Preview instantâneo (lê resultado pronto) e fidelidade ao uso real (a tela de rua não tem ninguém clicando).
 - **Custos:** disco e escrita desprezíveis (poucos KB/dia guardando só mudanças); leitura **melhora**; fontes externas com carga baixa (CGE e INMET uma vez por ciclo para a cidade toda; pontos salvos não chamam o Overpass; GeoSampa com cache de 24 h). **O impacto real é exigir servidor ligado 24 h** (DEC-20).
-- **Desenvolvimento local:** roda enquanto o backend estiver no ar. Os **períodos sem monitoramento são registrados** e aparecem como tal na linha do tempo, sem estados inventados. Ao reiniciar, a **retomada é conservadora**: o ponto precisa de novo das confirmações de estabilidade.
+- **Desenvolvimento local:** roda enquanto o backend estiver no ar. Os **períodos sem monitoramento são registrados** e aparecem como tal na linha do tempo, sem estados inventados. Ao reiniciar, a **retomada é conservadora**: as evidências precisam de novo das confirmações de estabilidade.
+- **Estabilidade por evidência, não por ponto:** o estado estável (C7) é guardado por estação, ocorrência e célula de previsão ([docs/11 §6](./11-matriz-decisao-motor-risco.md)). Assim, clique livre, ponto salvo e ponto importado mostram o mesmo estado. O monitoramento por ponto serve à linha do tempo e ao relatório de campanha.
 
 ### 5.6 Implicações da campanha de até 4 meses
 

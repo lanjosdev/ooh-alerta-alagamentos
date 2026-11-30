@@ -1,8 +1,8 @@
 # 10 — Roadmap e Backlog Consolidado
 
 > **Status:** Documento vivo — **ponto de entrada para planos de implementação**. Revisar sempre que uma decisão for tomada ou uma investigação concluída.
-> **Última revisão:** 27/11/2026.
-> **Consolida:** [04](./04-escopo-alertas-vias-vizinhas.md) · [05](./05-avaliacao-fontes-tempo-real.md) · [06](./06-criterios-horizonte-e-antialarmismo.md) · [07](./07-avaliacao-geosampa-suscetibilidade.md) · [08](./08-escopo-base-historica-alagamentos.md) · [09](./09-escopo-cadastro-pontos-ooh.md)
+> **Última revisão:** 30/11/2026 (incorpora as três rodadas de auditoria da documentação do motor de risco).
+> **Consolida:** [04](./04-escopo-alertas-vias-vizinhas.md) · [05](./05-avaliacao-fontes-tempo-real.md) · [06](./06-criterios-horizonte-e-antialarmismo.md) · [07](./07-avaliacao-geosampa-suscetibilidade.md) · [08](./08-escopo-base-historica-alagamentos.md) · [09](./09-escopo-cadastro-pontos-ooh.md) · [11](./11-matriz-decisao-motor-risco.md)
 
 Este documento reúne em um só lugar o backlog deduplicado, a ordem sugerida, as dependências, as decisões pendentes e as investigações de validação. Os detalhes de cada item continuam nos documentos de origem; aqui ficam só a referência e o encadeamento.
 
@@ -50,11 +50,11 @@ O motor passa a raciocinar por **trecho de via** (algo como 100–300 m), e não
 
 | # | Etapa | Itens | Entrega | Decisões antes de começar |
 | :-: | :--- | :--- | :--- | :--- |
-| **0** | **Medição, armazenamento e coleta urgente** | B-36, B-01, B-35; investigações V-02, V-03, V-07, V-08 | Camada de armazenamento única definida, cópias periódicas da camada da Defesa Civil rodando, dúvidas sobre as fontes resolvidas e um conjunto de dias reais para testar | DEC-18 |
-| **1** | **Antialarmismo no motor atual** | B-02 a B-07 (B-06 na primeira versão, em memória) | Menos falso alarme já na próxima versão, sem mudar a arquitetura | DEC-12 |
+| **0** | **Medição, armazenamento e coleta urgente** | B-36, B-43 (inclui B-01), B-35; investigações V-01, V-02, V-03, V-07, V-08, V-09 | Camada de armazenamento única definida, coletor da temporada de chuvas rodando (cópias da Defesa Civil, página de alagamentos do CGE e leituras das estações), dúvidas sobre as fontes resolvidas e um conjunto de dias reais com métricas definidas para testar | DEC-18 |
+| **1** | **Antialarmismo no motor atual** | B-02 a B-07 (B-06 na primeira versão; B-07 só remove a mancha sem evidência), B-47 (primeira versão, em memória), B-46 | Menos falso alarme já na próxima versão, sem mudar a arquitetura | — (DEC-12 decidida em 30/11/2026) |
 | **2** | **Trechos, suscetibilidade e pontos salvos** | B-08, B-09, B-12, B-11, B-21, B-22 (recorte, backend), B-32, B-37, B-38 | Cada cena passa a ter a lista de trechos (alvo e vizinhos) com a suscetibilidade graduada do GeoSampa; clique livre e catálogo usam o mesmo serviço de preparação; os 7 pontos vivem no armazenamento e novos pontos podem ser salvos pela tela | DEC-10 |
 | **3** | **Base histórica e localização** | B-13, B-14 (piloto nos 7 pontos), B-15, B-17 | Ocorrências do CGE e da Defesa Civil posicionadas nos trechos, pontos crônicos e peso histórico calculado | DEC-19 |
-| **4** | **Motor de evidência por trecho e monitoramento** | B-18, B-19, B-20, B-23, B-39 (com a versão completa do B-06) | Cada trecho recebe tipo (risco, provável ou confirmado), grau e origem. A severidade da cena passa a ser o máximo entre os trechos. Os pontos salvos são avaliados continuamente, com linha do tempo de estados | DEC-11, DEC-15 |
+| **4** | **Motor de evidência por trecho e monitoramento** | B-18, B-19, B-20, B-23, B-44, B-45, B-39 (com as versões completas do B-06 e do B-47) | Cada trecho recebe estado canônico (risco moderado/alto, provável ou confirmado), origem e validade, seguindo a matriz de decisão ([docs/11](./11-matriz-decisao-motor-risco.md)). Trechos em risco nunca elevam a cena acima de ATENÇÃO; o teto de cada ocorrência depende da qualidade da localização. Um motor só para Player e feeds. Os pontos salvos são avaliados continuamente, com linha do tempo de estados | DEC-11, DEC-15 |
 | **5** | **Saída na peça DOOH** | B-25, B-24, B-27, B-28, B-29, B-22 (desenho, frontend) | Mancha só nos trechos afetados, dois eixos visuais, legenda, rótulos nas vias e texto citando as vizinhas | DEC-13, DEC-14 |
 | **6** | **Prontidão para a campanha** | B-42, B-40, B-41; B-30, B-31, B-33, B-34 (após aprovação) | Limiares calibrados com temporadas de chuva anteriores, controle operacional, relatório de fim de campanha e importação dos pontos oficiais | DEC-01, DEC-09, DEC-20, DEC-21 |
 | ↳ | **Camada histórica no Explorador** | B-16 | Linhas cinzas com filtro de 6 meses a 5 anos (uso interno, prioridade baixa) | DEC-17 |
@@ -64,10 +64,11 @@ O motor passa a raciocinar por **trecho de via** (algo como 100–300 m), e não
 - **As etapas 0 e 1 começam já e andam em paralelo.** A etapa 1 é a vitória mais rápida contra o alarmismo e não depende de nada novo.
 - **A etapa 2 pode começar junto com a 1.** Ela só toca na geometria e no GeoSampa, não na lógica de alerta.
 - **A etapa 3 começa quando V-03 e V-07 forem respondidas.** O B-14 é o item de maior risco, por isso o piloto nos 7 pontos vem antes de expandir para a cidade toda.
-- **A etapa 4 precisa das etapas 2 e 3.** É o coração da aplicação.
+- **A etapa 4 precisa da etapa 2 e só em parte da etapa 3.** O B-20 começa com a localização aproximada (por nome da via, exibida como rótulo e não como mancha); o B-14 aumenta a precisão depois, sem bloquear o motor. É o coração da aplicação.
 - **A etapa 5** desenha o que a etapa 4 decide. O B-16 pode correr em paralelo assim que o B-15 existir.
 - **A etapa 6 fecha a prontidão para a estreia.** A calibração (B-42), o controle operacional (B-40) e o relatório (B-41) não dependem da aprovação; a importação dos pontos oficiais (B-30, B-31, B-33, B-34) sim.
-- **Cada etapa é medida contra os cenários de referência (B-35):** falso alarme e alerta perdido não podem piorar em relação à etapa anterior.
+- **Cada etapa é medida contra os cenários de referência (B-35):** falso alarme e alerta perdido não podem piorar em relação à etapa anterior, com as métricas definidas no [docs/11 §8](./11-matriz-decisao-motor-risco.md).
+- **Temporada de chuvas (iniciada em dezembro):** o coletor (B-43) deve rodar o quanto antes, mesmo antes do motor novo e sem esperar o desenho da rotina de evidências (B-47). Cada dia sem coletar é dado de campo perdido para o B-35 e o B-42.
 
 ### 2.4 Ajustes de agrupamento
 
@@ -75,7 +76,10 @@ O motor passa a raciocinar por **trecho de via** (algo como 100–300 m), e não
 - **B-22 é dividido em dois momentos:** o recorte geométrico do trecho entra na etapa 2 (backend) e o desenho, na etapa 5 (frontend).
 - **A DEC-18 (persistência) sobe para a etapa 0.** B-01 (cópias da Defesa Civil) e B-06 (estabilidade) já precisam guardar estado; uma camada de armazenamento única (B-36) evita que cada etapa invente sua forma de salvar.
 - **B-32 (serviço único de preparação) sobe para a etapa 2** e deixa de depender da aprovação: resolve a paridade com o clique livre e é a base dos pontos salvos e da importação.
-- **B-06 é dividido em duas versões:** em memória, só para os pontos consultados, na etapa 1; completa, guardada e alimentada pelo monitoramento contínuo (B-39), na etapa 4.
+- **B-06 é dividido em duas versões:** em memória na etapa 1; completa na etapa 4. **A estabilidade é guardada por evidência** (estação, ocorrência, célula de previsão), não por ponto, para que clique livre e pontos salvos se comportem igual ([docs/11 §6](./11-matriz-decisao-motor-risco.md)). Ela roda dentro da rotina de evidências (B-47). O monitoramento por ponto (B-39) serve à linha do tempo e ao relatório.
+- **Coleta separada do motor:** o coletor bruto (B-43) é urgente e simples; a rotina de evidências (B-47), que aplica intensidade recente, quarentena e estabilidade, acompanha o B-06 nas etapas 1 e 4. Assim a coleta não espera o desenho da estabilidade.
+- **B-07 na etapa 1 só remove a mancha sem evidência.** O contorno ou hachura do risco depende da validação visual (DEC-13) e é desenhado na etapa 5 (B-27), evitando retrabalho.
+- **A matriz de decisão ([docs/11](./11-matriz-decisao-motor-risco.md)) é pré-requisito da etapa 4:** classes de evidência, estado por trecho, validade, nível da cena (com os 4 níveis, incluindo CRÍTICO) e saída na peça.
 - **A fase 6 encolhe:** armazenamento, status de revisão e preparação passam a vir das etapas 0 e 2. Sobram a planilha, o processamento e a revisão em lote.
 - **Base de trechos da cidade inteira (F-05) e PostGIS (F-04) saem do caminho** para a campanha de até 4 meses com pontos fixos.
 
@@ -107,8 +111,9 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | ID | Item | Origem | Camada | Esforço | Status | Depende de |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
 | B-36 | **Camada de armazenamento única** (JSON ou SQLite) usada por pontos, estados do monitoramento, cópias da Defesa Civil e base histórica, com contrato de repositório | docs/09 §5.2 | backend | médio | `decisão` | DEC-18 |
+| B-43 | **Coletor da temporada de chuvas** (dados brutos): leituras periódicas das estações CGE (base de V-09 e da calibração), cópias da página de alagamentos do CGE (mede o atraso de registro e de encerramento, V-01) e cópias da camada da Defesa Civil (B-01). Não decide nada: só guarda | docs/11 §6, docs/05 §5 | backend (script) | baixo | `pronto` (pode começar em arquivo, migrando para B-36) | — |
 | B-01 | **Salvar cópias periódicas das camadas de ocorrência da Defesa Civil publicadas no GeoSampa** (WFS: `risco_ocorrencia_alagamento`, `risco_ocorrencia_inundacao`), deduplicando por `cd_identificador`. A camada parece guardar só o ano corrente: cada atualização perdida é dado que não volta. | docs/08 §3.2, §6 | backend (script) | baixo | `pronto` | — |
-| B-35 | **Cenários de referência**: conjunto de dias reais (com alagamento registrado, secos com aviso INMET, de chuva sem ocorrência) rodados via replay como teste de regressão, medindo falso alarme e alerta perdido por ponto | seção 2 | backend (testes) | médio | `pronto` | — |
+| B-35 | **Cenários de referência**: conjunto de dias reais (com alagamento registrado, secos com aviso INMET, de chuva sem ocorrência) rodados via replay como teste de regressão, medindo acerto, falso alarme (só onde o CGE monitora), alerta perdido, antecedência e **cansaço de alerta** por ponto ([docs/11 §8](./11-matriz-decisao-motor-risco.md)) | seção 2, docs/11 §8 | backend (testes) | médio | `pronto` (com valores provisórios; calibrado pela DEC-22) | — |
 
 ### Fase 1 — Correções antialarmismo de baixo custo
 
@@ -117,9 +122,11 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | B-02 | Avisos INMET só contam dentro da janela `inicio`–`fim` | A1 / C2 | backend | baixo | `pronto` | — |
 | B-03 | Avisos INMET só contam se relacionados a chuva/alagamento | A2 / C3 | backend | baixo | `pronto` | — |
 | B-04 | Textos em escala de horas ("nas próximas horas") e linguagem proporcional por nível (ATENÇÃO fala em chuva, não em alagamento) | C1 / C6 | backend | baixo | `pronto` | — |
-| B-05 | Corroboração: nenhum sinal isolado acima de ATENÇÃO | A3 / A6 / A8 / C4 | backend | médio | `pronto` | — |
-| B-06 | Estabilidade: subir após ciclos consecutivos, descer com histerese. **Primeira versão em memória** (pontos consultados, perde-se no reinício); **versão completa** guardada e alimentada pelo monitoramento (B-39) | A7 / C7 | backend | médio | `pronto` (v1) / `item` (completa) | B-39 (completa) |
-| B-07 | Mancha só com evidência local: tratar a mancha presumida na via alvo e em áreas GeoSampa sem evidência | D8 / D10 / A5 / G8 / R5 / C6 | backend + frontend | médio | `decisão` | DEC-12 |
+| B-05 | Corroboração por **classes de evidência**: nenhum sinal isolado acima de ATENÇÃO; dois modelos não somam; dado estático só qualifica | A3 / A6 / A8 / C4 | backend | médio | `pronto` | — |
+| B-46 | Chuva observada pela **intensidade recente** (`recentDeltaMm`, com decaimento) em vez do acumulado do período. O `recentDeltaMm` só existe com leituras anteriores da mesma estação, por isso depende da rotina de evidências (B-47) | A9 / C9 | backend | baixo–médio | `item` (com valores provisórios; calibrado pela DEC-22) | B-47 |
+| B-47 | **Rotina de evidências da cidade** dentro do backend: a cada ciclo lê estações, ocorrências e previsões; calcula a intensidade recente; aplica a **quarentena de leituras implausíveis**; guarda o estado estável **por evidência** (B-06). Primeira versão em memória (etapa 1); completa e guardada no armazenamento (etapa 4). O B-39 só consome esse resultado por ponto | docs/11 §1, §6 | backend | médio | `pronto` (v1) / `item` (completa) | B-36 (completa) |
+| B-06 | Estabilidade: subir após ciclos consecutivos, descer com histerese, **por evidência** (estação, ocorrência, célula de previsão), não por ponto. **Primeira versão em memória** (perde-se no reinício); **versão completa** guardada pela rotina de evidências (B-47) | A7 / C7, docs/11 §6 | backend | médio | `pronto` (v1) / `item` (completa) | B-47, B-36 (completa) |
+| B-07 | Mancha só com evidência local: **remover** a mancha de água na via alvo e em áreas GeoSampa sem evidência. O contorno ou hachura do risco fica para o B-27 (etapa 5), após a validação visual | D8 / D10 / A5 / G8 / R5 / C6 | backend + frontend | baixo–médio | `pronto` | — (DEC-12 decidida) |
 
 ### Fase 2 — Paridade catálogo × clique livre (base do serviço de preparação de pontos)
 
@@ -147,15 +154,17 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 
 | ID | Item | Origem | Camada | Esforço | Status | Depende de |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
-| B-18 | Ocorrências CGE ao vivo posicionadas (reaproveita B-14) | R1 / D3 | backend | médio | `item` | B-14 |
+| B-18 | Ocorrências CGE ao vivo posicionadas. Primeira versão por nome da via (localização aproximada, exibida como rótulo); precisão por trecho quando o B-14 estiver pronto | R1 / D3 | backend | médio | `item` | B-09 (B-14 para precisão) |
 | B-19 | Vizinhança por distância, sem filtro por zona CGE | R2 / D4 / D5 / A4 / C5 | backend | médio | `item` / `decisão` | B-18, DEC-10 |
-| B-20 | Risco por via (estado próprio por via; severidade da cena = máximo, preservando a origem) | R4 / D7 | backend | médio–alto | `item` / `decisão` | B-19, DEC-11 |
+| B-20 | Risco por trecho (estado próprio; nível da cena pela matriz do docs/11, preservando a origem). Começa com localização aproximada, sem esperar o B-14 completo | R4 / D7 / docs/11 | backend | médio–alto | `item` / `decisão` | B-19, DEC-11 |
 | B-21 | GeoSampa graduado na decisão (manchas 5/25/100, proporção da via na mancha) | G1 / G2 / G9 | backend | médio | `investigação` | V-02 |
 | B-22 | Recorte do trecho baixo da via (não pintar o segmento OSM inteiro). Recorte geométrico na etapa 2, desenho na etapa 5 | R6 / D11 / G3 | backend + frontend | médio | `item` | B-21 |
-| B-23 | Nível **"provável"**: chuva observada sobre ponto crônico / trecho suscetível | docs/05 §4, docs/07 §3 | backend | médio | `item` / `decisão` | B-17, B-21, DEC-15 |
+| B-23 | Nível **"provável"**: chuva observada (intensidade recente, estação dentro do raio máximo) sobre ponto crônico / trecho suscetível | docs/05 §4, docs/07 §3, docs/11 §2 | backend | médio | `item` / `decisão` | B-17, B-21, B-46, DEC-15 |
 | B-24 | Editorial com vias afetadas, orientação de desvio e estado normal correto | R7 / R8 / R9 / D12 / D13 / D14 | backend | médio | `item` / `decisão` | B-20, DEC-14 |
 | B-25 | Payload de vizinhança em `/v1/player/scene` + `backend/API.md` + aba Técnico | R13 | backend + frontend | médio | `item` | B-20 |
 | B-26 | Vizinhas nos feeds `/v1/alerts` e `/feed.xml` | docs/04 §4 | backend | médio | `decisão` | DEC-08, B-20 |
+| B-44 | **Validade dos estados** (provável expira sem renovação; confirmado com prazo máximo), **histórico só aumenta** e **teto por qualidade da localização** (bairro, bairro limítrofe, trecho) | A10 / A11 / C10 / C11, docs/11 §2 | backend | médio | `item` | B-20, B-47 |
+| B-45 | **Um motor, várias saídas**: Player, feeds e regiões usam o motor por trecho e os **estados canônicos** (docs/11 §2.3); `simulate=` com cenários por trecho; indicador de cobertura/confiança por ponto na aba técnica (fora do piloto ou sem estação no raio máximo) | docs/11 §7 | backend + frontend | médio | `item` | B-20 |
 
 ### Fase 5 — Linguagem visual
 
@@ -170,7 +179,7 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | ID | Item | Origem | Camada | Esforço | Status | Depende de |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
 | B-30 | Modelo de planilha + roteiro da conversa técnica com a exibidora | docs/09 §3 | produto | baixo | `aprovação` | DEC-01 |
-| B-31 | Importação, validação, relatório de pendências e **processamento em lote** (fila com intervalo e retomada) | docs/09 §4 (etapa 1), §4.1 | backend | médio | `aprovação` / `item` | DEC-01, B-30, B-32 |
+| B-31 | Importação, validação, relatório de pendências e **processamento em lote** (fila com intervalo e retomada). Ao importar, **expandir o B-14 e os pontos crônicos aos bairros dos pontos oficiais** | docs/09 §4 (etapa 1), §4.1 | backend | médio | `aprovação` / `item` | DEC-01, B-30, B-32, B-14 |
 | B-32 | Serviço único de preparação de pontos (etapas 2–6), usado também pelo clique livre. **Executado na etapa 2** (seção 2) | docs/09 §4, §4.1 | backend | alto | `item` | B-08, B-09, B-11, B-12 |
 | B-33 | **Revisão em lote** (lista com filtro por status e pendência) e publicação por campanha. Armazenamento, status e versões vêm de B-36/B-38 | docs/09 §4 (etapas 7–8) | backend + frontend | médio | `aprovação` / `item` | DEC-01, DEC-07, B-36, B-38 |
 | B-34 | Frontend escalável: contador dinâmico, agrupamento de marcadores e busca | docs/09 §4 | frontend | médio | `decisão` | DEC-03 |
@@ -181,7 +190,7 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 
 | ID | Item | Origem | Camada | Esforço | Status | Depende de |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
-| B-39 | **Monitoramento contínuo** dos pontos salvos dentro do backend (variáveis de ambiente, ciclo de 5 min, só mudanças de estado e resumo diário, registro de períodos sem monitoramento, retomada conservadora, linha do tempo do ponto na API) | docs/09 §5.5 | backend | médio | `item` | B-36, B-37 |
+| B-39 | **Monitoramento contínuo** dos pontos salvos dentro do backend (variáveis de ambiente, ciclo de 5 min, só mudanças de estado e resumo diário, registro de períodos sem monitoramento, retomada conservadora, linha do tempo do ponto na API). Consome o estado da rotina de evidências (B-47) por ponto | docs/09 §5.5 | backend | médio | `item` | B-36, B-37, B-47 |
 | B-40 | **Controle operacional**: forçar um ponto ao estado normal, pausar alertas, corrigir textos sem nova versão; aviso à equipe quando uma fonte falha | docs/09 §5.6 | backend + frontend | médio | `item` | B-39 |
 | B-41 | **Relatório de fim de campanha** a partir do registro do monitoramento (alertas por ponto, antecedência em relação ao CGE, confirmações) | docs/09 §5.6 | backend | baixo–médio | `item` | B-39 |
 | B-42 | **Calibração antes da estreia**: rodar temporadas de chuva anteriores (base histórica + cenários de referência) e ajustar limiares | docs/09 §5.6 | backend | médio | `item` / `decisão` | B-13, B-35, B-20, DEC-21 |
@@ -208,6 +217,8 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | Risco presumido indistinguível de ocorrência real | D9, D18–D22, R10 | B-27 |
 | GeoSampa fora da decisão / só binário | G1, G2, G9 | B-21 |
 | Peso histórico manual | G6, docs/05 §2 | B-17 |
+| Corroboração sem classes de evidência | A3, A6, A8, C4 | B-05, docs/11 §1 |
+| Chuva pelo acumulado, alertas sem validade | A9, A10, C9, C10 | B-46, B-44 |
 
 ---
 
@@ -246,9 +257,9 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 
 | ID | Decisão | Bloqueia | Origem |
 | :--- | :--- | :--- | :--- |
-| DEC-10 | Raio de influência ("vizinha relevante") | B-12, B-19 | docs/04 §4 |
-| DEC-11 | Peso alvo × vizinhas na severidade da cena | B-20 | docs/04 §4 |
-| DEC-12 | Manter a mancha presumida no alvo sem evidência? (remover / estilo "presumido" / só no nível 3) | B-07 | docs/04 §4 |
+| DEC-10 | Conjunto avaliado ("vizinha relevante"). **Proposta:** área visível na câmera fixa (maior entre 9:16 e 16:9) + margem para indicadores fora do quadro | B-12, B-19 | docs/04 §4, docs/11 §5 |
+| DEC-11 | Peso alvo × vizinhas na severidade da cena. **Proposta:** trechos em risco nunca elevam a cena acima de ATENÇÃO; só provável e confirmado próximos elevam; o teto de cada ocorrência depende da qualidade da localização (CRÍTICO só com localização no trecho) | B-20 | docs/04 §4, docs/11 §3 |
+| DEC-12 | ~~Manter a mancha presumida no alvo sem evidência?~~ **Decidida em 30/11/2026:** sem mancha de água sem evidência local; risco como contorno ou hachura discreta; mancha de água só em provável e confirmado | — (B-07 liberado) | docs/04 §3.4.1, §4; docs/11 §4 |
 | DEC-13 | Codificação visual risco × provável × confirmado e animação por tipo. **Proposta registrada** (vermelho só para confirmado; risco e provável em azul; ícone e animação por tipo), pendente de validação em quadro real | B-27 | docs/04 §3.4.1, §4 |
 | DEC-14 | Quantas vias citar no texto da peça | B-24 | docs/04 §4 |
 | DEC-15 | Como exibir o "provável" em relação ao confirmado. **Proposta registrada** (azul intenso, borda tracejada, ícone de gota e pulso moderado), pendente de validação | B-23, B-27 | docs/05 §6, docs/04 §3.4.1 |
@@ -256,6 +267,7 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | DEC-17 | Referência temporal da camada histórica no modo Histórico (hoje ou data do replay) | B-16 | docs/08 §7 |
 | DEC-18 | Persistência: JSON ou SQLite na camada de armazenamento única (PostGIS só como evolução futura). **Decidir na etapa 0** | B-36 e dependentes (B-01, B-06 completa, B-15, B-37 a B-39), F-04 | docs/08 §7, docs/09 §5.2, §8 |
 | DEC-19 | Método de localização das ocorrências CGE (geocodificação, tabela curada, combinação) | B-14 | docs/05 §2, docs/08 §4.1 |
+| DEC-22 | Limiares e validades da matriz (intensidade recente que define "chuva intensa", limiar do modelo para "chuva forte", raio máximo da estação, raio de proximidade das vizinhas, critérios de quarentena, expiração do provável, prazo máximo do confirmado, margem fora do quadro, valores X/Y/Z das métricas). B-35 e B-46 começam com **valores provisórios** | Calibração de B-35, B-44, B-46, B-42 | docs/11 §9 |
 
 ---
 
@@ -271,6 +283,7 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | V-06 | Verificar se o SP156 (dados abertos) tem o serviço de enchente com endereço georreferenciado | Composição da base em B-13/B-14 | docs/08 §3.3 |
 | V-07 | Verificar termos de uso para coleta automatizada e reuso comercial do CGE e do GeoSampa | B-13 | docs/08 §7 |
 | V-08 | Medir o truncamento das consultas ao GeoSampa (limite de 500 polígonos por consulta) em qualquer ponto, não só nos 7 curados | B-11, B-21, B-32 | docs/07 §4 |
+| V-09 | Verificar se existe **histórico de chuva observada** por estação (CGE e CEMADEN) para calibrar "com X mm em Y min, este ponto alaga"; se não existir, o coletor (B-43) passa a construí-lo | B-23, B-42, B-46 | docs/05 §2, docs/11 |
 
 ---
 
@@ -280,6 +293,13 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 flowchart LR
   B01[B-01 Cópias Defesa Civil via GeoSampa] --> B14
   B35[B-35 Cenários de referência] -.mede.-> B20
+  B43[B-43 Coletor da temporada] --> B35
+  B43 --> B42
+  B47[B-47 Rotina de evidências] --> B46[B-46 Intensidade recente] --> B23
+  B47 --> B44
+  B47 --> B39
+  B20 --> B44[B-44 Validade]
+  B20 --> B45[B-45 Um motor]
   B36[B-36 Armazenamento] --> B37[B-37 Seed dos 7 pontos] --> B39[B-39 Monitoramento contínuo]
   B36 --> B38[B-38 Salvar ponto pela tela]
   B39 --> B40[B-40 Controle operacional]

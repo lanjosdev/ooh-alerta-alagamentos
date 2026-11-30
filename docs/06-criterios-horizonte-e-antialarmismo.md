@@ -32,6 +32,9 @@
 | A6 | **Previsão de grade (~9 km) com limiares fixos** decide os níveis 1 e 2. | Risco regional de chuva apresentado como risco de alagamento da via. | `evaluate-risk-service.ts` |
 | A7 | **Não há histerese nem persistência.** Uma única leitura sobe o nível, que pode oscilar a cada ciclo de cache (~5 min). | Peça "piscando" entre estados; alerta sem confirmação. | `evaluate-risk-service.ts` |
 | A8 | **A severidade é o máximo de qualquer critério isolado.** Não há exigência de corroboração entre fontes. | Um único sinal fraco basta para ALERTA. | `evaluate-risk-service.ts` |
+| A9 | **Chuva da estação medida pelo acumulado** (`currentPeriodMm`), não pela intensidade. O `recentDeltaMm` (janela recente) é calculado no provider, mas não entra na decisão. | Garoa acumulada mantém ALERTA depois que a chuva parou. | `evaluate-risk-service.ts`, `cge-sp-flooding-provider.ts` |
+| A10 | **Alertas sem prazo de validade.** Não há regra para quanto tempo vale um "provável" sem confirmação, nem um "confirmado" que o CGE demora a encerrar. | Peça presa em alerta após o fim do evento. | — (regra a criar) |
+| A11 | **Ausência de histórico pode ser lida como ausência de risco.** A subnotificação do CGE só aparece como aviso de interface (docs/08). | Ruas residenciais pouco monitoradas parecem seguras. | — (regra a criar) |
 
 ---
 
@@ -42,11 +45,14 @@
 | **C1 — Horizonte** | Risco expresso em escala de **1 a 6 h** ("nas próximas horas"), sem prometer minutos nem horário exato. | — |
 | **C2 — Vigência** | Avisos oficiais só contam **dentro da janela `inicio`–`fim`**. Avisos futuros podem aparecer na aba técnica, nunca na peça. | A1 |
 | **C3 — Pertinência** | Só contam eventos relacionados a chuva e alagamento (ex.: chuvas intensas, acumulado de chuva, tempestade). | A2 |
-| **C4 — Corroboração** | Nenhum sinal isolado eleva acima de **ATENÇÃO**. **ALERTA** e **CRÍTICO** exigem duas evidências independentes (ex.: previsão + chuva observada), ou ocorrência real/provável **próxima** à via (ver docs/04 e docs/05). | A3, A6, A8 |
+| **C4 — Corroboração** | Nenhum sinal isolado eleva acima de **ATENÇÃO**. **ALERTA** e **CRÍTICO** exigem **modelo + observação local** (estação dentro do raio máximo), ou ocorrência real/provável **próxima** à via. Dois modelos (Open-Meteo + INMET) **não** são evidências independentes; o **Estado de Atenção** da zona CGE só reforça o texto, sem elevar acima de ATENÇÃO; dados **estáticos** (GeoSampa, histórico, SIGRC) só qualificam, nunca contam para subir o nível. Classes de evidência no [docs/11](./11-matriz-decisao-motor-risco.md). | A3, A6, A8 |
 | **C5 — Proximidade** | Ocorrências só elevam a peça quando estão dentro do raio de influência do ponto OOH, não por pertencer à mesma macrozona. | A4 |
 | **C6 — Linguagem proporcional** | **ATENÇÃO** = "Previsão de chuva forte na região", **sem mancha na via**. A mancha só aparece com evidência local (alinhado ao R5 do docs/04). Os textos nunca afirmam alagamento sem ocorrência real ou provável. | A5, A6 |
-| **C7 — Estabilidade** | Subir de nível só após confirmação em **ciclos consecutivos**; descer com **histerese** (permanência mínima), evitando oscilação na tela. | A7 |
+| **C7 — Estabilidade** | Subir de nível só após confirmação em **ciclos consecutivos**; descer com **histerese** (permanência mínima), evitando oscilação na tela. O estado estável é guardado **por evidência** (estação, ocorrência, célula de previsão), não por ponto, para que clique livre e pontos salvos se comportem igual. | A7 |
 | **C8 — Transparência** | A peça indica a natureza do aviso ("previsão", "provável", "confirmado") e a origem dos dados no selo de telemetria. | — |
+| **C9 — Intensidade recente** | Chuva observada conta pela **intensidade recente** (janela de minutos), com **decaimento**, nunca pelo acumulado do período. | A9 |
+| **C10 — Validade** | O "provável" **expira** sem renovação da observação; o "confirmado" vale até o encerramento pela fonte, com **prazo máximo** e rebaixamento quando a chuva observada cessou (valores a calibrar). | A10 |
+| **C11 — Histórico só aumenta** | O histórico e os pontos crônicos só podem **aumentar** o peso de um trecho; ausência de registro nunca reduz o risco. | A11 |
 
 ---
 
@@ -54,7 +60,7 @@
 
 1. **Correções imediatas, de baixo custo e alto impacto:** C2 (vigência) e C3 (pertinência) no provider INMET e no `EvaluateRiskService`, com testes cobrindo aviso futuro e aviso de tipo não relacionado.
 2. **Recalibrar a decisão:** C4 (corroboração), C6 (linguagem proporcional) e C7 (estabilidade).
-3. **Dependentes de outros escopos:** C5 (proximidade, docs/04) e o nível "provável" (docs/05).
+3. **Dependentes de outros escopos:** C5 (proximidade, docs/04), o nível "provável" (docs/05), C9, C10 e C11 (matriz de decisão, [docs/11](./11-matriz-decisao-motor-risco.md)).
 
 ---
 
@@ -66,4 +72,7 @@
 - [ ] No nível ATENÇÃO, a peça não desenha mancha de alagamento sem evidência local, e o texto fala em previsão de chuva, não em alagamento.
 - [ ] A severidade não oscila entre ciclos consecutivos sem mudança sustentada das evidências.
 - [ ] Nenhum texto da peça promete antecedência em minutos.
+- [ ] A chuva observada usa a intensidade recente; garoa acumulada sem chuva atual não sustenta ALERTA.
+- [ ] Provável e confirmado têm prazo de validade definido e testado.
+- [ ] A ausência de histórico não reduz o peso de nenhum trecho.
 - [ ] Os gates obrigatórios do `backend/` e do `frontend/` passam com código de saída `0`.
