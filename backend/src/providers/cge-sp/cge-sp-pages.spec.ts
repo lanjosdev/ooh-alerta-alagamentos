@@ -3,7 +3,11 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { CgeSpPagesClient } from './cge-sp-pages.js'
-import { parseCgeStationHtml, parseCgeStationListHtml } from './cge-sp-parser.js'
+import {
+  parseCgeFloodingPageDate,
+  parseCgeStationHtml,
+  parseCgeStationListHtml,
+} from './cge-sp-parser.js'
 
 const fixturesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '__fixtures__')
 
@@ -62,5 +66,15 @@ describe('parseCgeStationHtml sem coluna de chuva', () => {
     expect(parsed?.currentPeriodMm).toBeNull()
     expect(parsed?.temperatureC).toBe(19.1)
     expect(parsed?.humidityPercent).toBe(98.9)
+  })
+})
+
+describe('parseCgeFloodingPageDate', () => {
+  it('lê a data devolvida pela página e ignora o marcador vazio', () => {
+    expect(
+      parseCgeFloodingPageDate('<form><input type="text" name="dataBusca" value="02/02/2005" id="campoBusca"/></form>'),
+    ).toBe('02/02/2005')
+    expect(parseCgeFloodingPageDate('<input name="dataBusca" value="dd/mm/aaaa"/>')).toBeNull()
+    expect(parseCgeFloodingPageDate('<html></html>')).toBeNull()
   })
 })

@@ -18,7 +18,9 @@
     "fetch:curated-geometries": "tsx --use-system-ca scripts/fetch-curated-geometries.ts",
     "collect:season": "tsx --use-system-ca scripts/collect-season.ts",
     "collect:status": "tsx scripts/collector-status.ts",
-    "report:cge-latency": "tsx scripts/report-cge-latency.ts"
+    "report:cge-latency": "tsx scripts/report-cge-latency.ts",
+    "scenarios:record": "tsx --use-system-ca scripts/record-scenarios.ts",
+    "scenarios:report": "tsx scripts/report-scenarios.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",

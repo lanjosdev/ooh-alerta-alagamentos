@@ -1,0 +1,164 @@
+import { MemoryCache } from '../lib/cache.js'
+import { formatMinutesAsHm } from '../providers/cge-sp/cge-sp-time-window.js'
+import { parseCgeFloodingPointsHtml } from '../providers/cge-sp/cge-sp-parser.js'
+import type { FloodSusceptibilityProvider } from '../providers/flood-susceptibility-provider.js'
+import type { FloodingMonitorProvider } from '../providers/flooding-monitor-provider.js'
+import type { ForecastProvider, HistoricalForecastDay } from '../providers/forecast-provider.js'
+import type { OfficialAlertsProvider } from '../providers/official-alerts-provider.js'
+import type { RoadGeometryProvider } from '../providers/road-geometry-provider.js'
+import { InMemoryOohAssetRepository } from '../repositories/in-memory/in-memory-ooh-asset-repository.js'
+import { InMemoryRegionRepository } from '../repositories/in-memory/in-memory-region-repository.js'
+import type { OohAsset } from '../repositories/ooh-asset-repository.js'
+import { GetLocationAlertService } from '../services/alerts/get-location-alert-service.js'
+import { GetPlayerSceneService } from '../services/player/get-player-scene-service.js'
+import {
+  CGE_MONITORED_ASSET_IDS,
+  PROVISIONAL_SCENARIO_THRESHOLDS,
+  type ScenarioThresholds,
+} from './provisional-thresholds.js'
+import type { ReferenceScenario } from './reference-scenarios.js'
+import { readScenarioDayFixture, SCENARIO_FIXTURES_DIR } from './scenario-fixtures.js'
+import { findNearbyOccurrences } from './scenario-ground-truth.js'
+import {
+  computeScenarioAssetMetrics,
+  type ScenarioAssetMetrics,
+  type ScenarioStep,
+} from './scenario-metrics.js'
+
+export interface ScenarioRunResult {
+  scenario: ReferenceScenario
+  metrics: ScenarioAssetMetrics[]
+}
+
+export interface RunReferenceScenarioOptions {
+  thresholds?: ScenarioThresholds
+  fixturesDir?: string
+  assets?: readonly OohAsset[]
+}
+
+function coordinateKey(lat: number, lon: number): string {
+  return `${lat.toFixed(6)}:${lon.toFixed(6)}`
+}
+
+/**
+ * Motor atual alimentado só pelas fixtures do dia (sem rede): CGE do dia, série horária do
+ * Open-Meteo por ponto, sem INMET (o replay histórico não usa avisos), sem estações e sem
+ * GeoSampa (a suscetibilidade ainda não entra no nível da cena; volta com o B-21).
+ */
+function buildReplaySceneService(
+  assets: readonly OohAsset[],
+  cgeHtml: string,
+  forecastsByAssetId: Map<string, HistoricalForecastDay>,
+): GetPlayerSceneService {
+  const points = parseCgeFloodingPointsHtml(cgeHtml)
+  const forecastsByCoordinate = new Map<string, HistoricalForecastDay>()
+  for (const asset of assets) {
+    const forecast = forecastsByAssetId.get(asset.id)
+    if (forecast) {
+      forecastsByCoordinate.set(coordinateKey(asset.latitude, asset.longitude), forecast)
+    }
+  }
+
+  const floodingMonitorProvider: FloodingMonitorProvider = {
+    providerName: 'cge-sp',
+    getFloodingPoints: async () => points,
+    getStationRainfall: async () => null,
+  }
+  const forecastProvider: ForecastProvider = {
+    providerName: 'open-meteo',
+    getHourlyForecast: async () => {
+      throw new Error('O replay não usa previsão ao vivo')
+    },
+    getHistoricalHourly: async (lat, lon) => {
+      const forecast = forecastsByCoordinate.get(coordinateKey(lat, lon))
+      if (!forecast) {
+        throw new Error('Série histórica ausente na fixture do cenário')
+      }
+      return forecast
+    },
+  }
+  const officialAlertsProvider: OfficialAlertsProvider = {
+    providerName: 'inmet',
+    getActiveAlerts: async () => [],
+  }
+  const roadGeometryProvider: RoadGeometryProvider = {
+    providerName: 'overpass',
+    getNearbyRoads: async () => {
+      throw new Error('O replay só usa pontos curados (vias do snapshot)')
+    },
+  }
+  const floodSusceptibilityProvider: FloodSusceptibilityProvider = {
+    providerName: 'geosampa-wfs',
+    getFloodZones: async () => [],
+  }
+
+  const cache = new MemoryCache()
+  const getLocationAlertService = new GetLocationAlertService({
+    regionRepository: new InMemoryRegionRepository(),
+    forecastProvider,
+    officialAlertsProvider,
+    floodingMonitorProvider,
+    cache,
+    enableSimulationParams: false,
+  })
+
+  return new GetPlayerSceneService({
+    oohAssetRepository: new InMemoryOohAssetRepository(assets),
+    getLocationAlertService,
+    roadGeometryProvider,
+    floodSusceptibilityProvider,
+    cache,
+  })
+}
+
+/** Roda um dia de replay para os pontos curados, passo a passo, e calcula as métricas do docs/11 §8. */
+export async function runReferenceScenario(
+  scenario: ReferenceScenario,
+  options: RunReferenceScenarioOptions = {},
+): Promise<ScenarioRunResult> {
+  const thresholds = options.thresholds ?? PROVISIONAL_SCENARIO_THRESHOLDS
+  const assets = options.assets ?? (await new InMemoryOohAssetRepository().listAll())
+  const fixture = readScenarioDayFixture(
+    scenario.date,
+    assets.map((asset) => asset.id),
+    options.fixturesDir ?? SCENARIO_FIXTURES_DIR,
+  )
+  const sceneService = buildReplaySceneService(assets, fixture.cgeHtml, fixture.forecastsByAssetId)
+  const points = parseCgeFloodingPointsHtml(fixture.cgeHtml)
+  const metrics: ScenarioAssetMetrics[] = []
+
+  for (const asset of assets) {
+    const steps: ScenarioStep[] = []
+    for (let minute = 0; minute < 24 * 60; minute += thresholds.stepMinutes) {
+      const scene = await sceneService.execute({
+        assetId: asset.id,
+        date: scenario.date,
+        time: formatMinutesAsHm(minute),
+      })
+      steps.push({ minute, severityLevel: scene.decision.severityLevel })
+    }
+
+    metrics.push(
+      computeScenarioAssetMetrics({
+        assetId: asset.id,
+        cgeMonitored: CGE_MONITORED_ASSET_IDS.has(asset.id),
+        steps,
+        occurrences: findNearbyOccurrences(asset, points),
+        thresholds,
+      }),
+    )
+  }
+
+  return { scenario, metrics }
+}
+
+export async function runReferenceScenarios(
+  scenarios: readonly ReferenceScenario[],
+  options: RunReferenceScenarioOptions = {},
+): Promise<ScenarioRunResult[]> {
+  const results: ScenarioRunResult[] = []
+  for (const scenario of scenarios) {
+    results.push(await runReferenceScenario(scenario, options))
+  }
+  return results
+}

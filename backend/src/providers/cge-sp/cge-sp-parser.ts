@@ -245,3 +245,14 @@ export function parseCgeStationListHtml(html: string): CgeStationListEntry[] {
 
   return [...stations.values()]
 }
+
+/**
+ * Data (DD/MM/AAAA) que a página `alagamentos.jsp` realmente devolveu, lida do campo `dataBusca`.
+ * Uma data inválida não gera erro no CGE: a página volta silenciosamente para o dia corrente,
+ * por isso quem consulta dias passados deve conferir este valor.
+ */
+export function parseCgeFloodingPageDate(html: string): string | null {
+  const $ = cheerio.load(html)
+  const value = $('input[name="dataBusca"]').attr('value')?.trim() ?? ''
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(value) ? value : null
+}
