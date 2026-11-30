@@ -115,6 +115,29 @@ Hoje a mancha **não diferencia** alerta de risco (presumido) de ocorrência rea
 - **R11 — Rótulos nas vias afetadas:** marcador ou rótulo curto sobre cada ocorrência confirmada.
 - **R12 — Enquadramento e indicadores fora do quadro:** ajustar a câmera para incluir as ocorrências próximas relevantes, ou exibir indicadores de direção e distância para as que ficarem fora.
 
+#### 3.4.1 Proposta de codificação visual (recomendação para DEC-13 e DEC-15, registrada em 30/11/2026, ainda não decidida)
+
+**Princípio:** **vermelho só para o que aconteceu de fato.** Risco e provável ficam na família do azul (água); o vermelho fica reservado à ocorrência confirmada, de modo que a cor mais forte nunca aparece por causa de uma previsão (antialarmismo, [docs/06](./06-criterios-horizonte-e-antialarmismo.md)). Evitar laranja/âmbar como cor de tipo, para não confundir com a cor da marca do anunciante na peça.
+
+**Mapa, por trecho:** cada tipo é diferenciado por mais de um atributo ao mesmo tempo (cor, preenchimento, ícone e animação), para ser legível à distância e por quem tem daltonismo.
+
+| Tipo | Cor | Preenchimento | Ícone | Animação | Grau |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Risco** | azul claro | translúcido | nenhum | respiração lenta | baixo/alto por opacidade e largura |
+| **Provável** | azul intenso | sólido com borda tracejada | gota | pulso moderado | um grau só |
+| **Confirmado** | vermelho | sólido | marcador no ponto da ocorrência | fixo, sem pulso | **intransitável** ganha ícone de bloqueio e rótulo |
+
+O confirmado fica parado de propósito: o que é fato não "pisca"; o movimento fica para o que ainda é incerto.
+
+**Estrutura da peça (de cima para baixo):**
+1. **Selo de nível da cena** (NORMAL, ATENÇÃO, ALERTA): o maior estado entre os trechos, informando a origem (ex.: "ALERTA — alagamento confirmado").
+2. **Mapa fixo do ponto** com as manchas por trecho conforme a tabela, e rótulos curtos nas vias com ocorrência (R11).
+3. **Legenda compacta** (R10b) mostrando **só os tipos presentes** no momento.
+4. **Texto** priorizando confirmado → provável → risco, citando as vias e o que fazer (ex.: "R. X intransitável: use a Av. Y"). Quantidade de vias: DEC-14.
+5. **Rodapé** com horário da última atualização e fonte (ex.: "CGE-SP • atualizado 15:05"), atendendo ao critério de transparência.
+
+**Validação antes de decidir:** testar duas ou três variações num quadro real do relógio (9:16) e em 16:9, olhando à distância.
+
 ### 3.5 Contrato da API
 - **R13 — Payload de vizinhança em `/v1/player/scene`:** expor a lista de ocorrências próximas (`streetName`, `status`, `distanceMeters`, `bearing`, `direction`, `reference`, `source`), e um estado por feature viária que substitua ou complemente `riskIntensity`. A mudança deve ser retrocompatível ou versionada, e documentada em `backend/API.md`.
 
@@ -128,8 +151,8 @@ Hoje a mancha **não diferencia** alerta de risco (presumido) de ocorrência rea
 | Geocodificação CGE | Como posicionar ocorrências sem coordenada? | Nominatim (`street` + `reference`); interseção com geometria OSM da via pelo `neighborhood`; tabela curada de pontos recorrentes |
 | Peso alvo × vizinhas | Uma vizinha intransitável eleva a cena a `CRÍTICO`? | Máximo simples; máximo ponderado pela distância; severidade dupla (alvo / arredores) |
 | Presunção no alvo | Manter a mancha presumida no alvo sem evidência? | Remover; manter com estilo "presumido"; manter só no nível 3 |
-| Codificação visual risco × ocorrência | Qual combinação de atributos separa os tipos e os graus sem poluir o mapa P&B editorial? | Cor distinta por tipo (ex.: azul = risco, vermelho/âmbar = ocorrência); mesmo matiz com padrão diferente (tracejado × sólido); ícones ou rótulos sobre ocorrências; combinação desses atributos |
-| Animação por tipo | O fluxo/pulso animado vale para os dois tipos? | Animação só em ocorrência real; animação em ambos com ritmos diferentes; risco estático |
+| Codificação visual risco × ocorrência | Qual combinação de atributos separa os tipos e os graus sem poluir o mapa P&B editorial? | Cor distinta por tipo (ex.: azul = risco, vermelho/âmbar = ocorrência); mesmo matiz com padrão diferente (tracejado × sólido); ícones ou rótulos sobre ocorrências; combinação desses atributos. **Recomendação registrada em §3.4.1** |
+| Animação por tipo | O fluxo/pulso animado vale para os dois tipos? | Animação só em ocorrência real; animação em ambos com ritmos diferentes; risco estático. **Recomendação em §3.4.1:** movimento só no incerto (risco e provável), confirmado fixo |
 | Limite editorial | Quantas vias citar no texto? | 1–3 mais críticas/próximas; rotação entre ocorrências |
 | Feeds JSON/RSS | Os alertas de `/v1/alerts` e `/feed.xml` também passam a incluir vizinhas? | Sim, no mesmo contrato; só no Player |
 
