@@ -12,6 +12,9 @@ export const STORAGE_DATA_TABLES = [
   'sigrc_occurrences',
   'inmet_alerts',
   'issued_forecasts',
+  'cemaden_readings',
+  'ooh_points',
+  'ooh_point_revisions',
 ] as const
 
 export type StorageDataTable = (typeof STORAGE_DATA_TABLES)[number]
