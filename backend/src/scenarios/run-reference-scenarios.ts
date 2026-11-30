@@ -8,10 +8,11 @@ import type { OfficialAlertsProvider } from '../providers/official-alerts-provid
 import type { RoadGeometryProvider } from '../providers/road-geometry-provider.js'
 import { InMemoryOohAssetRepository } from '../repositories/in-memory/in-memory-ooh-asset-repository.js'
 import { InMemoryRegionRepository } from '../repositories/in-memory/in-memory-region-repository.js'
-import type { OohAsset } from '../repositories/ooh-asset-repository.js'
+import type { OohAsset, OohAssetRepository } from '../repositories/ooh-asset-repository.js'
 import { GetLocationAlertService } from '../services/alerts/get-location-alert-service.js'
 import { EvidenceStabilityTracker } from '../services/evidence/evidence-stability-tracker.js'
 import { GetPlayerSceneService } from '../services/player/get-player-scene-service.js'
+import type { PlayerSceneData } from '../services/player/player-types.js'
 import {
   CGE_MONITORED_ASSET_IDS,
   PROVISIONAL_SCENARIO_THRESHOLDS,
@@ -35,6 +36,13 @@ export interface RunReferenceScenarioOptions {
   thresholds?: ScenarioThresholds
   fixturesDir?: string
   assets?: readonly OohAsset[]
+  /**
+   * Repositório de onde a cena lê os pontos (ex.: SQLite semeado, B-37). Sem valor, usa o
+   * catálogo em memória com `assets`.
+   */
+  oohAssetRepository?: OohAssetRepository
+  /** Recebe a cena completa de cada passo (usado no teste de paridade do seed, B-37). */
+  onScene?: (step: { assetId: string; minute: number; scene: PlayerSceneData }) => void
 }
 
 function coordinateKey(lat: number, lon: number): string {
@@ -52,6 +60,7 @@ function buildReplaySceneService(
   assets: readonly OohAsset[],
   cgeHtml: string,
   forecastsByAssetId: Map<string, HistoricalForecastDay>,
+  oohAssetRepository: OohAssetRepository = new InMemoryOohAssetRepository(assets),
 ): GetPlayerSceneService {
   const points = parseCgeFloodingPointsHtml(cgeHtml)
   const forecastsByCoordinate = new Map<string, HistoricalForecastDay>()
@@ -108,7 +117,7 @@ function buildReplaySceneService(
   })
 
   return new GetPlayerSceneService({
-    oohAssetRepository: new InMemoryOohAssetRepository(assets),
+    oohAssetRepository,
     getLocationAlertService,
     roadGeometryProvider,
     floodSusceptibilityProvider,
@@ -122,7 +131,9 @@ export async function runReferenceScenario(
   options: RunReferenceScenarioOptions = {},
 ): Promise<ScenarioRunResult> {
   const thresholds = options.thresholds ?? PROVISIONAL_SCENARIO_THRESHOLDS
-  const assets = options.assets ?? (await new InMemoryOohAssetRepository().listAll())
+  const assets =
+    options.assets ??
+    (await (options.oohAssetRepository ?? new InMemoryOohAssetRepository()).listAll())
   const fixture = readScenarioDayFixture(
     scenario.date,
     assets.map((asset) => asset.id),
@@ -132,7 +143,12 @@ export async function runReferenceScenario(
   const metrics: ScenarioAssetMetrics[] = []
 
   for (const asset of assets) {
-    const sceneService = buildReplaySceneService(assets, fixture.cgeHtml, fixture.forecastsByAssetId)
+    const sceneService = buildReplaySceneService(
+      assets,
+      fixture.cgeHtml,
+      fixture.forecastsByAssetId,
+      options.oohAssetRepository,
+    )
     const steps: ScenarioStep[] = []
     for (let minute = 0; minute < 24 * 60; minute += thresholds.stepMinutes) {
       const scene = await sceneService.execute({
@@ -140,6 +156,7 @@ export async function runReferenceScenario(
         date: scenario.date,
         time: formatMinutesAsHm(minute),
       })
+      options.onScene?.({ assetId: asset.id, minute, scene })
       steps.push({ minute, severityLevel: scene.decision.severityLevel })
     }
 
