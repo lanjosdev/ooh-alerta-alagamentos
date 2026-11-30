@@ -19,10 +19,7 @@ import {
   findPeakPrecipitationTime,
   sliceHistoricalDayToForecast,
 } from '../../providers/forecast-provider.js'
-import type {
-  OfficialAlertsProvider,
-  OfficialWeatherAlert,
-} from '../../providers/official-alerts-provider.js'
+import type { OfficialAlertsProvider } from '../../providers/official-alerts-provider.js'
 import {
   type RegionRepository,
   normalizeRegionText,
@@ -39,6 +36,7 @@ import {
 } from '../../utils/temporal.js'
 import type {
   AlertLocationInfo,
+  EvaluatedOfficialAlert,
   OohAlertDecision,
   SimulationMode,
   SourceExecutionStatus,
@@ -47,6 +45,7 @@ import type {
 } from './alert-types.js'
 import { BuildOohMessageService } from './build-ooh-message-service.js'
 import { EvaluateRiskService } from './evaluate-risk-service.js'
+import { evaluateOfficialAlerts } from './official-alert-relevance.js'
 
 const HISTORICAL_FORECAST_PROVIDER_NAME = 'open-meteo-historical'
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
@@ -296,7 +295,7 @@ export class GetLocationAlertService {
 
     const forecastResult = toSourceStatus(forecastProvider.providerName, forecastSettled)
     const alertsResult = toSourceStatus(officialAlertsProvider.providerName, alertsSettled)
-    const officialAlerts: OfficialWeatherAlert[] = alertsResult.value ?? []
+    const officialAlerts = evaluateOfficialAlerts(alertsResult.value ?? [], now)
 
     let allFloodingPoints: FloodingPoint[] = []
     let stationRainfall: StationRainfall | null = null
@@ -526,7 +525,7 @@ export class GetLocationAlertService {
     temporal: TemporalContext
     forecast: RegionForecast | null
     forecastStatus: SourceExecutionStatus
-    officialAlerts: OfficialWeatherAlert[]
+    officialAlerts: EvaluatedOfficialAlert[]
     officialAlertsStatus: SourceExecutionStatus
     allFloodingPoints: FloodingPoint[]
     stationRainfall: StationRainfall | null

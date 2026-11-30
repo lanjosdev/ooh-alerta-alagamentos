@@ -3,8 +3,8 @@ import type {
   StationRainfall,
 } from '../../providers/flooding-monitor-provider.js'
 import type { RegionForecast } from '../../providers/forecast-provider.js'
-import type { OfficialWeatherAlert } from '../../providers/official-alerts-provider.js'
 import type {
+  EvaluatedOfficialAlert,
   RiskEvaluation,
   SeverityLabel,
   SeverityLevel,
@@ -13,7 +13,7 @@ import type {
 
 export interface EvaluateRiskInput {
   forecast: RegionForecast | null
-  officialAlerts: readonly OfficialWeatherAlert[]
+  officialAlerts: readonly EvaluatedOfficialAlert[]
   floodingPointsInZone: readonly FloodingPoint[]
   stationRainfall: StationRainfall | null
   historicalRiskWeight: number
@@ -86,7 +86,7 @@ export class EvaluateRiskService {
     const stationRainMm = input.stationRainfall?.currentPeriodMm ?? 0
     const prob2h = input.forecast?.maxRainProbabilityNext2hPercent ?? 0
     const peak2h = input.forecast?.peakRainIntensityNext2hMmPerHour ?? 0
-    const highestInmetRank = input.officialAlerts.reduce(
+    const highestInmetRank = input.officialAlerts.filter((alert) => alert.countsForRisk).reduce(
       (maxRank, alert) => Math.max(maxRank, alert.severityRank),
       0,
     )

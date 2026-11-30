@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { RegionForecast } from '../../providers/forecast-provider.js'
-import type { OfficialWeatherAlert } from '../../providers/official-alerts-provider.js'
+import type { EvaluatedOfficialAlert } from './alert-types.js'
 import { EvaluateRiskService } from './evaluate-risk-service.js'
 
 function makeForecast(overrides: Partial<RegionForecast> = {}): RegionForecast {
@@ -36,7 +36,10 @@ function makeFloodingPoint(overrides: Partial<FloodingPoint> = {}): FloodingPoin
   }
 }
 
-function makeOfficialAlert(rank: 1 | 2 | 3): OfficialWeatherAlert {
+function makeOfficialAlert(
+  rank: 1 | 2 | 3,
+  overrides: Partial<EvaluatedOfficialAlert> = {},
+): EvaluatedOfficialAlert {
   return {
     id: `alert-${rank}`,
     code: `code-${rank}`,
@@ -49,6 +52,10 @@ function makeOfficialAlert(rank: 1 | 2 | 3): OfficialWeatherAlert {
     risks: ['Alagamentos'],
     instructions: ['Evite áreas de risco'],
     matchedBy: ['ibge'],
+    inEffect: true,
+    rainRelated: true,
+    countsForRisk: true,
+    ...overrides,
   }
 }
 
@@ -201,6 +208,20 @@ describe('EvaluateRiskService', () => {
     expect(byCombinedRain.severityLevel).toBe(3)
     expect(byCombinedRain.riskScore).toBeGreaterThanOrEqual(85)
     expect(byCombinedRain.riskScore).toBeLessThanOrEqual(100)
+  })
+
+  it('ignora avisos INMET fora da vigência ou não relacionados a chuva (B-02, B-03)', () => {
+    const result = service.execute({
+      forecast: null,
+      officialAlerts: [
+        makeOfficialAlert(2, { inEffect: false, countsForRisk: false }),
+        makeOfficialAlert(3, { title: 'Baixa Umidade', rainRelated: false, countsForRisk: false }),
+      ],
+      floodingPointsInZone: [],
+      stationRainfall: null,
+      historicalRiskWeight: 0.5,
+    })
+    expect(result.severityLevel).toBe(0)
   })
 
   it('suporta todos os modos de simulação com simulated=true', () => {

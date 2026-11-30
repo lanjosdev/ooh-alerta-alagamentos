@@ -1,7 +1,6 @@
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { RegionForecast } from '../../providers/forecast-provider.js'
-import type { OfficialWeatherAlert } from '../../providers/official-alerts-provider.js'
-import type { OohDisplayMessage, RiskEvaluation } from './alert-types.js'
+import type { EvaluatedOfficialAlert, OohDisplayMessage, RiskEvaluation } from './alert-types.js'
 
 export interface BuildOohMessageInput {
   locationName: string
@@ -9,7 +8,7 @@ export interface BuildOohMessageInput {
   evaluation: RiskEvaluation
   forecast: RegionForecast | null
   floodingPointsInZone: readonly FloodingPoint[]
-  officialAlerts: readonly OfficialWeatherAlert[]
+  officialAlerts: readonly EvaluatedOfficialAlert[]
 }
 
 function selectTopActiveStreets(points: readonly FloodingPoint[], limit: number = 2): string[] {
@@ -32,7 +31,8 @@ function selectTopActiveStreets(points: readonly FloodingPoint[], limit: number 
 
 export class BuildOohMessageService {
   execute(input: BuildOohMessageInput): OohDisplayMessage {
-    const { locationName, zone, evaluation, forecast, floodingPointsInZone, officialAlerts } = input
+    const { locationName, zone, evaluation, forecast, floodingPointsInZone } = input
+    const officialAlerts = input.officialAlerts.filter((alert) => alert.countsForRisk)
     const activeStreets = selectTopActiveStreets(floodingPointsInZone, 2)
     const rainProb = forecast ? Math.round(forecast.maxRainProbabilityNext2hPercent) : null
     const probabilityNote =

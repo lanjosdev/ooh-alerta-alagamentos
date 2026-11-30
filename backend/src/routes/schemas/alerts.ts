@@ -162,6 +162,9 @@ const officialWeatherAlertSchema = z.object({
   risks: z.array(z.string()),
   instructions: z.array(z.string()),
   matchedBy: z.array(z.enum(['ibge', 'polygon'])),
+  inEffect: z.boolean(),
+  rainRelated: z.boolean(),
+  countsForRisk: z.boolean(),
 })
 
 const floodingPointSchema = z.object({

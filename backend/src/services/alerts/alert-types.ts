@@ -27,6 +27,17 @@ export interface RiskEvaluation {
   reasons: string[]
 }
 
+/**
+ * Aviso oficial anotado no momento da avaliação: vigência (B-02, C2) e pertinência a chuva
+ * (B-03, C3). Todos seguem no payload para a aba técnica; só os com `countsForRisk` entram
+ * no motor e nos textos da peça.
+ */
+export interface EvaluatedOfficialAlert extends OfficialWeatherAlert {
+  inEffect: boolean
+  rainRelated: boolean
+  countsForRisk: boolean
+}
+
 export interface OohDisplayMessage {
   headline: string
   message: string
@@ -70,7 +81,7 @@ export interface OohAlertDecision {
   reasons: string[]
   display: OohDisplayMessage
   forecast: RegionForecast | null
-  officialAlerts: OfficialWeatherAlert[]
+  officialAlerts: EvaluatedOfficialAlert[]
   flooding: {
     cgeDate: string | null
     activeInZoneCount: number
