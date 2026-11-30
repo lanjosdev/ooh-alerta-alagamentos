@@ -283,3 +283,45 @@ describe('SqliteIssuedForecastRepository', () => {
     expect(stored).toEqual([input])
   })
 })
+
+describe('SqliteCemadenReadingRepository', () => {
+  const reading = (stationId: string, measuredAt: string, lastValueMm: number | null) => ({
+    stationId,
+    measuredAt,
+    fetchedAt: '2026-12-01T18:05:00.000Z',
+    lastValueMm,
+    acc1hMm: 1.2,
+    acc3hMm: null,
+    acc6hMm: null,
+    acc12hMm: null,
+    acc24hMm: null,
+    acc48hMm: null,
+    acc72hMm: null,
+    acc96hMm: null,
+  })
+
+  it('guarda uma linha por medição, sem duplicar a mesma leitura relida', async () => {
+    const first = await repos.cemadenReadings.saveReadings([
+      reading('3085', '2026-12-01T18:00:00.000Z', 0.4),
+      reading('3807', '2025-05-09T16:10:00.000Z', 0),
+    ])
+    expect(first.newCount).toBe(2)
+
+    const second = await repos.cemadenReadings.saveReadings([
+      reading('3085', '2026-12-01T18:00:00.000Z', 0.4),
+      reading('3085', '2026-12-01T18:10:00.000Z', 1.6),
+      reading('3807', '2025-05-09T16:10:00.000Z', 0),
+    ])
+    expect(second.newCount).toBe(1)
+
+    const luz = await repos.cemadenReadings.listReadings({ stationId: '3085' })
+    expect(luz.map((item) => [item.measuredAt, item.lastValueMm])).toEqual([
+      ['2026-12-01T18:00:00.000Z', 0.4],
+      ['2026-12-01T18:10:00.000Z', 1.6],
+    ])
+    expect(luz[0]).toMatchObject({ acc1hMm: 1.2, acc3hMm: null })
+
+    const recent = await repos.cemadenReadings.listReadings({ since: '2026-12-01T00:00:00.000Z' })
+    expect(recent).toHaveLength(2)
+  })
+})

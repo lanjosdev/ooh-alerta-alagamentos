@@ -122,10 +122,11 @@ npm run validate:routes  # Validação E2E HTTP real de todos os 8 blocos do rot
 
 ### Coletor da temporada e cenários de referência (`cd backend`)
 ```bash
-npm run collect:season              # Coletor em laço (CGE, estações, SIGRC, INMET, previsões); Ctrl+C encerra
+npm run collect:season              # Coletor em laço (CGE, estações, SIGRC, INMET, previsões, CEMADEN); Ctrl+C encerra
 npm run collect:season -- --once    # Uma passada por fonte (para o Agendador de Tarefas)
 npm run collect:status              # Linhas por tabela, última coleta e lacunas por fonte
 npm run report:cge-latency          # V-01: atraso de registro e de encerramento do CGE
+npm run cemaden:stations            # Regera o catálogo dos pluviômetros do CEMADEN na capital (B-48)
 npm run scenarios:report            # Replay dos cenários de referência (B-35) e comparação com a baseline
 npm run scenarios:record -- --scan --from=2025-12-01 --to=2026-03-31   # Varre dias candidatos
 ```

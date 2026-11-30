@@ -87,6 +87,7 @@ O coletor só guarda dados brutos e nunca decide risco. Roda fora do servidor HT
 | :--- | :--- | :--- |
 | `alagamentos.jsp` (CGE) | 5 min | Cópia com hash dos pontos parseados (HTML bruto só quando muda) e acompanhamento de cada ocorrência: primeira aparição, mudanças de status e primeira cópia inativa (V-01) |
 | `estacao.jsp` (CGE) | 5 min | Leitura das 32 estações listadas em `estacoes-meteorologicas.jsp` (status `ok`, `sem-chuva`, `sem-dados` ou `erro`) |
+| `getJson2.php` (CEMADEN) | 10 min | Leituras dos 79 pluviômetros da capital (B-48) em `cemaden_readings`, uma linha por medição (`station_id` + `measured_at`, horário do CEMADEN em UTC): chuva dos últimos 10 min e acumulados de 1 h a 96 h. Coordenadas no catálogo `src/providers/cemaden/cemaden-stations.ts`, gerado por `npm run cemaden:stations` |
 | GeoSampa WFS SIGRC | 6 h | `risco_ocorrencia_alagamento` e `_inundacao` inteiras, com upsert por camada e `cd_identificador` (`firstSeenAt` / `lastSeenAt`) |
 | INMET | 15 min | Avisos vigentes para a capital, com upsert por id |
 | Open-Meteo | 60 min | Previsão como emitida para os 7 pontos curados |

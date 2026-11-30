@@ -20,7 +20,8 @@
     "collect:status": "tsx scripts/collector-status.ts",
     "report:cge-latency": "tsx scripts/report-cge-latency.ts",
     "scenarios:record": "tsx --use-system-ca scripts/record-scenarios.ts",
-    "scenarios:report": "tsx scripts/report-scenarios.ts"
+    "scenarios:report": "tsx scripts/report-scenarios.ts",
+    "cemaden:stations": "tsx --use-system-ca scripts/fetch-cemaden-stations.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",

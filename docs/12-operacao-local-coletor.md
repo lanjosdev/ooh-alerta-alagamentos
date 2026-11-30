@@ -39,6 +39,7 @@ Deixe a janela aberta (pode ficar minimizada). O coletor faz uma passada imediat
 | :--- | :--- |
 | Página de alagamentos do CGE | 5 min |
 | Estações do CGE | 5 min |
+| Pluviômetros do CEMADEN (79 na capital) | 10 min |
 | Avisos INMET | 15 min |
 | Previsão emitida | 60 min |
 | Ocorrências da Defesa Civil | 6 h |
@@ -49,7 +50,7 @@ Deixe a janela aberta (pode ficar minimizada). O coletor faz uma passada imediat
 cd 'D:\Documentos\PROJETOS BIZSYS\ooh-alerta-alagamentos\backend'; npm run collect:status
 ```
 
-- **Tudo certo quando:** `cge-floodings` e `cge-stations` mostram "ok" recente, sem "último erro".
+- **Tudo certo quando:** `cge-floodings`, `cge-stations` e `cemaden-stations` mostram "ok" recente, sem "último erro".
 - **Lacunas listadas** são os períodos com o computador desligado ou o coletor parado. São esperadas: o sistema registra a falta de dados e nunca a preenche com valores inventados.
 
 **Ao encerrar o dia:**
@@ -83,7 +84,8 @@ cd 'D:\Documentos\PROJETOS BIZSYS\ooh-alerta-alagamentos\backend'; npm run colle
 2. **Backup:** copie `backend\data\ooh-alerta.sqlite` para outro lugar (nuvem ou outro disco). Se existirem `ooh-alerta.sqlite-wal` e `ooh-alerta.sqlite-shm`, copie-os junto, ou pare o coletor antes de copiar. É um arquivo único: perdê-lo é perder a temporada.
 3. **Sinais de mudança nas fontes:**
    - muitas estações em `sem dados` ou erros repetidos no CGE podem indicar que o site mudou de formato;
-   - o contador de ocorrências da Defesa Civil deve crescer só quando a Prefeitura publica a carga mensal; um salto ou uma queda estranha merecem investigação.
+   - o contador de ocorrências da Defesa Civil deve crescer só quando a Prefeitura publica a carga mensal; um salto ou uma queda estranha merecem investigação;
+   - na mensagem do `cemaden-stations` no log, postos "fora do catálogo" indicam que o CEMADEN instalou postos novos: rode `npm run cemaden:stations` e abra uma PR com o catálogo atualizado. Cerca de 24 dos 79 postos estão parados há meses, o que é normal.
 
    Nos dois casos, abra uma investigação antes de confiar nos dados novos.
 

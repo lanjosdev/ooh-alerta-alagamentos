@@ -4,6 +4,7 @@ export const COLLECTOR_SOURCES = [
   'sigrc-occurrences',
   'inmet-alerts',
   'issued-forecasts',
+  'cemaden-stations',
 ] as const
 
 export type CollectorSource = (typeof COLLECTOR_SOURCES)[number]
