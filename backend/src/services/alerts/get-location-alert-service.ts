@@ -43,6 +43,7 @@ import type {
   TemporalContext,
   TemporalMode,
 } from './alert-types.js'
+import { EvidenceStabilityTracker } from '../evidence/evidence-stability-tracker.js'
 import { BuildOohMessageService } from './build-ooh-message-service.js'
 import { EvaluateRiskService } from './evaluate-risk-service.js'
 import { selectNearbyOccurrences } from './occurrence-proximity.js'
@@ -105,6 +106,13 @@ export interface GetLocationAlertDependencies {
   evaluateRiskService?: EvaluateRiskService
   buildOohMessageService?: BuildOohMessageService
   enableSimulationParams?: boolean
+  /**
+   * Estabilidade por evidência (B-06 v1). Em tempo real usa sempre este tracker (o padrão é uma
+   * instância própria); em consultas históricas só quando `historicalStability` é verdadeiro
+   * (replay sequencial dos cenários), porque a consulta HTTP é de acesso aleatório no tempo.
+   */
+  evidenceStability?: EvidenceStabilityTracker
+  historicalStability?: boolean
   nowFn?: () => Date
   cacheTtls?: {
     forecastSeconds?: number
@@ -150,6 +158,13 @@ function toSourceStatus<T>(
   }
 }
 
+/** Chave do conjunto de avisos INMET de um local: cache e evidência de estabilidade. */
+function buildInmetCacheKey(location: AlertLocationInfo): string {
+  return location.ibgeCode
+    ? `inmet:ibge:${location.ibgeCode}`
+    : `inmet:coord:${location.latitude.toFixed(2)}:${location.longitude.toFixed(2)}`
+}
+
 function skippedStatus(providerName: string): SourceExecutionStatus {
   return {
     provider: providerName,
@@ -166,6 +181,8 @@ export class GetLocationAlertService {
   private readonly buildOohMessageService: BuildOohMessageService
   private readonly enableSimulationParams: boolean
   private readonly nowFn: () => Date
+  private readonly evidenceStability: EvidenceStabilityTracker
+  private readonly historicalStability: boolean
   private readonly forecastTtlSeconds: number
   private readonly inmetTtlSeconds: number
   private readonly cgeTtlSeconds: number
@@ -176,6 +193,8 @@ export class GetLocationAlertService {
     this.buildOohMessageService = deps.buildOohMessageService ?? new BuildOohMessageService()
     this.enableSimulationParams = deps.enableSimulationParams ?? env.ENABLE_SIMULATION_PARAMS
     this.nowFn = deps.nowFn ?? (() => new Date())
+    this.evidenceStability = deps.evidenceStability ?? new EvidenceStabilityTracker()
+    this.historicalStability = deps.historicalStability ?? false
     this.forecastTtlSeconds = deps.cacheTtls?.forecastSeconds ?? env.CACHE_TTL_FORECAST_SECONDS
     this.inmetTtlSeconds = deps.cacheTtls?.inmetSeconds ?? env.CACHE_TTL_INMET_SECONDS
     this.cgeTtlSeconds = deps.cacheTtls?.cgeSeconds ?? env.CACHE_TTL_CGE_SECONDS
@@ -284,9 +303,7 @@ export class GetLocationAlertService {
       fetcher: () => forecastProvider.getHourlyForecast(location.latitude, location.longitude),
     })
 
-    const inmetKey = location.ibgeCode
-      ? `inmet:ibge:${location.ibgeCode}`
-      : `inmet:coord:${location.latitude.toFixed(2)}:${location.longitude.toFixed(2)}`
+    const inmetKey = buildInmetCacheKey(location)
 
     const alertsPromise = cache.getOrFetch({
       provider: officialAlertsProvider.providerName,
@@ -397,6 +414,7 @@ export class GetLocationAlertService {
       includeCgeSp,
       simulate: input.simulate,
       evaluatedAt: now.toISOString(),
+      stabilityAtMs: now.getTime(),
     })
   }
 
@@ -554,6 +572,7 @@ export class GetLocationAlertService {
       includeCgeSp,
       simulate: input.simulate,
       evaluatedAt: now.toISOString(),
+      stabilityAtMs: this.historicalStability ? Date.parse(temporal.referenceAt) : null,
     })
   }
 
@@ -572,6 +591,8 @@ export class GetLocationAlertService {
     includeCgeSp: boolean
     simulate?: SimulationMode
     evaluatedAt: string
+    /** Instante da estabilidade; null desliga (consulta histórica por HTTP). */
+    stabilityAtMs: number | null
   }): OohAlertDecision {
     const {
       location,
@@ -588,6 +609,7 @@ export class GetLocationAlertService {
       includeCgeSp,
       simulate,
       evaluatedAt,
+      stabilityAtMs,
     } = params
 
     const normalizedZone = location.zone ? normalizeRegionText(location.zone) : null
@@ -614,6 +636,15 @@ export class GetLocationAlertService {
       stationObservation,
       historicalRiskWeight: location.historicalRiskWeight,
       simulate,
+      stability:
+        stabilityAtMs === null || Number.isNaN(stabilityAtMs)
+          ? undefined
+          : {
+              tracker: this.evidenceStability,
+              atMs: stabilityAtMs,
+              forecastKey: `forecast:${location.latitude.toFixed(3)}:${location.longitude.toFixed(3)}`,
+              inmetKey: buildInmetCacheKey(location),
+            },
     })
 
     const display = this.buildOohMessageService.execute({

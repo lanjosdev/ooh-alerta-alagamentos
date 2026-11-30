@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { RegionForecast } from '../../providers/forecast-provider.js'
 import type { EvaluatedOfficialAlert, StationObservation } from './alert-types.js'
+import { EvidenceStabilityTracker } from '../evidence/evidence-stability-tracker.js'
 import { EvaluateRiskService, type EvaluateRiskInput } from './evaluate-risk-service.js'
 
 function makeForecast(overrides: Partial<RegionForecast> = {}): RegionForecast {
@@ -200,6 +201,26 @@ describe('EvaluateRiskService (B-05, classes de evidência)', () => {
     expect(low.severityLevel).toBe(0)
     expect(high.severityLevel).toBe(0)
     expect(high.riskScore).toBeGreaterThan(low.riskScore)
+  })
+
+  it('aplica a estabilidade por evidência aos modelos (B-06 v1)', () => {
+    const tracker = new EvidenceStabilityTracker()
+    const at = (minutes: number) => ({
+      tracker,
+      atMs: minutes * 60_000,
+      forecastKey: 'forecast:-23.567:-46.729',
+      inmetKey: 'inmet:ibge:3550308',
+    })
+    const strong = makeInput({ forecast: STRONG_FORECAST })
+    const dry = makeInput({ forecast: makeForecast() })
+
+    expect(service.execute({ ...strong, stability: at(0) }).severityLevel).toBe(0)
+    expect(service.execute({ ...strong, stability: at(10) }).severityLevel).toBe(1)
+    // histerese: a previsão some, mas a ATENÇÃO fica até 30 min
+    const held = service.execute({ ...dry, stability: at(25) })
+    expect(held.severityLevel).toBe(1)
+    expect(held.reasons.join(' ')).toContain('histerese')
+    expect(service.execute({ ...dry, stability: at(45) }).severityLevel).toBe(0)
   })
 
   it('suporta todos os modos de simulação com simulated=true', () => {

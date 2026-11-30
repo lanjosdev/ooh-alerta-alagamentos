@@ -478,12 +478,20 @@ describe('GetLocationAlertService', () => {
 
   it('só eleva por ocorrência em via da cena (B-05); as demais da zona ficam na aba técnica', async () => {
     const stubs = createStubProviders()
+    let nowMs = Date.parse('2026-11-23T18:00:00Z')
     const service = new GetLocationAlertService({
       regionRepository: new InMemoryRegionRepository(),
       cache: new MemoryCache(),
+      nowFn: () => new Date(nowMs),
       ...stubs,
     })
     const coordinates = { mode: 'coordinates' as const, lat: -23.5672, lon: -46.729 }
+
+    // Estabilidade (B-06 v1): a previsão forte só vale depois de 10 min sustentada.
+    const firstLook = await service.execute(coordinates)
+    expect(firstLook.severityLevel).toBe(0)
+    expect(firstLook.reasons.join(' ')).toContain('aguardando confirmação')
+    nowMs += 10 * 60_000
 
     const withoutScene = await service.execute(coordinates)
     expect(withoutScene.flooding.activeInZoneCount).toBe(1)

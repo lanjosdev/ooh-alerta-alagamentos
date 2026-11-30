@@ -1,0 +1,51 @@
+/**
+ * Valores PROVISÓRIOS da etapa 1 para a rotina de evidências (B-47 v1), a intensidade recente
+ * (B-46) e a estabilidade por evidência (B-06 v1). Fazem parte da DEC-22 e serão calibrados no
+ * B-42 com os dados do coletor da temporada (B-43). Toda mudança aqui exige rodar
+ * `npm run scenarios:report` e registrar o motivo no docs/11 §8.1.
+ */
+
+/** Regra de estabilidade de uma classe de evidência (critério C7 do docs/06). */
+export interface StabilityPolicy {
+  /** Tempo mínimo que o nível bruto precisa se sustentar para o nível estável subir. */
+  confirmMinutes: number
+  /** Permanência mínima no nível estável depois que o bruto cai (histerese). */
+  holdMinutes: number
+}
+
+export const PROVISIONAL_STABILITY_POLICIES = {
+  /**
+   * Célula de previsão: o modelo horário muda na virada da hora; a histerese evita que a peça
+   * "pisque" entre ATENÇÃO e NORMAL.
+   */
+  forecast: { confirmMinutes: 10, holdMinutes: 30 },
+  /** Aviso INMET vigente: já é um produto oficial com janela; só a histerese. */
+  inmet: { confirmMinutes: 0, holdMinutes: 30 },
+  /** Estação CGE: a quarentena já segura o primeiro ciclo; a confirmação exige um segundo. */
+  station: { confirmMinutes: 10, holdMinutes: 30 },
+} as const satisfies Record<string, StabilityPolicy>
+
+export const PROVISIONAL_EVIDENCE_THRESHOLDS = {
+  /** Intervalo da rotina de evidências da cidade (padrão de `EVIDENCE_ROUTINE_INTERVAL_SECONDS`). */
+  routineIntervalSeconds: 300,
+  /** Pausa entre as páginas de estação, como no coletor (não sobrecarregar o CGE). */
+  stationRequestSpacingMs: 500,
+  /** Janela da intensidade recente: delta do acumulado contra a leitura de ~15 min atrás. */
+  intensityWindowMinutes: 15,
+  /** Série mantida por estação. */
+  stationHistoryMinutes: 60,
+  /** Meia-vida do decaimento da intensidade efetiva. */
+  decayHalfLifeMinutes: 15,
+  /** "Chuva forte agora" (observação local): intensidade efetiva mínima, em mm/h. */
+  strongRainMmPerHour: 15,
+  /** Raio máximo entre estação e local para a observação valer como local. */
+  stationMaxRadiusMeters: 4_000,
+  /** Quarentena: salto do acumulado num único ciclo considerado implausível (mm). */
+  quarantineMaxJumpMm: 25,
+  /** Quarentena: raio das estações vizinhas usadas na comparação. */
+  quarantineNeighborRadiusMeters: 10_000,
+  /** Quarentena: a leitura é implausível se todas as vizinhas estiverem abaixo desta fração dela. */
+  quarantineNeighborRatio: 0.25,
+  /** Leitura mais velha que N ciclos não vale como observação. */
+  maxReadingAgeCycles: 3,
+} as const

@@ -1,5 +1,7 @@
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { RegionForecast } from '../../providers/forecast-provider.js'
+import type { EvidenceStabilityTracker } from '../evidence/evidence-stability-tracker.js'
+import { PROVISIONAL_STABILITY_POLICIES } from '../evidence/provisional-evidence-thresholds.js'
 import type {
   EvaluatedOfficialAlert,
   EvidenceOrigin,
@@ -19,6 +21,20 @@ export interface EvaluateRiskInput {
   stationObservation: StationObservation | null
   historicalRiskWeight: number
   simulate?: SimulationMode
+  /**
+   * Estabilidade por evidência (B-06 v1). Sem ela, os sinais de modelo valem como chegam (consulta
+   * histórica por HTTP). A observação local já chega estável da rotina de evidências.
+   */
+  stability?: EvaluateRiskStability
+}
+
+export interface EvaluateRiskStability {
+  tracker: EvidenceStabilityTracker
+  atMs: number
+  /** Chave da célula de previsão (`forecast:<lat>:<lon>`). */
+  forecastKey: string
+  /** Chave do conjunto de avisos INMET do local (`inmet:<ibge|coord>`). */
+  inmetKey: string
 }
 
 /**
@@ -141,8 +157,25 @@ export class EvaluateRiskService {
       0,
     )
 
-    const forecastSignal = isForecastStrongRain(input.forecast)
-    const inmetSignal = highestInmetRank >= INMET_MODEL_MIN_RANK
+    const rawForecastSignal = isForecastStrongRain(input.forecast)
+    const rawInmetSignal = highestInmetRank >= INMET_MODEL_MIN_RANK
+    const { stability } = input
+    const forecastSignal = stability
+      ? stability.tracker.observe(
+          stability.forecastKey,
+          rawForecastSignal ? 1 : 0,
+          stability.atMs,
+          PROVISIONAL_STABILITY_POLICIES.forecast,
+        ) >= 1
+      : rawForecastSignal
+    const inmetSignal = stability
+      ? stability.tracker.observe(
+          stability.inmetKey,
+          rawInmetSignal ? 1 : 0,
+          stability.atMs,
+          PROVISIONAL_STABILITY_POLICIES.inmet,
+        ) >= 1
+      : rawInmetSignal
     const modelSignal = forecastSignal || inmetSignal
     const observationSignal = isLocalObservationActive(input.stationObservation)
 
@@ -152,11 +185,19 @@ export class EvaluateRiskService {
 
     if (forecastSignal) {
       reasons.push(
-        `Modelo: previsão de chuva forte nas próximas horas (${Math.round(prob2h)}% de chance, pico de ${peak2h.toFixed(1)} mm/h)`,
+        rawForecastSignal
+          ? `Modelo: previsão de chuva forte nas próximas horas (${Math.round(prob2h)}% de chance, pico de ${peak2h.toFixed(1)} mm/h)`
+          : 'Modelo: previsão de chuva forte mantida pela estabilidade (histerese)',
       )
+    } else if (rawForecastSignal) {
+      reasons.push('Previsão de chuva forte aguardando confirmação (estabilidade)')
     }
     if (inmetSignal) {
-      reasons.push(`Modelo: aviso INMET de chuva vigente (rank ${highestInmetRank})`)
+      reasons.push(
+        rawInmetSignal
+          ? `Modelo: aviso INMET de chuva vigente (rank ${highestInmetRank})`
+          : 'Modelo: aviso INMET de chuva mantido pela estabilidade (histerese)',
+      )
     } else if (highestInmetRank === 1) {
       reasons.push('Aviso INMET de chuva vigente em grau Perigo Potencial (só reforça o texto)')
     }
