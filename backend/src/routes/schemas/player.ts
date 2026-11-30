@@ -91,6 +91,7 @@ export const playerAssetSummarySchema = z.object({
   riskScore: z.number(),
   triggerOverride: z.boolean(),
   activeInZoneCount: z.number().int(),
+  nearbyActiveCount: z.number().int(),
 })
 
 export const playerAssetsResponseSchema = successResponseSchema(

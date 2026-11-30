@@ -1,4 +1,5 @@
 import type { OohAssetRepository } from '../../repositories/ooh-asset-repository.js'
+import { collectSceneStreetNames } from '../../utils/street-name.js'
 import type { SimulationMode } from '../alerts/alert-types.js'
 import type { GetLocationAlertService } from '../alerts/get-location-alert-service.js'
 import type { PlayerAssetSummary } from './player-types.js'
@@ -36,6 +37,7 @@ export class ListPlayerAssetsService {
           time: input.time,
           cgeDate: input.cgeDate,
           simulate: input.simulate,
+          scene: { streetNames: collectSceneStreetNames(asset), zone: asset.zone },
         })
 
         return {
@@ -52,6 +54,7 @@ export class ListPlayerAssetsService {
           riskScore: decision.riskScore,
           triggerOverride: decision.triggerOverride,
           activeInZoneCount: decision.flooding.activeInZoneCount,
+          nearbyActiveCount: decision.flooding.nearbyActiveCount,
         }
       }),
     )

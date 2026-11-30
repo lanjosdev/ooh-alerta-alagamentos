@@ -67,9 +67,10 @@ describe('BuildOohMessageService', () => {
         riskScore: 95,
         simulated: false,
         reasons: ['Alagamento ativo'],
+        evidenceOrigin: 'confirmado',
       },
       forecast: sampleForecast,
-      floodingPointsInZone: points,
+      nearbyOccurrences: points,
       officialAlerts: [],
     })
 
@@ -94,9 +95,10 @@ describe('BuildOohMessageService', () => {
         riskScore: 10,
         simulated: false,
         reasons: ['Normal'],
+        evidenceOrigin: null,
       },
       forecast: sampleForecast,
-      floodingPointsInZone: [],
+      nearbyOccurrences: [],
       officialAlerts: [],
     })
 
@@ -113,9 +115,10 @@ describe('BuildOohMessageService', () => {
         riskScore: 75,
         simulated: true,
         reasons: ['Simulação'],
+        evidenceOrigin: 'confirmado',
       },
       forecast: null,
-      floodingPointsInZone: [],
+      nearbyOccurrences: [],
       officialAlerts: [],
     })
 

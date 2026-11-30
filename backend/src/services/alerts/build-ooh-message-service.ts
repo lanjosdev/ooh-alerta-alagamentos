@@ -7,7 +7,7 @@ export interface BuildOohMessageInput {
   zone: string | null
   evaluation: RiskEvaluation
   forecast: RegionForecast | null
-  floodingPointsInZone: readonly FloodingPoint[]
+  nearbyOccurrences: readonly FloodingPoint[]
   officialAlerts: readonly EvaluatedOfficialAlert[]
 }
 
@@ -31,9 +31,9 @@ function selectTopActiveStreets(points: readonly FloodingPoint[], limit: number 
 
 export class BuildOohMessageService {
   execute(input: BuildOohMessageInput): OohDisplayMessage {
-    const { locationName, zone, evaluation, forecast, floodingPointsInZone } = input
+    const { locationName, zone, evaluation, forecast, nearbyOccurrences } = input
     const officialAlerts = input.officialAlerts.filter((alert) => alert.countsForRisk)
-    const activeStreets = selectTopActiveStreets(floodingPointsInZone, 2)
+    const activeStreets = selectTopActiveStreets(nearbyOccurrences, 2)
     const rainProb = forecast ? Math.round(forecast.maxRainProbabilityNext2hPercent) : null
     const probabilityNote =
       rainProb !== null ? ` Probabilidade de chuva nas próximas 2h: ${rainProb}%.` : ''

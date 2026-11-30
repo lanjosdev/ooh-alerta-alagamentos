@@ -475,4 +475,66 @@ describe('GetLocationAlertService', () => {
     expect(decision.sources.floodingMonitor.status).toBe('ok')
     expect(decision.severityLevel).toBe(3)
   })
+
+  it('só eleva por ocorrência em via da cena (B-05); as demais da zona ficam na aba técnica', async () => {
+    const stubs = createStubProviders()
+    const service = new GetLocationAlertService({
+      regionRepository: new InMemoryRegionRepository(),
+      cache: new MemoryCache(),
+      ...stubs,
+    })
+    const coordinates = { mode: 'coordinates' as const, lat: -23.5672, lon: -46.729 }
+
+    const withoutScene = await service.execute(coordinates)
+    expect(withoutScene.flooding.activeInZoneCount).toBe(1)
+    expect(withoutScene.flooding.nearbyPoints).toEqual([])
+    expect(withoutScene.severityLevel).toBe(1)
+    expect(withoutScene.evidenceOrigin).toBe('previsao')
+
+    const otherStreets = await service.execute({
+      ...coordinates,
+      scene: { streetNames: Promise.resolve(['RUA TEODORO SAMPAIO']), zone: 'Zona Oeste' },
+    })
+    expect(otherStreets.severityLevel).toBe(1)
+
+    const onSceneStreet = await service.execute({
+      ...coordinates,
+      scene: { streetNames: ['AVENIDA CORIFEU DE AZEVEDO MARQUES'], zone: 'Zona Oeste' },
+    })
+    expect(onSceneStreet.severityLevel).toBe(3)
+    expect(onSceneStreet.evidenceOrigin).toBe('confirmado')
+    expect(onSceneStreet.flooding.nearbyActiveCount).toBe(1)
+    expect(onSceneStreet.flooding.nearbyImpassableCount).toBe(1)
+  })
+
+  it('anota os avisos INMET e mantém Perigo Potencial fora do nível', async () => {
+    const stubs = createStubProviders()
+    vi.mocked(stubs.forecastProvider.getHourlyForecast).mockResolvedValueOnce({
+      provider: 'open-meteo',
+      gridLatitude: -23.58,
+      gridLongitude: -46.75,
+      timezone: 'America/Sao_Paulo',
+      current: null,
+      maxRainProbabilityNext2hPercent: 5,
+      expectedRainNext2hMm: 0,
+      peakRainIntensityNext2hMmPerHour: 0,
+      maxRainProbabilityNext6hPercent: 5,
+      expectedRainNext6hMm: 0,
+      hourly: [],
+    })
+    const service = new GetLocationAlertService({
+      regionRepository: new InMemoryRegionRepository(),
+      cache: new MemoryCache(),
+      nowFn: () => new Date('2026-11-23T18:00:00Z'),
+      ...stubs,
+    })
+
+    const decision = await service.execute({ mode: 'coordinates', lat: -23.5672, lon: -46.729 })
+    expect(decision.officialAlerts[0]).toMatchObject({
+      inEffect: true,
+      rainRelated: true,
+      countsForRisk: true,
+    })
+    expect(decision.severityLevel).toBe(0)
+  })
 })

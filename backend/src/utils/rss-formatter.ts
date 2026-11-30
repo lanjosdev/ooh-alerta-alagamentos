@@ -64,6 +64,8 @@ function renderItem(decision: OohAlertDecision, baseLink: string): string {
     `      <ooh:rainProbabilityNext2hPercent>${rainProb}</ooh:rainProbabilityNext2hPercent>`,
     `      <ooh:isRainingNow>${isRainingNow}</ooh:isRainingNow>`,
     `      <ooh:activeFloodingsInZone>${String(decision.flooding.activeInZoneCount)}</ooh:activeFloodingsInZone>`,
+    `      <ooh:activeFloodingsNearby>${String(decision.flooding.nearbyActiveCount)}</ooh:activeFloodingsNearby>`,
+    `      <ooh:evidenceOrigin>${escapeXml(decision.evidenceOrigin ?? '')}</ooh:evidenceOrigin>`,
     `      <ooh:headline>${escapeXml(decision.display.headline)}</ooh:headline>`,
     `      <ooh:message>${escapeXml(decision.display.message)}</ooh:message>`,
     `      <ooh:subtext>${escapeXml(decision.display.subtext)}</ooh:subtext>`,

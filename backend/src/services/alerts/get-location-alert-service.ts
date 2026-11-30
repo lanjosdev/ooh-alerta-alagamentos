@@ -45,12 +45,23 @@ import type {
 } from './alert-types.js'
 import { BuildOohMessageService } from './build-ooh-message-service.js'
 import { EvaluateRiskService } from './evaluate-risk-service.js'
+import { selectNearbyOccurrences } from './occurrence-proximity.js'
 import { evaluateOfficialAlerts } from './official-alert-relevance.js'
 
 const HISTORICAL_FORECAST_PROVIDER_NAME = 'open-meteo-historical'
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
 const CGE_DATE_REGEX = /^\d{2}\/\d{2}\/\d{4}$/
 const TIME_HM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/**
+ * Vias da cena avaliada (Player e lista de ativos): definem quais ocorrências do CGE são
+ * "próximas" na etapa 1 (B-05). Aceita uma promise para não serializar a busca das vias OSM
+ * com as fontes de risco. `zone` substitui a zona da estação mais próxima (ponto curado).
+ */
+export interface SceneContextInput {
+  streetNames: readonly string[] | Promise<readonly string[]>
+  zone?: string
+}
 
 export type GetLocationAlertInput =
   | {
@@ -69,7 +80,14 @@ export type GetLocationAlertInput =
       time?: string
       cgeDate?: string
       simulate?: SimulationMode
+      scene?: SceneContextInput
     }
+
+interface ProximityInput {
+  zone: string | null
+  streetNames: readonly string[]
+  neighborhoods: readonly string[]
+}
 
 export interface TemporalValidationInput {
   date?: string
@@ -218,7 +236,10 @@ export class GetLocationAlertService {
   async execute(input: GetLocationAlertInput): Promise<OohAlertDecision> {
     this.validateInput(input)
 
-    const location = await this.resolveLocation(input)
+    const [location, proximity] = await Promise.all([
+      this.resolveLocation(input),
+      this.resolveProximityInput(input),
+    ])
     const now = this.nowFn()
     const isHistoricalQuery = input.date !== undefined || input.cgeDate !== undefined
     const temporalMode: TemporalMode = input.simulate
@@ -228,15 +249,28 @@ export class GetLocationAlertService {
         : 'realtime'
 
     if (isHistoricalQuery) {
-      return this.executeHistorical(input, location, temporalMode, now)
+      return this.executeHistorical(input, location, proximity, temporalMode, now)
     }
 
-    return this.executeRealtime(input, location, temporalMode, now)
+    return this.executeRealtime(input, location, proximity, temporalMode, now)
+  }
+
+  private async resolveProximityInput(input: GetLocationAlertInput): Promise<ProximityInput> {
+    if (input.mode === 'region') {
+      const region = await this.deps.regionRepository.findById(input.regionId)
+      return { zone: null, streetNames: [], neighborhoods: region ? [region.name] : [] }
+    }
+    if (!input.scene) {
+      return { zone: null, streetNames: [], neighborhoods: [] }
+    }
+    const streetNames = await input.scene.streetNames
+    return { zone: input.scene.zone ?? null, streetNames, neighborhoods: [] }
   }
 
   private async executeRealtime(
     input: GetLocationAlertInput,
     location: AlertLocationInfo,
+    proximity: ProximityInput,
     temporalMode: TemporalMode,
     now: Date,
   ): Promise<OohAlertDecision> {
@@ -350,6 +384,7 @@ export class GetLocationAlertService {
 
     return this.buildDecision({
       location,
+      proximity,
       temporal,
       forecast: forecastResult.value,
       forecastStatus: forecastResult.status,
@@ -368,6 +403,7 @@ export class GetLocationAlertService {
   private async executeHistorical(
     input: GetLocationAlertInput,
     location: AlertLocationInfo,
+    proximity: ProximityInput,
     temporalMode: TemporalMode,
     now: Date,
   ): Promise<OohAlertDecision> {
@@ -505,10 +541,11 @@ export class GetLocationAlertService {
 
     return this.buildDecision({
       location,
+      proximity,
       temporal,
       forecast,
       forecastStatus,
-      officialAlerts: [],
+      officialAlerts: [] as EvaluatedOfficialAlert[],
       officialAlertsStatus: skippedStatus(officialAlertsProvider.providerName),
       allFloodingPoints: snapshot.points,
       stationRainfall: null,
@@ -522,6 +559,7 @@ export class GetLocationAlertService {
 
   private buildDecision(params: {
     location: AlertLocationInfo
+    proximity: ProximityInput
     temporal: TemporalContext
     forecast: RegionForecast | null
     forecastStatus: SourceExecutionStatus
@@ -537,6 +575,7 @@ export class GetLocationAlertService {
   }): OohAlertDecision {
     const {
       location,
+      proximity,
       temporal,
       forecast,
       forecastStatus,
@@ -560,11 +599,19 @@ export class GetLocationAlertService {
     const impassableInZoneCount = activeInZone.filter((point) => !point.passable).length
     const passableInZoneCount = activeInZone.filter((point) => point.passable).length
 
+    const nearbyPoints = selectNearbyOccurrences(allFloodingPoints, {
+      zone: proximity.zone ?? location.zone,
+      streetNames: proximity.streetNames,
+      neighborhoods: proximity.neighborhoods,
+    })
+    const nearbyActive = nearbyPoints.filter((point) => point.active)
+    const stationObservation = null
+
     const evaluation = this.evaluateRiskService.execute({
       forecast,
       officialAlerts,
-      floodingPointsInZone: pointsInZone,
-      stationRainfall,
+      nearbyOccurrences: nearbyPoints,
+      stationObservation,
       historicalRiskWeight: location.historicalRiskWeight,
       simulate,
     })
@@ -574,7 +621,7 @@ export class GetLocationAlertService {
       zone: location.zone,
       evaluation,
       forecast,
-      floodingPointsInZone: pointsInZone,
+      nearbyOccurrences: nearbyPoints,
       officialAlerts,
     })
 
@@ -588,6 +635,7 @@ export class GetLocationAlertService {
       riskScore: evaluation.riskScore,
       simulated: evaluation.simulated,
       reasons: evaluation.reasons,
+      evidenceOrigin: evaluation.evidenceOrigin,
       display,
       forecast,
       officialAlerts,
@@ -597,7 +645,11 @@ export class GetLocationAlertService {
         impassableInZoneCount,
         passableInZoneCount,
         pointsInZone,
+        nearbyPoints,
+        nearbyActiveCount: nearbyActive.length,
+        nearbyImpassableCount: nearbyActive.filter((point) => !point.passable).length,
         stationRainfall,
+        stationObservation,
       },
       sources: {
         forecast: forecastStatus,
