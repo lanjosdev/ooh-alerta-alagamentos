@@ -40,9 +40,11 @@ import type {
   OohAlertDecision,
   SimulationMode,
   SourceExecutionStatus,
+  StationObservation,
   TemporalContext,
   TemporalMode,
 } from './alert-types.js'
+import type { CityEvidenceReader } from '../evidence/city-evidence-routine.js'
 import { EvidenceStabilityTracker } from '../evidence/evidence-stability-tracker.js'
 import { BuildOohMessageService } from './build-ooh-message-service.js'
 import { EvaluateRiskService } from './evaluate-risk-service.js'
@@ -113,6 +115,8 @@ export interface GetLocationAlertDependencies {
    */
   evidenceStability?: EvidenceStabilityTracker
   historicalStability?: boolean
+  /** Observação local da rotina de evidências (B-47); sem ela, não há observação local. */
+  cityEvidence?: CityEvidenceReader
   nowFn?: () => Date
   cacheTtls?: {
     forecastSeconds?: number
@@ -415,6 +419,9 @@ export class GetLocationAlertService {
       simulate: input.simulate,
       evaluatedAt: now.toISOString(),
       stabilityAtMs: now.getTime(),
+      stationObservation:
+        this.deps.cityEvidence?.getLocalObservation(location.latitude, location.longitude, now) ??
+        null,
     })
   }
 
@@ -573,6 +580,7 @@ export class GetLocationAlertService {
       simulate: input.simulate,
       evaluatedAt: now.toISOString(),
       stabilityAtMs: this.historicalStability ? Date.parse(temporal.referenceAt) : null,
+      stationObservation: null,
     })
   }
 
@@ -593,6 +601,8 @@ export class GetLocationAlertService {
     evaluatedAt: string
     /** Instante da estabilidade; null desliga (consulta histórica por HTTP). */
     stabilityAtMs: number | null
+    /** Só em tempo real: o replay não tem leituras das estações. */
+    stationObservation: StationObservation | null
   }): OohAlertDecision {
     const {
       location,
@@ -610,6 +620,7 @@ export class GetLocationAlertService {
       simulate,
       evaluatedAt,
       stabilityAtMs,
+      stationObservation,
     } = params
 
     const normalizedZone = location.zone ? normalizeRegionText(location.zone) : null
@@ -627,7 +638,6 @@ export class GetLocationAlertService {
       neighborhoods: proximity.neighborhoods,
     })
     const nearbyActive = nearbyPoints.filter((point) => point.active)
-    const stationObservation = null
 
     const evaluation = this.evaluateRiskService.execute({
       forecast,

@@ -29,6 +29,11 @@ const envSchema = z.object({
       'https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass-api.de/api/interpreter,https://overpass.private.coffee/api/interpreter',
     ),
   STORAGE_PATH: z.string().min(1).default('./data/ooh-alerta.sqlite'),
+  EVIDENCE_ROUTINE_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  EVIDENCE_ROUTINE_INTERVAL_SECONDS: z.coerce.number().int().min(60).default(300),
   NOMINATIM_USER_AGENT: z
     .string()
     .min(1)

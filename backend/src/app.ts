@@ -44,6 +44,8 @@ import { playerRoutes } from './routes/player.js'
 import { regionRoutes } from './routes/regions.js'
 import { GetCityOverviewService } from './services/alerts/get-city-overview-service.js'
 import { GetLocationAlertService } from './services/alerts/get-location-alert-service.js'
+import { CityEvidenceRoutine } from './services/evidence/city-evidence-routine.js'
+import { EvidenceStabilityTracker } from './services/evidence/evidence-stability-tracker.js'
 import { GetSourcesStatusService } from './services/health/get-sources-status-service.js'
 import { GetPlayerSceneService } from './services/player/get-player-scene-service.js'
 import { ListPlayerAssetsService } from './services/player/list-player-assets-service.js'
@@ -66,6 +68,12 @@ export interface AppDependencies {
   geocodingProvider?: GeocodingProvider
   cache?: MemoryCache
   enableSimulationParams?: boolean
+  /**
+   * Rotina de evidências da cidade (B-47 v1). `null` desliga; sem valor, é criada quando
+   * `EVIDENCE_ROUTINE_ENABLED` é verdadeiro.
+   */
+  evidenceRoutine?: CityEvidenceRoutine | null
+  evidenceStability?: EvidenceStabilityTracker
 }
 
 function parseCorsOrigin(value: string): boolean | string[] {
@@ -94,6 +102,27 @@ export async function buildApp(dependencies: AppDependencies = {}) {
   cache.registerProvider(floodSusceptibilityProvider.providerName)
   cache.registerProvider(geocodingProvider.providerName)
 
+  const evidenceStability = dependencies.evidenceStability ?? new EvidenceStabilityTracker()
+  const evidenceRoutine =
+    dependencies.evidenceRoutine !== undefined
+      ? dependencies.evidenceRoutine
+      : env.EVIDENCE_ROUTINE_ENABLED
+        ? new CityEvidenceRoutine({
+            floodingMonitorProvider,
+            cache,
+            tracker: evidenceStability,
+            cacheTtlSeconds: env.CACHE_TTL_CGE_SECONDS,
+            intervalSeconds: env.EVIDENCE_ROUTINE_INTERVAL_SECONDS,
+            // Chamado só nos ciclos, depois de os serviços abaixo existirem.
+            warmKnownLocations: async () => {
+              await Promise.all([
+                getCityOverviewService.execute(),
+                listPlayerAssetsService.execute({}),
+              ])
+            },
+          })
+        : null
+
   const listRegionsService = new ListRegionsService(regionRepository)
   const getSourcesStatusService = new GetSourcesStatusService(cache)
   const getLocationAlertService = new GetLocationAlertService({
@@ -103,6 +132,8 @@ export async function buildApp(dependencies: AppDependencies = {}) {
     floodingMonitorProvider,
     cache,
     enableSimulationParams,
+    evidenceStability,
+    cityEvidence: evidenceRoutine ?? undefined,
   })
   const getCityOverviewService = new GetCityOverviewService(
     regionRepository,
@@ -183,6 +214,15 @@ export async function buildApp(dependencies: AppDependencies = {}) {
     transform: jsonSchemaTransform,
   })
   await app.register(swaggerUi, { routePrefix: '/docs' })
+
+  if (evidenceRoutine) {
+    app.addHook('onReady', async () => {
+      evidenceRoutine.start()
+    })
+    app.addHook('onClose', async () => {
+      evidenceRoutine.stop()
+    })
+  }
 
   await app.register(healthRoutes, {
     prefix: API_PREFIX,

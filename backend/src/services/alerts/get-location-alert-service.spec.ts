@@ -545,4 +545,39 @@ describe('GetLocationAlertService', () => {
     })
     expect(decision.severityLevel).toBe(0)
   })
+
+  it('usa a observação local da rotina de evidências só em tempo real (B-46/B-47)', async () => {
+    const stubs = createStubProviders()
+    const observation = {
+      stationId: '1000842',
+      stationName: 'Butantã',
+      distanceMeters: 900,
+      intensityMmPerHour: 30,
+      effectiveMmPerHour: 30,
+      quarantined: false,
+      stableLevel: 1 as const,
+      readAt: '2026-11-23T15:00:00-03:00',
+    }
+    let nowMs = Date.parse('2026-11-23T18:00:00Z')
+    const service = new GetLocationAlertService({
+      regionRepository: new InMemoryRegionRepository(),
+      cache: new MemoryCache(),
+      enableSimulationParams: true,
+      nowFn: () => new Date(nowMs),
+      cityEvidence: { getLocalObservation: () => observation },
+      ...stubs,
+    })
+    const coordinates = { mode: 'coordinates' as const, lat: -23.5672, lon: -46.729 }
+
+    const observationOnly = await service.execute(coordinates)
+    expect(observationOnly.flooding.stationObservation).toEqual(observation)
+    expect(observationOnly).toMatchObject({ severityLevel: 1, evidenceOrigin: 'observacao' })
+
+    nowMs += 10 * 60_000 // previsão forte confirmada: modelo + observação local
+    const corroborated = await service.execute(coordinates)
+    expect(corroborated).toMatchObject({ severityLevel: 2, evidenceOrigin: 'observacao' })
+
+    const historical = await service.execute({ ...coordinates, date: '2025-01-24', time: '20:00' })
+    expect(historical.flooding.stationObservation).toBeNull()
+  })
 })

@@ -46,6 +46,11 @@ export const PROVISIONAL_EVIDENCE_THRESHOLDS = {
   quarantineNeighborRadiusMeters: 10_000,
   /** Quarentena: a leitura é implausível se todas as vizinhas estiverem abaixo desta fração dela. */
   quarantineNeighborRatio: 0.25,
+  /**
+   * Quarentena: a leitura é confirmada no ciclo seguinte se a chuva desse ciclo, sozinha, chegar a
+   * esta fração do limiar de chuva forte (o eco do salto na janela de 15 min não confirma).
+   */
+  quarantineConfirmRatio: 0.5,
   /** Leitura mais velha que N ciclos não vale como observação. */
   maxReadingAgeCycles: 3,
 } as const
