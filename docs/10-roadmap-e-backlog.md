@@ -1,7 +1,7 @@
 # 10 — Roadmap e Backlog Consolidado
 
 > **Status:** Documento vivo — **ponto de entrada para planos de implementação**. Revisar sempre que uma decisão for tomada ou uma investigação concluída.
-> **Última revisão:** 30/11/2026 (incorpora as três rodadas de auditoria da documentação do motor de risco).
+> **Última revisão:** 30/11/2026: incorpora as três rodadas de auditoria da documentação do motor de risco. A **etapa 0 foi entregue**: DEC-18 decidida, B-36, B-43, B-01 e B-35 concluídos, e V-02, V-03, V-07, V-08 e V-09 respondidas. O V-01 segue em andamento.
 > **Consolida:** [04](./04-escopo-alertas-vias-vizinhas.md) · [05](./05-avaliacao-fontes-tempo-real.md) · [06](./06-criterios-horizonte-e-antialarmismo.md) · [07](./07-avaliacao-geosampa-suscetibilidade.md) · [08](./08-escopo-base-historica-alagamentos.md) · [09](./09-escopo-cadastro-pontos-ooh.md) · [11](./11-matriz-decisao-motor-risco.md)
 
 Este documento reúne em um só lugar o backlog deduplicado, a ordem sugerida, as dependências, as decisões pendentes e as investigações de validação. Os detalhes de cada item continuam nos documentos de origem; aqui ficam só a referência e o encadeamento.
@@ -19,6 +19,7 @@ Este documento reúne em um só lugar o backlog deduplicado, a ordem sugerida, a
 
 | Status | Significado |
 | :--- | :--- |
+| `concluído` | Entregue. Os detalhes estão no documento de origem. |
 | `pronto` | Pronto para planejar. Não depende de decisão nem de investigação pendente. |
 | `decisão` | Depende de uma decisão pendente (`DEC-xx`). |
 | `investigação` | Depende de uma investigação de validação (`V-xx`). |
@@ -50,7 +51,7 @@ O motor passa a raciocinar por **trecho de via** (algo como 100–300 m), e não
 
 | # | Etapa | Itens | Entrega | Decisões antes de começar |
 | :-: | :--- | :--- | :--- | :--- |
-| **0** | **Medição, armazenamento e coleta urgente** | B-36, B-43 (inclui B-01), B-35; investigações V-01, V-02, V-03, V-07, V-08, V-09 | Camada de armazenamento única definida, coletor da temporada de chuvas rodando (cópias da Defesa Civil, página de alagamentos do CGE e leituras das estações), dúvidas sobre as fontes resolvidas e um conjunto de dias reais com métricas definidas para testar | DEC-18 |
+| **0** | **Medição, armazenamento e coleta urgente** — **entregue em 30/11/2026** | B-36, B-43 (inclui B-01), B-35; investigações V-01, V-02, V-03, V-07, V-08, V-09 | Camada de armazenamento única definida, coletor da temporada de chuvas rodando (cópias da Defesa Civil, página de alagamentos do CGE e leituras das estações), dúvidas sobre as fontes resolvidas e um conjunto de dias reais com métricas definidas para testar. **Resultado:** SQLite nativo; coletor em operação desde 30/11/2026 (com avisos INMET e previsão emitida); 8 cenários com baseline; V-01 aguarda o primeiro dia de chuva coletado | — (DEC-18 decidida em 30/11/2026) |
 | **1** | **Antialarmismo no motor atual** | B-02 a B-07 (B-06 na primeira versão; B-07 só remove a mancha sem evidência), B-47 (primeira versão, em memória), B-46 | Menos falso alarme já na próxima versão, sem mudar a arquitetura | — (DEC-12 decidida em 30/11/2026) |
 | **2** | **Trechos, suscetibilidade e pontos salvos** | B-08, B-09, B-12, B-11, B-21, B-22 (recorte, backend), B-32, B-37, B-38 | Cada cena passa a ter a lista de trechos (alvo e vizinhos) com a suscetibilidade graduada do GeoSampa; clique livre e catálogo usam o mesmo serviço de preparação; os 7 pontos vivem no armazenamento e novos pontos podem ser salvos pela tela | DEC-10 |
 | **3** | **Base histórica e localização** | B-13, B-14 (piloto nos 7 pontos), B-15, B-17 | Ocorrências do CGE e da Defesa Civil posicionadas nos trechos, pontos crônicos e peso histórico calculado | DEC-19 |
@@ -63,12 +64,12 @@ O motor passa a raciocinar por **trecho de via** (algo como 100–300 m), e não
 
 - **As etapas 0 e 1 começam já e andam em paralelo.** A etapa 1 é a vitória mais rápida contra o alarmismo e não depende de nada novo.
 - **A etapa 2 pode começar junto com a 1.** Ela só toca na geometria e no GeoSampa, não na lógica de alerta.
-- **A etapa 3 começa quando V-03 e V-07 forem respondidas.** O B-14 é o item de maior risco, por isso o piloto nos 7 pontos vem antes de expandir para a cidade toda.
+- **A etapa 3 está liberada:** V-03 e V-07 foram respondidas em 30/11/2026. A autorização formal do CGE para uso comercial (DEC-23) não bloqueia a coleta para uso interno. O B-14 é o item de maior risco, por isso o piloto nos 7 pontos vem antes de expandir para a cidade toda.
 - **A etapa 4 precisa da etapa 2 e só em parte da etapa 3.** O B-20 começa com a localização aproximada (por nome da via, exibida como rótulo e não como mancha); o B-14 aumenta a precisão depois, sem bloquear o motor. É o coração da aplicação.
 - **A etapa 5** desenha o que a etapa 4 decide. O B-16 pode correr em paralelo assim que o B-15 existir.
 - **A etapa 6 fecha a prontidão para a estreia.** A calibração (B-42), o controle operacional (B-40) e o relatório (B-41) não dependem da aprovação; a importação dos pontos oficiais (B-30, B-31, B-33, B-34) sim.
 - **Cada etapa é medida contra os cenários de referência (B-35):** falso alarme e alerta perdido não podem piorar em relação à etapa anterior, com as métricas definidas no [docs/11 §8](./11-matriz-decisao-motor-risco.md).
-- **Temporada de chuvas (iniciada em dezembro):** o coletor (B-43) deve rodar o quanto antes, mesmo antes do motor novo e sem esperar o desenho da rotina de evidências (B-47). Cada dia sem coletar é dado de campo perdido para o B-35 e o B-42.
+- **Temporada de chuvas (iniciada em dezembro):** o coletor (B-43) está em operação desde 30/11/2026, antes do motor novo e sem esperar o desenho da rotina de evidências (B-47). Ele só coleta enquanto estiver rodando (desenvolvimento local, sem servidor 24 h), e os períodos sem coleta ficam registrados. Cada dia sem coletar é dado de campo perdido para o B-35 e o B-42.
 
 ### 2.4 Ajustes de agrupamento
 
@@ -110,10 +111,11 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 
 | ID | Item | Origem | Camada | Esforço | Status | Depende de |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
-| B-36 | **Camada de armazenamento única** (JSON ou SQLite) usada por pontos, estados do monitoramento, cópias da Defesa Civil e base histórica, com contrato de repositório | docs/09 §5.2 | backend | médio | `decisão` | DEC-18 |
-| B-43 | **Coletor da temporada de chuvas** (dados brutos): leituras periódicas das estações CGE (base de V-09 e da calibração), cópias da página de alagamentos do CGE (mede o atraso de registro e de encerramento, V-01) e cópias da camada da Defesa Civil (B-01). Não decide nada: só guarda | docs/11 §6, docs/05 §5 | backend (script) | baixo | `pronto` (pode começar em arquivo, migrando para B-36) | — |
-| B-01 | **Salvar cópias periódicas das camadas de ocorrência da Defesa Civil publicadas no GeoSampa** (WFS: `risco_ocorrencia_alagamento`, `risco_ocorrencia_inundacao`), deduplicando por `cd_identificador`. A camada parece guardar só o ano corrente: cada atualização perdida é dado que não volta. | docs/08 §3.2, §6 | backend (script) | baixo | `pronto` | — |
-| B-35 | **Cenários de referência**: conjunto de dias reais (com alagamento registrado, secos com aviso INMET, de chuva sem ocorrência) rodados via replay como teste de regressão, medindo acerto, falso alarme (só onde o CGE monitora), alerta perdido, antecedência e **cansaço de alerta** por ponto ([docs/11 §8](./11-matriz-decisao-motor-risco.md)) | seção 2, docs/11 §8 | backend (testes) | médio | `pronto` (com valores provisórios; calibrado pela DEC-22) | — |
+| B-36 | **Camada de armazenamento única** usada por pontos, estados do monitoramento, cópias da Defesa Civil e base histórica, com contrato de repositório. **Entregue:** SQLite nativo (`node:sqlite`), WAL, migrações versionadas e repositórios em `src/repositories/sqlite/` ([`backend/docs/architecture.md` §3.1](../backend/docs/architecture.md)) | docs/09 §5.2 | backend | médio | `concluído` | — |
+| B-43 | **Coletor da temporada de chuvas** (dados brutos): leituras periódicas das estações CGE (base de V-09 e da calibração), cópias da página de alagamentos do CGE (mede o atraso de registro e de encerramento, V-01) e cópias da camada da Defesa Civil (B-01). Não decide nada: só guarda. **Entregue:** `npm run collect:season`, em operação desde 30/11/2026. Inclui avisos INMET e previsão emitida para os 7 pontos, registro dos períodos sem coleta (`collect:status`) e relatório do V-01 (`report:cge-latency`) | docs/11 §6, docs/05 §5 | backend (script) | baixo | `concluído` | — |
+| B-01 | **Salvar cópias periódicas das camadas de ocorrência da Defesa Civil publicadas no GeoSampa** (WFS: `risco_ocorrencia_alagamento`, `risco_ocorrencia_inundacao`), deduplicando por camada e `cd_identificador`. O WFS guarda só o ano corrente, com carga mensal em bloco (V-03): cada carga perdida é dado que não volta. **Entregue** dentro do B-43 (a cada 6 h) | docs/08 §3.2, §6 | backend (script) | baixo | `concluído` | — |
+| B-35 | **Cenários de referência**: conjunto de dias reais (com alagamento registrado, secos com aviso INMET, de chuva sem ocorrência) rodados via replay como teste de regressão, medindo acerto, falso alarme (só onde o CGE monitora), alerta perdido, antecedência e **cansaço de alerta** por ponto ([docs/11 §8](./11-matriz-decisao-motor-risco.md)). **Entregue:** 8 dias com baseline (9 ocorrências próximas, 0 perdidas, 24 falsos alarmes em 33 episódios de alerta, cansaço de 10%) e valores provisórios ([docs/11 §8.1](./11-matriz-decisao-motor-risco.md)). "Seco com aviso INMET" entra quando houver avisos coletados | seção 2, docs/11 §8 | backend (testes) | médio | `concluído` (calibração pela DEC-22) | — |
+| B-48 | **Coletar o JSON público do CEMADEN** no coletor da temporada: 79 postos na capital, leitura a cada 10 min, sem cadastro. Dobra a densidade da rede de chuva observada, mas o endpoint não traz coordenadas (é preciso obtê-las uma vez) | docs/05 §2.1 | backend (script) | baixo | `pronto` | — |
 
 ### Fase 1 — Correções antialarmismo de baixo custo
 
@@ -135,7 +137,7 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | B-08 | Via alvo pela **distância até a linha**, ignorando vias sem nome e agrupando as pistas do mesmo corredor | docs/09 §6 | backend | médio | `pronto` | — |
 | B-09 | **Tabela global de apelidos** (números por extenso, abreviações, títulos) para o casamento com o CGE | docs/09 §4, §6 | backend | baixo–médio | `pronto` | — |
 | B-10 | Aviso visível quando a geometria viária falha (em vez de peça sem mancha em silêncio) | docs/09 §6, D17 | backend + frontend | baixo | `pronto` | — |
-| B-11 | Snapshot GeoSampa local para os pontos curados | G4 | backend | baixo | `pronto` | — |
+| B-11 | Snapshot GeoSampa local para os pontos curados. Deve paginar (`startIndex`) ou pré-calcular por atributos: o limite de 500 trunca a mancha de 25 anos em 4 dos 7 pontos (V-08, [docs/07 §4.1](./07-avaliacao-geosampa-suscetibilidade.md)) | G4 | backend | baixo | `pronto` | — |
 | B-12 | Extração de vias sem filtro por nome, com raio de influência ampliado e ruas residenciais | D1 / D2 / D6 / R3 | backend | médio | `decisão` | DEC-10 |
 | B-37 | **Seed dos 7 pontos curados no armazenamento**, com dados exatamente como estão, marcados como revisados; teste de cena idêntica antes e depois; seed versionado no repositório | docs/09 §5.3 | backend | baixo–médio | `item` | B-36 |
 | B-38 | **Salvar ponto pela tela** a partir de clique ou busca (ajuste da via alvo, nome, rascunho, origem/campanha) | docs/09 §5.4 | backend + frontend | médio | `item` | B-32, B-36 |
@@ -144,11 +146,12 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 
 | ID | Item | Origem | Camada | Esforço | Status | Depende de |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
-| B-13 | Coleta dos 5 anos do CGE + coleta diária (D-1) | docs/08 §4 | backend (script) | baixo | `investigação` | V-03, V-07 |
+| B-13 | Coleta dos 5 anos do CGE + coleta diária (D-1). O `dataBusca` vai até 2005 e volta para hoje em data inválida: conferir a data devolvida (V-03) | docs/08 §4 | backend (script) | baixo | `pronto` (uso comercial depende da DEC-23) | — |
 | B-14 | Localização das ocorrências CGE (por trecho, fallback por via marcado como aproximado, apoio SIGRC, tabela curada), com piloto nos bairros dos 7 pontos | docs/08 §4.1 | backend | **alto** | `item` / `decisão` | B-13, DEC-19 |
 | B-15 | Agregação por trecho e endpoint `GET /v1/history/flooding?period=` | docs/08 §4.2 | backend | médio | `item` | B-14, B-36 |
 | B-16 | Camada histórica discreta no Mapa Explorador (cinza, filtro 6m–5a, tooltip, legenda) | docs/08 §5 | frontend | médio | `item` / `decisão` | B-15, DEC-17 |
 | B-17 | Tabela de pontos crônicos e peso histórico calculado (substitui `historicalRiskWeight` manual) | docs/05 §2, G6 | backend | médio | `item` | B-14 |
+| B-49 | **Importar a série histórica SIGRC desde 2013** (download de arquivo no GeoSampa; o WFS só tem o ano corrente) para os pontos crônicos e a localização das ocorrências | docs/08 §4, §7.1 | backend (script) | baixo–médio | `investigação` | V-10 |
 
 ### Fase 4 — Vizinhança e risco por via
 
@@ -157,7 +160,7 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | B-18 | Ocorrências CGE ao vivo posicionadas. Primeira versão por nome da via (localização aproximada, exibida como rótulo); precisão por trecho quando o B-14 estiver pronto | R1 / D3 | backend | médio | `item` | B-09 (B-14 para precisão) |
 | B-19 | Vizinhança por distância, sem filtro por zona CGE | R2 / D4 / D5 / A4 / C5 | backend | médio | `item` / `decisão` | B-18, DEC-10 |
 | B-20 | Risco por trecho (estado próprio; nível da cena pela matriz do docs/11, preservando a origem). Começa com localização aproximada, sem esperar o B-14 completo | R4 / D7 / docs/11 | backend | médio–alto | `item` / `decisão` | B-19, DEC-11 |
-| B-21 | GeoSampa graduado na decisão (manchas 5/25/100, proporção da via na mancha) | G1 / G2 / G9 | backend | médio | `investigação` | V-02 |
+| B-21 | GeoSampa graduado na decisão (manchas modeladas de 5/25/100 anos, proporção da via na mancha; a profundidade máxima por célula pode graduar o risco). V-02 confirmou a semântica e V-08 exige consulta sem truncamento | G1 / G2 / G9 | backend | médio | `pronto` | — |
 | B-22 | Recorte do trecho baixo da via (não pintar o segmento OSM inteiro). Recorte geométrico na etapa 2, desenho na etapa 5 | R6 / D11 / G3 | backend + frontend | médio | `item` | B-21 |
 | B-23 | Nível **"provável"**: chuva observada (intensidade recente, estação dentro do raio máximo) sobre ponto crônico / trecho suscetível | docs/05 §4, docs/07 §3, docs/11 §2 | backend | médio | `item` / `decisão` | B-17, B-21, B-46, DEC-15 |
 | B-24 | Editorial com vias afetadas, orientação de desvio e estado normal correto | R7 / R8 / R9 / D12 / D13 / D14 | backend | médio | `item` / `decisão` | B-20, DEC-14 |
@@ -194,6 +197,7 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | B-40 | **Controle operacional**: forçar um ponto ao estado normal, pausar alertas, corrigir textos sem nova versão; aviso à equipe quando uma fonte falha | docs/09 §5.6 | backend + frontend | médio | `item` | B-39 |
 | B-41 | **Relatório de fim de campanha** a partir do registro do monitoramento (alertas por ponto, antecedência em relação ao CGE, confirmações) | docs/09 §5.6 | backend | baixo–médio | `item` | B-39 |
 | B-42 | **Calibração antes da estreia**: rodar temporadas de chuva anteriores (base histórica + cenários de referência) e ajustar limiares | docs/09 §5.6 | backend | médio | `item` / `decisão` | B-13, B-35, B-20, DEC-21 |
+| B-50 | **Atribuição das fontes** no Player (forma curta) e nas respostas JSON/RSS (forma completa), exigida pela licença CC BY-SA 4.0 do GeoSampa ([docs/08 §7.1](./08-escopo-base-historica-alagamentos.md)) | V-07 | backend + frontend | baixo | `pronto` (texto final depende da DEC-23) | — |
 
 ### Evolução futura (fora do escopo atual)
 
@@ -228,10 +232,10 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | :--- | :--- | :--- |
 | Volume de dezenas (não milhares) de pontos na primeira campanha | B-33, B-34 | DEC-03 |
 | Entrega da peça em HTML5 ao vivo | Todo o Player | DEC-02 |
-| Camada de armazenamento em JSON ou SQLite basta para a PoC e para a campanha | B-36 e dependentes | DEC-18 |
+| Camada de armazenamento em SQLite basta para a PoC e para a campanha | B-36 e dependentes | DEC-18 (decidida em 30/11/2026) |
 | Campanha de até 4 meses, com pontos fixos e visualização fixa por ponto | Seção 2.7, F-04, F-05 | DEC-21 |
 | O replay histórico é ferramenta de desenvolvimento e testes, não funcionalidade para o cliente | B-35, B-42 | — |
-| A camada SIGRC guarda só o ano corrente | B-01 | V-03 |
+| A camada SIGRC guarda só o ano corrente | B-01 | V-03 (confirmada em 30/11/2026: só 2026, carga mensal em bloco) |
 
 ---
 
@@ -252,6 +256,7 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | DEC-09 | O que a tela exibe no estado "sem risco" (campanha normal ou nada) | Integração com o CMS, F-01, etapa 6 | docs/09 §7 |
 | DEC-20 | Hospedagem do backend ligada 24 h durante os 4 meses da campanha (não bloqueia o desenvolvimento local) | Demonstração ao vivo, piloto, estreia | docs/09 §5.5 |
 | DEC-21 | Em que meses do ano a campanha roda (chuvas fortes de SP concentradas de dezembro a março) | B-42; peso do estado "sem risco" | docs/09 §5.6 |
+| DEC-23 | Pedir ao CGE/SIURB autorização formal para usar os dados na campanha comercial (o CGE não publica licença). Também decidir como tratar o compartilhamento pela mesma licença (CC BY-SA) dos dados derivados do GeoSampa expostos na API | Estreia; texto final do B-50 | docs/08 §7.1 |
 
 ### 6.2 Equipe
 
@@ -265,8 +270,9 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | DEC-15 | Como exibir o "provável" em relação ao confirmado. **Proposta registrada** (azul intenso, borda tracejada, ícone de gota e pulso moderado), pendente de validação | B-23, B-27 | docs/05 §6, docs/04 §3.4.1 |
 | DEC-16 | Qual fonte prevalece quando colaborativo e CGE divergem | F-02 | docs/05 §6 |
 | DEC-17 | Referência temporal da camada histórica no modo Histórico (hoje ou data do replay) | B-16 | docs/08 §7 |
-| DEC-18 | Persistência: JSON ou SQLite na camada de armazenamento única (PostGIS só como evolução futura). **Decidir na etapa 0** | B-36 e dependentes (B-01, B-06 completa, B-15, B-37 a B-39), F-04 | docs/08 §7, docs/09 §5.2, §8 |
+| DEC-18 | ~~Persistência: JSON ou SQLite na camada de armazenamento única?~~ **Decidida em 30/11/2026: SQLite nativo** (`node:sqlite`). Não tem dependência nem compilação nativa, e o modo WAL permite coletor e backend no mesmo arquivo. PostGIS fica como evolução futura (F-04) | — (B-36 entregue) | docs/08 §7, docs/09 §5.2, §8 |
 | DEC-19 | Método de localização das ocorrências CGE (geocodificação, tabela curada, combinação) | B-14 | docs/05 §2, docs/08 §4.1 |
+| DEC-24 | Fazer cadastro na Plataforma de Entrega de Dados (PED) do CEMADEN para obter histórico de chuva de alta resolução por estação? Não há série aberta e automatizável (V-09) | Calibração refinada do B-42 e do B-46 | docs/05 §2.1 |
 | DEC-22 | Limiares e validades da matriz (intensidade recente que define "chuva intensa", limiar do modelo para "chuva forte", raio máximo da estação, raio de proximidade das vizinhas, critérios de quarentena, expiração do provável, prazo máximo do confirmado, margem fora do quadro, valores X/Y/Z das métricas). B-35 e B-46 começam com **valores provisórios** | Calibração de B-35, B-44, B-46, B-42 | docs/11 §9 |
 
 ---
@@ -275,15 +281,16 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 
 | ID | Investigação | Desbloqueia | Origem |
 | :--- | :--- | :--- | :--- |
-| V-01 | Medir o atraso real de registro do CGE num dia de chuva (cópias a cada 5 min) | Priorização de F-02 e B-23 | docs/05 §5 |
-| V-02 | Confirmar a semântica de `mancha_inundacao_5/25/100` e `area_inundavel` nos metadados | B-21 | G9, docs/08 |
-| V-03 | Verificar a retenção da camada SIGRC e até quantos anos o CGE mantém consulta (`dataBusca`) | B-01, B-13 | docs/08 §7 |
+| V-01 | Medir o atraso real de registro do CGE num dia de chuva (cópias a cada 5 min). **Em andamento:** o coletor (B-43) guarda as cópias desde 30/11/2026 e acompanha cada ocorrência. O resultado sai no primeiro dia de chuva coletado (`npm run report:cge-latency`) | Priorização de F-02 e B-23 | docs/05 §5 |
+| V-02 | Confirmar a semântica de `mancha_inundacao_5/25/100` e `area_inundavel` nos metadados. **Respondida em 30/11/2026:** manchas de inundação **modeladas** por período de retorno (5, 25 e 100 anos; Cadernos de Drenagem, SIURB/FCTH), em células de grade com profundidade máxima. `area_inundavel` é a mancha de 100 anos do PDMAT3, mais grosseira | B-21 | G9, docs/07 §4.1, docs/08 |
+| V-03 | Verificar a retenção da camada SIGRC e até quantos anos o CGE mantém consulta (`dataBusca`). **Respondida em 30/11/2026:** o SIGRC no WFS guarda só o ano corrente, com carga mensal em bloco (série desde 2013 só por download, ver V-10). O CGE responde desde pelo menos 02/02/2005, e uma data inválida devolve a página de hoje | B-01, B-13 | docs/08 §7.1 |
 | V-04 | Testar a cobertura real de alagamentos em SP no TomTom (e HERE) na cota gratuita | F-02 | docs/05 §5 |
 | V-05 | Verificar cobertura, resolução e termos da REDEMET e do RainViewer | F-02 | docs/05 §3.2 |
 | V-06 | Verificar se o SP156 (dados abertos) tem o serviço de enchente com endereço georreferenciado | Composição da base em B-13/B-14 | docs/08 §3.3 |
-| V-07 | Verificar termos de uso para coleta automatizada e reuso comercial do CGE e do GeoSampa | B-13 | docs/08 §7 |
-| V-08 | Medir o truncamento das consultas ao GeoSampa (limite de 500 polígonos por consulta) em qualquer ponto, não só nos 7 curados | B-11, B-21, B-32 | docs/07 §4 |
-| V-09 | Verificar se existe **histórico de chuva observada** por estação (CGE e CEMADEN) para calibrar "com X mm em Y min, este ponto alaga"; se não existir, o coletor (B-43) passa a construí-lo | B-23, B-42, B-46 | docs/05 §2, docs/11 |
+| V-07 | Verificar termos de uso para coleta automatizada e reuso comercial do CGE e do GeoSampa. **Respondida em 30/11/2026:** o GeoSampa usa CC BY-SA 4.0 (reuso comercial com atribuição e mesma licença nos derivados). O CGE não publica licença, e seu `robots.txt` permite `/v3/` e proíbe `/p*` e `/c*`. Pendências na DEC-23 e no B-50 | B-13 | docs/08 §7.1 |
+| V-08 | Medir o truncamento das consultas ao GeoSampa (limite de 500 polígonos por consulta) em qualquer ponto, não só nos 7 curados. **Respondida em 30/11/2026:** na mancha de 25 anos, 4 dos 7 pontos curados passam de 500 células (até 3.623, na 23 de Maio), e 3 de 25 pontos de uma grade da cidade também. Washington Luís e Marginal Pinheiros quase não têm mancha | B-11, B-21, B-32 | docs/07 §4.1 |
+| V-09 | Verificar se existe **histórico de chuva observada** por estação (CGE e CEMADEN) para calibrar "com X mm em Y min, este ponto alaga"; se não existir, o coletor (B-43) passa a construí-lo. **Respondida em 30/11/2026:** não há série sub-horária aberta e automatizável. O CGE tem planilhas diárias por subprefeitura (2010–2026) e 24 h horárias (proibidas pelo `robots.txt`); o CEMADEN tem 10 min ao vivo sem histórico, e o histórico exige CAPTCHA ou cadastro (DEC-24). **O coletor constrói a série desde 30/11/2026** | B-23, B-42, B-46 | docs/05 §2.1, docs/11 |
+| V-10 | Verificar formato, URL e cobertura do pacote histórico SIGRC (2013 em diante) disponível para download no GeoSampa | B-49 | docs/08 §7.1 |
 
 ---
 
