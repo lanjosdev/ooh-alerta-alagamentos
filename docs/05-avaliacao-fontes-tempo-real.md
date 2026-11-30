@@ -29,6 +29,24 @@ Este documento avalia se o projeto consegue **detectar ocorrências reais de ala
 
 Com isso surge uma camada intermediária de evidência: **"alagamento provável agora"**, inferida a partir de dados ao vivo sem esperar o registro da CGE.
 
+### 2.1 Histórico de chuva observada por estação (V-09, 30/11/2026)
+
+Para calibrar "com X mm em Y min na estação próxima, este ponto costuma alagar", é preciso uma série sub-horária por estação. **Nenhuma fonte aberta e automatizável a entrega:**
+
+| Fonte | O que oferece | Limitação |
+| :--- | :--- | :--- |
+| **CGE — "Planilhas de Precipitação"** (Nextcloud da SAISP) | Arquivos mensais de 2010 a 2026, com chuva **diária** por subprefeitura (32 postos), publicados com 1 a 5 semanas de atraso | Só mm/dia; o posto é identificado pelo nome, não pelo `POSTO` |
+| **CGE — `processo_cge.jsp`** | Histórico **horário das últimas 24 h** por estação | Sem parâmetro de data; caminho proibido pelo `robots.txt` (`/p*`) |
+| **CEMADEN — JSON público** (`getJson2.php?uf=SP`) | 79 estações na capital, leitura a cada **10 min** e acumulados de 1 h a 96 h | Sem histórico e sem coordenadas no endpoint |
+| **CEMADEN — histórico** | Download mensal por município (mapa interativo) ou API da Plataforma de Entrega de Dados (PED) | Formulário com CAPTCHA (não automatizável) ou cadastro com token (a PED não foi confirmada em fonte oficial) |
+
+**Resultado:**
+- **O coletor da temporada (B-43) passa a construir a série.** Desde 30/11/2026, guarda a cada 5 min a leitura das 32 estações listadas pelo CGE (28 da capital e 4 vizinhas).
+- **As planilhas diárias de 2010 a 2026 servem para uma calibração grosseira**: mm/dia comparados com os dias de alagamento no CGE.
+- **Ficam como itens de backlog:**
+  - coletar também o JSON do CEMADEN (10 min, 79 postos na capital), o que dobra a densidade da rede observada;
+  - decidir se vale fazer o cadastro na PED do CEMADEN para obter histórico de alta resolução.
+
 ---
 
 ## 3. Fontes externas que faltam
@@ -82,7 +100,10 @@ Essas camadas se encaixam no eixo **Tipo** da linguagem visual proposta em [docs
 
 ## 5. Próximos Passos (Menor Custo Primeiro)
 
-1. **Medir o atraso real do CGE:** num dia de chuva, guardar `alagamentos.jsp` a cada 5 min e comparar o horário de aparecimento de cada ponto com a janela que ele declara.
+1. **Medir o atraso real do CGE (V-01, em andamento).**
+   - Desde 30/11/2026, o coletor da temporada (B-43) guarda `alagamentos.jsp` a cada 5 min e acompanha cada ocorrência: primeira aparição, mudanças de status e primeira cópia inativa.
+   - `npm run report:cge-latency` compara esses horários com a janela declarada. Só entram as ocorrências cobertas por coleta contínua.
+   - O resultado sai no primeiro dia de chuva coletado.
 2. **Montar a tabela de pontos crônicos** a partir do histórico CGE (`dataBusca`), vinculada a `way_id` OSM e com frequência e severidade históricas.
 3. **Gerar o sinal "provável"** com as estações CGE ao vivo sobre os pontos crônicos, calibrando limiares por ponto a partir do histórico.
 4. **Testar o TomTom Traffic Incidents** na cota gratuita durante eventos de chuva, para medir a cobertura real de alagamentos em SP. Repetir com o HERE se necessário.
