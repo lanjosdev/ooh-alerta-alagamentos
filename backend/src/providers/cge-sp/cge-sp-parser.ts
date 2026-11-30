@@ -220,3 +220,28 @@ export function parseCgeStationHtml(
     humidityPercent,
   }
 }
+
+export interface CgeStationListEntry {
+  id: string
+  name: string
+}
+
+/**
+ * Faz parse da lista de estações de `estacoes-meteorologicas.jsp`.
+ * A página lista mais postos que o catálogo da capital (inclui estações de municípios vizinhos).
+ */
+export function parseCgeStationListHtml(html: string): CgeStationListEntry[] {
+  const $ = cheerio.load(html)
+  const stations = new Map<string, CgeStationListEntry>()
+
+  $('a[href*="estacao.jsp?POSTO="]').each((_, element) => {
+    const href = $(element).attr('href') ?? ''
+    const idMatch = /POSTO=(\d+)/.exec(href)
+    const name = normalizeWhitespace($(element).text())
+    if (idMatch && name && !stations.has(idMatch[1])) {
+      stations.set(idMatch[1], { id: idMatch[1], name })
+    }
+  })
+
+  return [...stations.values()]
+}
