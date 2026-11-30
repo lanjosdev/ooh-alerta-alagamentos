@@ -3,6 +3,7 @@ import rateLimit from '@fastify/rate-limit'
 import swagger from '@fastify/swagger'
 import swaggerUi from '@fastify/swagger-ui'
 import fastify from 'fastify'
+import type { DatabaseSync } from 'node:sqlite'
 import {
   jsonSchemaTransform,
   serializerCompiler,
@@ -38,6 +39,7 @@ import { InMemoryOohAssetRepository } from './repositories/in-memory/in-memory-o
 import { InMemoryRegionRepository } from './repositories/in-memory/in-memory-region-repository.js'
 import type { OohAssetRepository } from './repositories/ooh-asset-repository.js'
 import type { RegionRepository } from './repositories/region-repository.js'
+import { SqliteOohAssetRepository } from './repositories/sqlite/sqlite-ooh-asset-repository.js'
 import { alertRoutes } from './routes/alerts.js'
 import { healthRoutes } from './routes/health.js'
 import { playerRoutes } from './routes/player.js'
@@ -51,6 +53,7 @@ import { GetPlayerSceneService } from './services/player/get-player-scene-servic
 import { ListPlayerAssetsService } from './services/player/list-player-assets-service.js'
 import { SearchAddressService } from './services/player/search-address-service.js'
 import { ListRegionsService } from './services/regions/list-regions-service.js'
+import { openStorageDatabase } from './storage/sqlite-database.js'
 import { errorResponse } from './utils/api-response.js'
 
 z.config(z.locales.pt())
@@ -74,6 +77,11 @@ export interface AppDependencies {
    */
   evidenceRoutine?: CityEvidenceRoutine | null
   evidenceStability?: EvidenceStabilityTracker
+  /**
+   * Conexão com a camada de armazenamento (B-36/B-37). Sem valor e sem `oohAssetRepository`,
+   * a app abre `STORAGE_PATH` (aplicando as migrações) e fecha a conexão no `onClose`.
+   */
+  storage?: DatabaseSync
 }
 
 function parseCorsOrigin(value: string): boolean | string[] {
@@ -84,7 +92,14 @@ export async function buildApp(dependencies: AppDependencies = {}) {
   const cache = dependencies.cache ?? new MemoryCache()
   const enableSimulationParams = dependencies.enableSimulationParams ?? env.ENABLE_SIMULATION_PARAMS
   const regionRepository = dependencies.regionRepository ?? new InMemoryRegionRepository()
-  const oohAssetRepository = dependencies.oohAssetRepository ?? new InMemoryOohAssetRepository()
+  const ownedStorage =
+    dependencies.oohAssetRepository === undefined && dependencies.storage === undefined
+      ? openStorageDatabase(env.STORAGE_PATH)
+      : null
+  const storage = dependencies.storage ?? ownedStorage
+  const oohAssetRepository =
+    dependencies.oohAssetRepository ??
+    (storage ? new SqliteOohAssetRepository(storage) : new InMemoryOohAssetRepository())
   const forecastProvider = dependencies.forecastProvider ?? createForecastProvider()
   const officialAlertsProvider = dependencies.officialAlertsProvider ?? new InmetAlertsProvider()
   const floodingMonitorProvider =
@@ -214,6 +229,12 @@ export async function buildApp(dependencies: AppDependencies = {}) {
     transform: jsonSchemaTransform,
   })
   await app.register(swaggerUi, { routePrefix: '/docs' })
+
+  if (ownedStorage) {
+    app.addHook('onClose', async () => {
+      ownedStorage.close()
+    })
+  }
 
   if (evidenceRoutine) {
     app.addHook('onReady', async () => {

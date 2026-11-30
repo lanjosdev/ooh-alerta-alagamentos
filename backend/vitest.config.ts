@@ -16,6 +16,7 @@ export default defineConfig({
       CACHE_TTL_INMET_SECONDS: '600',
       CACHE_TTL_CGE_SECONDS: '300',
       EVIDENCE_ROUTINE_ENABLED: 'false',
+      STORAGE_PATH: ':memory:',
     },
   },
 })
