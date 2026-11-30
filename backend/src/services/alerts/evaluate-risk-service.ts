@@ -78,7 +78,8 @@ const SIMULATION_PRESETS: Record<
     severityLabel: 'ALERTA',
     riskScore: 75,
     reason: 'Modo de simulação ativo: cenário ALERTA',
-    evidenceOrigin: 'confirmado',
+    // A simulação não cria ocorrência nem mancha: o texto fala em chuva intensa, não em alagamento.
+    evidenceOrigin: 'observacao',
   },
   critical: {
     severityLevel: 3,

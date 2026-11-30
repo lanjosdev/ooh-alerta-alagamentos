@@ -242,6 +242,8 @@ describe('EvaluateRiskService (B-05, classes de evidência)', () => {
       severityLabel: 'ALERTA',
       triggerOverride: true,
       simulated: true,
+      // sem ocorrência simulada, o ALERTA simulado não pode falar em alagamento
+      evidenceOrigin: 'observacao',
     })
     expect(service.execute(makeInput({ simulate: 'critical' }))).toMatchObject({
       severityLevel: 3,
