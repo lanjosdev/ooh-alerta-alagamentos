@@ -30,12 +30,26 @@ Documentação de referência dos endpoints HTTP expostos pelo `backend/`. A esp
 
 ## Motor de Classificação de Risco
 
-| Nível | `severityLabel` | `triggerOverride` | Critérios Determinísticos |
+Motor por **classes de evidência** (etapa 1 do antialarmismo, [docs/06](../docs/06-criterios-horizonte-e-antialarmismo.md) e [docs/11 §1 e §3](../docs/11-matriz-decisao-motor-risco.md)). Valores provisórios da DEC-22 em `src/services/evidence/provisional-evidence-thresholds.ts` e `src/services/alerts/evaluate-risk-service.ts`.
+
+| Classe | Sinal | Efeito no nível |
+| :--- | :--- | :--- |
+| **Modelo** | Previsão com chance nas próximas 2h ≥ `60%` e pico ≥ `5 mm/h`, **ou** aviso INMET **vigente** (`inicio`–`fim`), **de chuva** e `severityRank >= 2` | Sozinho, no máximo `ATENCAO`. Previsão + INMET contam como **um** modelo. "Perigo Potencial" (rank 1) só reforça o texto |
+| **Observação local** | Intensidade recente **estável** da estação CGE mais próxima **dentro de 4 km** (`flooding.stationObservation`), com efetiva ≥ `15 mm/h` e fora de quarentena. Só em tempo real (rotina de evidências) | Sozinha, `ATENCAO`; **com o modelo, `ALERTA`** |
+| **Ocorrência próxima** | Alagamento ativo do CGE na **mesma zona** cuja via casa com uma via da cena (alvo, vizinhas, apelidos) ou, nos feeds de região, cujo bairro casa com a região (`flooding.nearbyPoints`) | Transitável: `ALERTA`; intransitável: `CRITICO` |
+| **Estática** | Peso histórico da região | Só no `riskScore`, nunca no nível |
+
+| Nível | `severityLabel` | `triggerOverride` | `evidenceOrigin` |
 | :---: | :--- | :---: | :--- |
-| **3** | `CRITICO` | `true` | ≥ 1 alagamento ativo e intransitável do CGE-SP na zona **ou** chuva atual na estação CGE ≥ `40 mm` com pico previsto ≥ `10 mm/h` nas próximas 2h |
-| **2** | `ALERTA` | `true` | ≥ 1 alagamento ativo e transitável na zona **ou** chuva na estação CGE ≥ `20 mm` **ou** (chance próximas 2h ≥ `65%` e pico ≥ `15 mm/h`) **ou** aviso INMET `severityRank >= 2` |
-| **1** | `ATENCAO` | `true` | (chance próximas 2h ≥ `60%` e pico ≥ `5 mm/h`) **ou** aviso INMET `severityRank === 1` |
-| **0** | `NORMAL` | `false` | Nenhum dos critérios acima |
+| **3** | `CRITICO` | `true` | `confirmado` |
+| **2** | `ALERTA` | `true` | `confirmado` (ocorrência) ou `observacao` (modelo + observação local) |
+| **1** | `ATENCAO` | `true` | `previsao` ou `observacao` |
+| **0** | `NORMAL` | `false` | `null` |
+
+- **Ocorrências fora das vias da cena** continuam em `flooding.pointsInZone` (aba técnica), mas **não elevam** a cena nem entram no texto. Em `/v1/alerts/by-coordinates` não há vias da cena, então nenhuma ocorrência eleva (limitação até a vizinhança por distância, B-19).
+- **Estabilidade por evidência (B-06 v1, em memória):** em tempo real, a previsão só vale depois de **10 min** sustentada e se mantém por **30 min** após cair (histerese), por célula de previsão; o INMET só tem a histerese. Logo após reiniciar o backend, a previsão leva até 10 min para elevar a cena. Consultas históricas por HTTP não usam estabilidade.
+- **Textos (B-04):** escala de horas ("nas próximas horas"); `ATENCAO` fala só em chuva; só ocorrência próxima cita alagamento e as vias.
+- **Avisos INMET:** todos seguem em `officialAlerts`, anotados com `inEffect`, `rainRelated` e `countsForRisk`; só os com `countsForRisk` entram no motor e no texto.
 
 ---
 
@@ -128,10 +142,11 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
       "severityLabel": "ATENCAO",
       "riskScore": 46,
       "simulated": false,
-      "reasons": ["Aviso oficial INMET ativo em grau Perigo Potencial"],
+      "reasons": ["Modelo: previsão de chuva forte nas próximas horas (70% de chance, pico de 8.0 mm/h)"],
+      "evidenceOrigin": "previsao",
       "display": {
         "headline": "ATENÇÃO PARA CHUVA FORTE — Butantã",
-        "message": "Chuva prevista para Butantã (40% de chance nas próximas 2h). Atenção em pontos críticos.",
+        "message": "Previsão de chuva forte na região de Butantã nas próximas horas. Chance de chuva nas próximas horas: 70%.",
         "subtext": "Butantã (Zona Oeste) • Nível ATENCAO (46/100)"
       },
       "forecast": {
@@ -149,9 +164,9 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
           "isDay": false,
           "isRaining": true
         },
-        "maxRainProbabilityNext2hPercent": 40,
-        "expectedRainNext2hMm": 0.8,
-        "peakRainIntensityNext2hMmPerHour": 0.5,
+        "maxRainProbabilityNext2hPercent": 70,
+        "expectedRainNext2hMm": 9.6,
+        "peakRainIntensityNext2hMmPerHour": 8.0,
         "maxRainProbabilityNext6hPercent": 55,
         "expectedRainNext6hMm": 2.4,
         "hourly": []
@@ -163,6 +178,9 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
         "impassableInZoneCount": 0,
         "passableInZoneCount": 0,
         "pointsInZone": [],
+        "nearbyPoints": [],
+        "nearbyActiveCount": 0,
+        "nearbyImpassableCount": 0,
         "stationRainfall": {
           "stationId": "1000842",
           "stationName": "Butantã",
@@ -172,6 +190,16 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
           "resetTime": "10:00:00",
           "temperatureC": 25.6,
           "humidityPercent": 75.1
+        },
+        "stationObservation": {
+          "stationId": "1000842",
+          "stationName": "Butantã",
+          "distanceMeters": 0,
+          "intensityMmPerHour": 0.8,
+          "effectiveMmPerHour": 0.8,
+          "quarantined": false,
+          "stableLevel": 0,
+          "readAt": "2026-11-23T16:00:00-03:00"
         }
       },
       "sources": {
@@ -182,6 +210,12 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
     }
   }
   ```
+
+- **Campos da etapa 1 (aditivos):**
+  - `evidenceOrigin`: evidência mais forte que sustenta o nível (`previsao`, `observacao`, `confirmado` ou `null`).
+  - `officialAlerts[].inEffect` / `rainRelated` / `countsForRisk`: vigência no momento da avaliação, pertinência a chuva e se o aviso entra no motor.
+  - `flooding.nearbyPoints`, `nearbyActiveCount`, `nearbyImpassableCount`: ocorrências próximas (as únicas que elevam). Os campos `*InZone` seguem para a aba técnica.
+  - `flooding.stationObservation`: observação local da rotina de evidências (estação até 4 km; `intensityMmPerHour` da janela de ~15 min, `effectiveMmPerHour` com decaimento, `quarantined`, `stableLevel`, `readAt`). É `null` sem estação no raio, sem leitura recente, com a rotina desligada ou em modo histórico. `stationRainfall` continua sendo a leitura bruta.
 
 #### `GET /v1/alerts/by-coordinates?lat=&lon=`
 Decisão hiperlocal para qualquer coordenada (`lat` entre `-90` e `90`, `lon` entre `-180` e `180`):
@@ -216,7 +250,7 @@ Feed RSS 2.0 individual por coordenada geográfica (aceita `lat`, `lon`, `cgeDat
       <item>
         <title>ATENÇÃO PARA CHUVA FORTE — Butantã</title>
         <link>http://localhost:3333/v1/alerts/regions/zona-oeste-butanta/feed.xml</link>
-        <description>Chuva prevista para Butantã (40% de chance nas próximas 2h). Atenção em pontos críticos.</description>
+        <description>Previsão de chuva forte na região de Butantã nas próximas horas. Chance de chuva nas próximas horas: 70%.</description>
         <guid isPermaLink="false">zona-oeste-butanta-ATENCAO-2026-11-23T19:00:00.000Z</guid>
         <pubDate>Mon, 23 Nov 2026 19:00:00 GMT</pubDate>
         <category>ATENCAO</category>
@@ -231,11 +265,13 @@ Feed RSS 2.0 individual por coordenada geográfica (aceita `lat`, `lon`, `cgeDat
         <ooh:severityLabel>ATENCAO</ooh:severityLabel>
         <ooh:riskScore>46</ooh:riskScore>
         <ooh:simulated>false</ooh:simulated>
-        <ooh:rainProbabilityNext2hPercent>40</ooh:rainProbabilityNext2hPercent>
+        <ooh:rainProbabilityNext2hPercent>70</ooh:rainProbabilityNext2hPercent>
         <ooh:isRainingNow>true</ooh:isRainingNow>
         <ooh:activeFloodingsInZone>0</ooh:activeFloodingsInZone>
+        <ooh:activeFloodingsNearby>0</ooh:activeFloodingsNearby>
+        <ooh:evidenceOrigin>previsao</ooh:evidenceOrigin>
         <ooh:headline>ATENÇÃO PARA CHUVA FORTE — Butantã</ooh:headline>
-        <ooh:message>Chuva prevista para Butantã (40% de chance nas próximas 2h). Atenção em pontos críticos.</ooh:message>
+        <ooh:message>Previsão de chuva forte na região de Butantã nas próximas horas. Chance de chuva nas próximas horas: 70%.</ooh:message>
         <ooh:subtext>Butantã (Zona Oeste) • Nível ATENCAO (46/100)</ooh:subtext>
       </item>
     </channel>
@@ -249,7 +285,7 @@ Feed RSS 2.0 individual por coordenada geográfica (aceita `lat`, `lon`, `cgeDat
 > **Nota de fase PoC (Custo Zero):** as integrações públicas gratuitas de Open-Meteo (`historical-forecast-api` / `archive-api`), Overpass API e Nominatim são restritas à fase de PoC e protegidas por cache TTL de 24h (`86400s`) e fila serial no backend. Dados cartográficos e viários: `© OpenStreetMap contributors (ODbL)`.
 
 #### `GET /v1/player/assets`
-Lista o catálogo curado dos **7 corredores OOH icônicos de São Paulo** com geometrias reais OSM em snapshot local, câmera sugerida (`center`, `zoom`, `bearing`, `bounds`) e resumo atual ou histórico de risco.
+Lista o catálogo curado dos **7 corredores OOH icônicos de São Paulo** com geometrias reais OSM em snapshot local, câmera sugerida (`center`, `zoom`, `bearing`, `bounds`) e resumo atual ou histórico de risco. O resumo usa as vias do próprio ativo para decidir as ocorrências próximas (mesmo critério da cena) e traz `nearbyActiveCount` (ocorrências próximas ativas) além de `activeInZoneCount`.
 
 - **Query params opcionais:** `date`, `time`, `cgeDate`, `simulate`.
 
@@ -261,6 +297,8 @@ Executa busca textual de endereços e avenidas restrita ao Estado de São Paulo 
 
 #### `GET /v1/player/scene`
 Orquestra a cena completa pronta para o Player Criativo DOOH (`PlayerSceneData`): decisão de risco (`decision`, contendo `decision.temporal` como fonte única), textos editoriais PT-BR (`editorial`), câmera com `bounds`, `FeatureCollection` GeoJSON dos trechos viários com `riskIntensity` (`0..1`) e status detalhado das 5 fontes.
+
+- **Mancha de água só com evidência local (B-07, DEC-12):** `riskIntensity > 0` só em via com `matchedCge: true`, ou seja, casada com uma **ocorrência próxima** ativa (`decision.flooding.nearbyPoints`). Corredor principal e trechos em mancha GeoSampa sem ocorrência ficam com `riskIntensity: 0`; `inGeoSampaZone` continua no payload para o contorno ou hachura do risco (B-27). As vias da cena (curadas ou OSM, mais os apelidos do ponto) definem quais ocorrências são próximas.
 
 - **Query params:**
   - **Alvo (XOR obrigatório):** informe `assetId` (ex.: `av-roberto-marinho`) **ou** o par completo `lat` + `lon`. Informar ambos ou omitir ambos retorna **`400 Bad Request`**. Se `assetId` não existir no catálogo, retorna **`404 Not Found`**.
@@ -286,13 +324,14 @@ Orquestra a cena completa pronta para o Player Criativo DOOH (`PlayerSceneData`)
         "severityLevel": 3,
         "severityLabel": "CRITICO",
         "riskScore": 95,
-        "triggerOverride": true
+        "triggerOverride": true,
+        "evidenceOrigin": "confirmado"
       },
       "editorial": {
-        "headline": "ALAGAMENTO INTRANSITÁVEL NA VIA",
+        "headline": "ALAGAMENTO INTRANSITÁVEL",
         "corridorName": "Av. Jornalista Roberto Marinho",
         "riskWindowLabel": "Via com bloqueio por alagamento",
-        "statusNote": "1 ocorrência(s) ativa(s) na região. Evite trechos baixos e busque rotas alternativas.",
+        "statusNote": "AV JORNALISTA ROBERTO MARINHO intransitável: busque rotas alternativas.",
         "sourcesLabel": "Dados CGE-SP / Open-Meteo Histórico / GeoSampa",
         "telemetryModeLabel": "REPLAY • 24/01/2025 20:30",
         "telemetryStatusPill": "REPLAY HISTÓRICO"

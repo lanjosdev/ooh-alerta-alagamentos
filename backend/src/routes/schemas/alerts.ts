@@ -162,6 +162,9 @@ const officialWeatherAlertSchema = z.object({
   risks: z.array(z.string()),
   instructions: z.array(z.string()),
   matchedBy: z.array(z.enum(['ibge', 'polygon'])),
+  inEffect: z.boolean(),
+  rainRelated: z.boolean(),
+  countsForRisk: z.boolean(),
 })
 
 const floodingPointSchema = z.object({
@@ -191,6 +194,19 @@ const stationRainfallSchema = z.object({
   temperatureC: z.number().nullable(),
   humidityPercent: z.number().nullable(),
 })
+
+const stationObservationSchema = z.object({
+  stationId: z.string(),
+  stationName: z.string().nullable(),
+  distanceMeters: z.number(),
+  intensityMmPerHour: z.number().nullable(),
+  effectiveMmPerHour: z.number().nullable(),
+  quarantined: z.boolean(),
+  stableLevel: z.union([z.literal(0), z.literal(1)]),
+  readAt: z.string().nullable(),
+})
+
+export const evidenceOriginSchema = z.enum(['previsao', 'observacao', 'confirmado'])
 
 export const sourceExecutionStatusSchema = z.object({
   provider: z.string(),
@@ -223,6 +239,7 @@ export const oohAlertDecisionSchema = z.object({
   riskScore: z.number(),
   simulated: z.boolean(),
   reasons: z.array(z.string()),
+  evidenceOrigin: evidenceOriginSchema.nullable(),
   display: z.object({
     headline: z.string(),
     message: z.string(),
@@ -236,7 +253,11 @@ export const oohAlertDecisionSchema = z.object({
     impassableInZoneCount: z.number().int(),
     passableInZoneCount: z.number().int(),
     pointsInZone: z.array(floodingPointSchema),
+    nearbyPoints: z.array(floodingPointSchema),
+    nearbyActiveCount: z.number().int(),
+    nearbyImpassableCount: z.number().int(),
     stationRainfall: stationRainfallSchema.nullable(),
+    stationObservation: stationObservationSchema.nullable(),
   }),
   sources: z.object({
     forecast: sourceExecutionStatusSchema,

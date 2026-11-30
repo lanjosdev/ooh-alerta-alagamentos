@@ -17,7 +17,8 @@ import { getDistanceInMeters } from '../../utils/location.js'
 import type { SimulationMode, SourceExecutionStatus } from '../alerts/alert-types.js'
 import type { GetLocationAlertService } from '../alerts/get-location-alert-service.js'
 import { buildPlayerEditorial } from './build-player-editorial.js'
-import { type RoadSegmentForMatching, matchRoadRisk, normalizeStreetName } from './match-road-risk.js'
+import { collectSceneStreetNames, normalizeStreetName } from '../../utils/street-name.js'
+import { type RoadSegmentForMatching, matchRoadRisk } from './match-road-risk.js'
 import type { PlayerCamera, PlayerSceneData } from './player-types.js'
 
 export type GetPlayerSceneInput =
@@ -262,16 +263,6 @@ export class GetPlayerSceneService {
       targetKind = 'coordinates'
     }
 
-    const decisionPromise = this.deps.getLocationAlertService.execute({
-      mode: 'coordinates',
-      lat: targetLat,
-      lon: targetLon,
-      date: input.date,
-      time: input.time,
-      cgeDate: input.cgeDate,
-      simulate: input.simulate,
-    })
-
     const roadsPromise: Promise<{
       roads: RoadSegmentForMatching[]
       status: SourceExecutionStatus
@@ -288,6 +279,22 @@ export class GetPlayerSceneService {
           },
         })
       : this.fetchOverpassRoads(targetLat, targetLon)
+
+    const decisionPromise = this.deps.getLocationAlertService.execute({
+      mode: 'coordinates',
+      lat: targetLat,
+      lon: targetLon,
+      date: input.date,
+      time: input.time,
+      cgeDate: input.cgeDate,
+      simulate: input.simulate,
+      scene: {
+        streetNames: roadsPromise.then((result) =>
+          collectSceneStreetNames({ roads: result.roads, aliases: curatedAsset?.aliases }),
+        ),
+        zone: curatedAsset?.zone,
+      },
+    })
 
     const isCapitalSpTarget =
       curatedAsset !== null ||
@@ -323,7 +330,8 @@ export class GetPlayerSceneService {
 
     const roads = matchRoadRisk({
       roads: roadsResult.roads,
-      floodingPoints: decision.flooding.pointsInZone,
+      // Só ocorrências próximas (via da cena) desenham mancha; as demais da zona ficam na aba técnica.
+      floodingPoints: decision.flooding.nearbyPoints,
       geoSampaZones: geoSampaResult.zones,
       severityLevel: decision.severityLevel,
       corridorAliases: curatedAsset?.aliases,

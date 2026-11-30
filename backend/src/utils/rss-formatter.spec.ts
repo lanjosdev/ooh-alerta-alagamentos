@@ -43,6 +43,7 @@ function makeDecision(
     severityLabel: 'CRITICO',
     riskScore: 95,
     simulated: false,
+    evidenceOrigin: 'confirmado',
     reasons: ['Alagamento ativo'],
     display: {
       headline: `ALERTA <CRÍTICO> & "OOH" — ${name}`,
@@ -69,7 +70,11 @@ function makeDecision(
       impassableInZoneCount: 1,
       passableInZoneCount: 0,
       pointsInZone: [],
+      nearbyPoints: [],
+      nearbyActiveCount: 0,
+      nearbyImpassableCount: 0,
       stationRainfall: null,
+      stationObservation: null,
     },
     sources: {
       forecast: {

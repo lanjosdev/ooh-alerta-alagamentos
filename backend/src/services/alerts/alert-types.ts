@@ -18,6 +18,32 @@ export interface TemporalContext {
   referenceAt: string
 }
 
+/**
+ * Origem da evidência que sustenta o nível (nomes canônicos do docs/11 §2.3). Na etapa 1 o motor
+ * produz `previsao`, `observacao` e `confirmado`; `observacao_zona` e `provavel` chegam depois.
+ */
+export type EvidenceOrigin = 'previsao' | 'observacao' | 'confirmado'
+
+/**
+ * Observação local de chuva (B-46/B-47): intensidade recente de uma estação CGE dentro do raio
+ * máximo do local, calculada pela rotina de evidências da cidade.
+ */
+export interface StationObservation {
+  stationId: string
+  stationName: string | null
+  distanceMeters: number
+  /** Intensidade da janela recente (mm/h), sem decaimento. */
+  intensityMmPerHour: number | null
+  /** Intensidade com decaimento (mm/h): é ela que decide "chuva forte agora". */
+  effectiveMmPerHour: number | null
+  /** Leitura implausível ainda não confirmada: não conta como observação. */
+  quarantined: boolean
+  /** Nível estável da evidência (0 = sem chuva forte, 1 = chuva forte observada). */
+  stableLevel: 0 | 1
+  /** Horário da leitura usada (ISO-8601), pelo relógio da rotina. */
+  readAt: string | null
+}
+
 export interface RiskEvaluation {
   severityLevel: SeverityLevel
   severityLabel: SeverityLabel
@@ -25,6 +51,19 @@ export interface RiskEvaluation {
   riskScore: number
   simulated: boolean
   reasons: string[]
+  /** Evidência mais forte que sustenta o nível (confirmado → observação → previsão); null em NORMAL. */
+  evidenceOrigin: EvidenceOrigin | null
+}
+
+/**
+ * Aviso oficial anotado no momento da avaliação: vigência (B-02, C2) e pertinência a chuva
+ * (B-03, C3). Todos seguem no payload para a aba técnica; só os com `countsForRisk` entram
+ * no motor e nos textos da peça.
+ */
+export interface EvaluatedOfficialAlert extends OfficialWeatherAlert {
+  inEffect: boolean
+  rainRelated: boolean
+  countsForRisk: boolean
 }
 
 export interface OohDisplayMessage {
@@ -68,16 +107,23 @@ export interface OohAlertDecision {
   riskScore: number
   simulated: boolean
   reasons: string[]
+  evidenceOrigin: EvidenceOrigin | null
   display: OohDisplayMessage
   forecast: RegionForecast | null
-  officialAlerts: OfficialWeatherAlert[]
+  officialAlerts: EvaluatedOfficialAlert[]
   flooding: {
     cgeDate: string | null
     activeInZoneCount: number
     impassableInZoneCount: number
     passableInZoneCount: number
     pointsInZone: FloodingPoint[]
+    /** Ocorrências próximas (via da cena ou bairro da região, na mesma zona): as únicas que elevam. */
+    nearbyPoints: FloodingPoint[]
+    nearbyActiveCount: number
+    nearbyImpassableCount: number
     stationRainfall: StationRainfall | null
+    /** Observação local usada pelo motor; null sem estação no raio máximo ou sem rotina ativa. */
+    stationObservation: StationObservation | null
   }
   sources: {
     forecast: SourceExecutionStatus

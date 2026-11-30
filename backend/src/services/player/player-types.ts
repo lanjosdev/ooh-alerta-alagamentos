@@ -26,6 +26,7 @@ export interface PlayerAssetSummary {
   riskScore: number
   triggerOverride: boolean
   activeInZoneCount: number
+  nearbyActiveCount: number
 }
 
 export interface RoadFloodFeatureProperties {

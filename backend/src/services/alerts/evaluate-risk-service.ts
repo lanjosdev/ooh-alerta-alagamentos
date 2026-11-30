@@ -1,52 +1,92 @@
-import type {
-  FloodingPoint,
-  StationRainfall,
-} from '../../providers/flooding-monitor-provider.js'
+import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { RegionForecast } from '../../providers/forecast-provider.js'
-import type { OfficialWeatherAlert } from '../../providers/official-alerts-provider.js'
+import type { EvidenceStabilityTracker } from '../evidence/evidence-stability-tracker.js'
+import { PROVISIONAL_STABILITY_POLICIES } from '../evidence/provisional-evidence-thresholds.js'
 import type {
+  EvaluatedOfficialAlert,
+  EvidenceOrigin,
   RiskEvaluation,
   SeverityLabel,
   SeverityLevel,
   SimulationMode,
+  StationObservation,
 } from './alert-types.js'
 
 export interface EvaluateRiskInput {
   forecast: RegionForecast | null
-  officialAlerts: readonly OfficialWeatherAlert[]
-  floodingPointsInZone: readonly FloodingPoint[]
-  stationRainfall: StationRainfall | null
+  officialAlerts: readonly EvaluatedOfficialAlert[]
+  /** Ocorrências próximas do local (`selectNearbyOccurrences`); as demais da zona não entram. */
+  nearbyOccurrences: readonly FloodingPoint[]
+  /** Observação local da rotina de evidências (B-46/B-47); null sem estação no raio máximo. */
+  stationObservation: StationObservation | null
   historicalRiskWeight: number
   simulate?: SimulationMode
+  /**
+   * Estabilidade por evidência (B-06 v1). Sem ela, os sinais de modelo valem como chegam (consulta
+   * histórica por HTTP). A observação local já chega estável da rotina de evidências.
+   */
+  stability?: EvaluateRiskStability
 }
+
+export interface EvaluateRiskStability {
+  tracker: EvidenceStabilityTracker
+  atMs: number
+  /** Chave da célula de previsão (`forecast:<lat>:<lon>`). */
+  forecastKey: string
+  /** Chave do conjunto de avisos INMET do local (`inmet:<ibge|coord>`). */
+  inmetKey: string
+}
+
+/**
+ * Limiar do modelo de previsão para "chuva forte nas próximas horas" (valor provisório, DEC-22).
+ * É o antigo limiar da ATENÇÃO; o antigo limiar de ALERTA por previsão deixou de existir (B-05).
+ */
+export const FORECAST_STRONG_RAIN_THRESHOLD = {
+  minProbabilityPercent: 60,
+  minPeakMmPerHour: 5,
+} as const
+
+/** Rank INMET a partir do qual um aviso vigente e de chuva vale como modelo (Perigo). */
+export const INMET_MODEL_MIN_RANK = 2
 
 const SIMULATION_PRESETS: Record<
   SimulationMode,
-  { severityLevel: SeverityLevel; severityLabel: SeverityLabel; riskScore: number; reason: string }
+  {
+    severityLevel: SeverityLevel
+    severityLabel: SeverityLabel
+    riskScore: number
+    reason: string
+    evidenceOrigin: EvidenceOrigin | null
+  }
 > = {
   normal: {
     severityLevel: 0,
     severityLabel: 'NORMAL',
     riskScore: 10,
     reason: 'Modo de simulação ativo: cenário NORMAL',
+    evidenceOrigin: null,
   },
   attention: {
     severityLevel: 1,
     severityLabel: 'ATENCAO',
     riskScore: 45,
     reason: 'Modo de simulação ativo: cenário ATENÇÃO',
+    evidenceOrigin: 'previsao',
   },
   alert: {
     severityLevel: 2,
     severityLabel: 'ALERTA',
     riskScore: 75,
     reason: 'Modo de simulação ativo: cenário ALERTA',
+    // A simulação não cria ocorrência nem mancha: o texto fala em chuva intensa, não em alagamento.
+    evidenceOrigin: 'observacao',
   },
   critical: {
     severityLevel: 3,
     severityLabel: 'CRITICO',
     riskScore: 95,
     reason: 'Modo de simulação ativo: cenário CRÍTICO',
+    evidenceOrigin: 'confirmado',
   },
 }
 
@@ -65,6 +105,32 @@ export function getSeverityLabel(level: SeverityLevel): SeverityLabel {
   return SEVERITY_LABELS[level]
 }
 
+/** O modelo de previsão indica chuva forte nas próximas horas (sinal bruto, antes da estabilidade). */
+export function isForecastStrongRain(forecast: RegionForecast | null): boolean {
+  if (!forecast) {
+    return false
+  }
+  return (
+    forecast.maxRainProbabilityNext2hPercent >= FORECAST_STRONG_RAIN_THRESHOLD.minProbabilityPercent &&
+    forecast.peakRainIntensityNext2hMmPerHour >= FORECAST_STRONG_RAIN_THRESHOLD.minPeakMmPerHour
+  )
+}
+
+/** A observação vale como local: estação no raio máximo, fora de quarentena e com chuva forte estável. */
+export function isLocalObservationActive(observation: StationObservation | null): boolean {
+  return observation !== null && !observation.quarantined && observation.stableLevel >= 1
+}
+
+/**
+ * Motor de risco por classes de evidência (B-05, critério C4 do docs/06 e docs/11 §1 e §3):
+ * - **Modelo** (previsão Open-Meteo ou aviso INMET vigente, de chuva e grau Perigo ou acima):
+ *   sozinho leva no máximo a ATENÇÃO; previsão + INMET continuam sendo um só modelo.
+ *   "Perigo Potencial" só reforça o texto.
+ * - **Observação local** (estação no raio máximo, intensidade recente): sozinha leva a ATENÇÃO;
+ *   com o modelo, a ALERTA.
+ * - **Ocorrência próxima**: transitável leva a ALERTA, intransitável a CRÍTICO.
+ * - **Estática** (peso histórico): só entra no `riskScore`, nunca no nível.
+ */
 export class EvaluateRiskService {
   execute(input: EvaluateRiskInput): RiskEvaluation {
     if (input.simulate) {
@@ -76,73 +142,100 @@ export class EvaluateRiskService {
         riskScore: preset.riskScore,
         simulated: true,
         reasons: [preset.reason],
+        evidenceOrigin: preset.evidenceOrigin,
       }
     }
 
-    const activeFloodings = input.floodingPointsInZone.filter((point) => point.active)
-    const activeImpassable = activeFloodings.filter((point) => !point.passable)
-    const activePassable = activeFloodings.filter((point) => point.passable)
+    const activeNearby = input.nearbyOccurrences.filter((point) => point.active)
+    const activeImpassable = activeNearby.filter((point) => !point.passable)
+    const activePassable = activeNearby.filter((point) => point.passable)
 
-    const stationRainMm = input.stationRainfall?.currentPeriodMm ?? 0
     const prob2h = input.forecast?.maxRainProbabilityNext2hPercent ?? 0
     const peak2h = input.forecast?.peakRainIntensityNext2hMmPerHour ?? 0
-    const highestInmetRank = input.officialAlerts.reduce(
+    const countedAlerts = input.officialAlerts.filter((alert) => alert.countsForRisk)
+    const highestInmetRank = countedAlerts.reduce(
       (maxRank, alert) => Math.max(maxRank, alert.severityRank),
       0,
     )
 
+    const rawForecastSignal = isForecastStrongRain(input.forecast)
+    const rawInmetSignal = highestInmetRank >= INMET_MODEL_MIN_RANK
+    const { stability } = input
+    const forecastSignal = stability
+      ? stability.tracker.observe(
+          stability.forecastKey,
+          rawForecastSignal ? 1 : 0,
+          stability.atMs,
+          PROVISIONAL_STABILITY_POLICIES.forecast,
+        ) >= 1
+      : rawForecastSignal
+    const inmetSignal = stability
+      ? stability.tracker.observe(
+          stability.inmetKey,
+          rawInmetSignal ? 1 : 0,
+          stability.atMs,
+          PROVISIONAL_STABILITY_POLICIES.inmet,
+        ) >= 1
+      : rawInmetSignal
+    const modelSignal = forecastSignal || inmetSignal
+    const observationSignal = isLocalObservationActive(input.stationObservation)
+
     const reasons: string[] = []
     let severityLevel: SeverityLevel = 0
+    let evidenceOrigin: EvidenceOrigin | null = null
 
-    // Critérios Nível 3 (CRÍTICO)
-    if (activeImpassable.length >= 1) {
-      severityLevel = 3
+    if (forecastSignal) {
       reasons.push(
-        `${activeImpassable.length} ponto(s) de alagamento ativo e intransitável na zona`,
+        rawForecastSignal
+          ? `Modelo: previsão de chuva forte nas próximas horas (${Math.round(prob2h)}% de chance, pico de ${peak2h.toFixed(1)} mm/h)`
+          : 'Modelo: previsão de chuva forte mantida pela estabilidade (histerese)',
+      )
+    } else if (rawForecastSignal) {
+      reasons.push('Previsão de chuva forte aguardando confirmação (estabilidade)')
+    }
+    if (inmetSignal) {
+      reasons.push(
+        rawInmetSignal
+          ? `Modelo: aviso INMET de chuva vigente (rank ${highestInmetRank})`
+          : 'Modelo: aviso INMET de chuva mantido pela estabilidade (histerese)',
+      )
+    } else if (highestInmetRank === 1) {
+      reasons.push('Aviso INMET de chuva vigente em grau Perigo Potencial (só reforça o texto)')
+    }
+    const observation = input.stationObservation
+    if (observationSignal && observation) {
+      reasons.push(
+        `Observação local: chuva forte agora na estação ${observation.stationName ?? observation.stationId} (${(observation.effectiveMmPerHour ?? 0).toFixed(1)} mm/h, a ${(observation.distanceMeters / 1000).toFixed(1)} km)`,
+      )
+    } else if (observation?.quarantined) {
+      reasons.push(
+        `Leitura da estação ${observation.stationName ?? observation.stationId} em quarentena (aguarda confirmação)`,
       )
     }
 
-    if (stationRainMm >= 40 && peak2h >= 10) {
-      severityLevel = 3
-      reasons.push(
-        `Chuva na estação CGE (${stationRainMm.toFixed(1)} mm) combinada com pico previsto de ${peak2h.toFixed(1)} mm/h nas próximas 2h`,
-      )
+    if (modelSignal || observationSignal) {
+      severityLevel = 1
+      evidenceOrigin = observationSignal ? 'observacao' : 'previsao'
     }
 
-    // Critérios Nível 2 (ALERTA)
+    if (modelSignal && observationSignal) {
+      severityLevel = 2
+      evidenceOrigin = 'observacao'
+      reasons.push('Modelo corroborado por observação local')
+    }
+
     if (activePassable.length >= 1) {
       severityLevel = Math.max(severityLevel, 2) as SeverityLevel
-      reasons.push(`${activePassable.length} ponto(s) de alagamento ativo e transitável na zona`)
+      evidenceOrigin = 'confirmado'
+      reasons.push(`${activePassable.length} alagamento(s) ativo(s) e transitável(is) em via da cena`)
     }
 
-    if (stationRainMm >= 20) {
-      severityLevel = Math.max(severityLevel, 2) as SeverityLevel
-      reasons.push(`Chuva acumulada elevada na estação CGE (${stationRainMm.toFixed(1)} mm)`)
-    }
-
-    if (prob2h >= 65 && peak2h >= 15) {
-      severityLevel = Math.max(severityLevel, 2) as SeverityLevel
+    if (activeImpassable.length >= 1) {
+      severityLevel = 3
+      evidenceOrigin = 'confirmado'
       reasons.push(
-        `Previsão de chuva intensa nas próximas 2h (${prob2h}% de chance, pico de ${peak2h.toFixed(1)} mm/h)`,
+        `${activeImpassable.length} alagamento(s) ativo(s) e intransitável(is) em via da cena`,
       )
-    }
-
-    if (highestInmetRank >= 2) {
-      severityLevel = Math.max(severityLevel, 2) as SeverityLevel
-      reasons.push(`Aviso oficial INMET severo ativo (rank ${highestInmetRank})`)
-    }
-
-    // Critérios Nível 1 (ATENÇÃO)
-    if (prob2h >= 60 && peak2h >= 5) {
-      severityLevel = Math.max(severityLevel, 1) as SeverityLevel
-      reasons.push(
-        `Previsão de chuva moderada a forte nas próximas 2h (${prob2h}% de chance, pico de ${peak2h.toFixed(1)} mm/h)`,
-      )
-    }
-
-    if (highestInmetRank === 1) {
-      severityLevel = Math.max(severityLevel, 1) as SeverityLevel
-      reasons.push('Aviso oficial INMET ativo em grau Perigo Potencial')
     }
 
     if (reasons.length === 0) {
@@ -153,21 +246,19 @@ export class EvaluateRiskService {
     let riskScore: number
 
     if (severityLevel === 3) {
-      const intensityBonus = activeImpassable.length * 3 + (stationRainMm >= 40 ? 4 : 0)
+      const intensityBonus = activeImpassable.length * 3 + activePassable.length * 2
       riskScore = clamp(85 + Math.round(weight * 8) + Math.min(7, intensityBonus), 85, 100)
     } else if (severityLevel === 2) {
       const intensityBonus =
-        activePassable.length * 4 +
-        (stationRainMm >= 20 ? 5 : 0) +
-        (highestInmetRank >= 2 ? 5 : 0) +
-        (prob2h >= 65 && peak2h >= 15 ? 5 : 0)
+        activePassable.length * 4 + (observationSignal ? 5 : 0) + (modelSignal ? 5 : 0)
       riskScore = clamp(60 + Math.round(weight * 10) + Math.min(14, intensityBonus), 60, 84)
     } else if (severityLevel === 1) {
-      const intensityBonus = Math.round((prob2h / 100) * 10) + (highestInmetRank === 1 ? 7 : 0)
+      const intensityBonus =
+        Math.round((prob2h / 100) * 10) + (inmetSignal ? 7 : 0) + (observationSignal ? 5 : 0)
       riskScore = clamp(30 + Math.round(weight * 12) + Math.min(17, intensityBonus), 30, 59)
     } else {
       riskScore = clamp(
-        Math.round(weight * 10 + (prob2h / 100) * 12 + Math.min(7, stationRainMm / 2)),
+        Math.round(weight * 10 + (prob2h / 100) * 12 + (highestInmetRank === 1 ? 3 : 0)),
         0,
         29,
       )
@@ -180,6 +271,7 @@ export class EvaluateRiskService {
       riskScore,
       simulated: false,
       reasons,
+      evidenceOrigin,
     }
   }
 }

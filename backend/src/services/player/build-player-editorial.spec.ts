@@ -37,6 +37,7 @@ function makeDecision(overrides: Partial<OohAlertDecision>): OohAlertDecision {
       historicalRiskWeight: 0.85,
     },
     triggerOverride: false,
+    evidenceOrigin: null,
     severityLevel: 0,
     severityLabel: 'NORMAL',
     riskScore: 10,
@@ -67,7 +68,11 @@ function makeDecision(overrides: Partial<OohAlertDecision>): OohAlertDecision {
       impassableInZoneCount: 0,
       passableInZoneCount: 0,
       pointsInZone: [],
+      nearbyPoints: [],
+      nearbyActiveCount: 0,
+      nearbyImpassableCount: 0,
       stationRainfall: null,
+      stationObservation: null,
     },
     sources: {
       forecast: okStatus('open-meteo'),
@@ -121,7 +126,11 @@ describe('buildPlayerEditorial', () => {
           impassableInZoneCount: 1,
           passableInZoneCount: 1,
           pointsInZone: [],
+          nearbyPoints: [],
+          nearbyActiveCount: 0,
+          nearbyImpassableCount: 0,
           stationRainfall: null,
+          stationObservation: null,
         },
       }),
       corridorNameOverride: 'Marginal Pinheiros',
@@ -135,7 +144,7 @@ describe('buildPlayerEditorial', () => {
       },
     })
 
-    expect(replayEditorial.headline).toBe('ALAGAMENTO INTRANSITÁVEL NA VIA')
+    expect(replayEditorial.headline).toBe('ALAGAMENTO INTRANSITÁVEL')
     expect(replayEditorial.telemetryModeLabel).toBe('REPLAY • 24/01/2025 20:30')
     expect(replayEditorial.telemetryStatusPill).toBe('REPLAY HISTÓRICO')
     expect(replayEditorial.sourcesLabel).toBe('Dados CGE-SP / Open-Meteo Histórico')
@@ -165,5 +174,87 @@ describe('buildPlayerEditorial', () => {
 
     expect(simEditorial.telemetryModeLabel).toBe('SIMULAÇÃO')
     expect(simEditorial.telemetryStatusPill).toBe('MODO SIMULADO')
+  })
+
+  it('textos em escala de horas e proporcionais ao nível e à origem (B-04)', () => {
+    const sources = {
+      forecast: okStatus('open-meteo'),
+      officialAlerts: okStatus('inmet'),
+      floodingMonitor: okStatus('cge-sp'),
+      roadGeometry: okStatus('osm-curated-snapshot'),
+      floodSusceptibility: okStatus('geosampa-wfs'),
+    }
+    const rainyForecast = {
+      provider: 'open-meteo',
+      gridLatitude: -23.62,
+      gridLongitude: -46.69,
+      timezone: 'America/Sao_Paulo',
+      current: null,
+      maxRainProbabilityNext2hPercent: 85,
+      expectedRainNext2hMm: 12,
+      peakRainIntensityNext2hMmPerHour: 10,
+      maxRainProbabilityNext6hPercent: 90,
+      expectedRainNext6hMm: 20,
+      hourly: [],
+    }
+    const attention = buildPlayerEditorial({
+      decision: makeDecision({
+        severityLevel: 1,
+        severityLabel: 'ATENCAO',
+        evidenceOrigin: 'previsao',
+        forecast: rainyForecast,
+      }),
+      hasGeoSampaData: true,
+      sources,
+    })
+    expect(attention.headline).toBe('ATENÇÃO PARA CHUVA FORTE')
+    expect(attention.statusNote).toContain('nas próximas horas (85% de chance)')
+    expect(`${attention.headline} ${attention.riskWindowLabel} ${attention.statusNote}`).not.toMatch(
+      /alag|\b\d+\s*h\b|\bminutos?\b/i,
+    )
+
+    const intenseRain = buildPlayerEditorial({
+      decision: makeDecision({ severityLevel: 2, severityLabel: 'ALERTA', evidenceOrigin: 'observacao' }),
+      hasGeoSampaData: true,
+      sources,
+    })
+    expect(intenseRain.headline).toBe('ALERTA DE CHUVA INTENSA')
+    expect(intenseRain.statusNote.toLowerCase()).not.toContain('alag')
+
+    const confirmed = buildPlayerEditorial({
+      decision: makeDecision({
+        severityLevel: 2,
+        severityLabel: 'ALERTA',
+        evidenceOrigin: 'confirmado',
+        flooding: {
+          cgeDate: null,
+          activeInZoneCount: 3,
+          impassableInZoneCount: 0,
+          passableInZoneCount: 3,
+          pointsInZone: [],
+          nearbyPoints: [
+            {
+              zone: 'Zona Sul',
+              neighborhood: 'Santo Amaro',
+              street: 'AV SANTO AMARO',
+              direction: null,
+              reference: null,
+              timeWindow: 'Desde 16:00',
+              status: 'ativo-transitavel',
+              active: true,
+              passable: true,
+            },
+          ],
+          nearbyActiveCount: 1,
+          nearbyImpassableCount: 0,
+          stationRainfall: null,
+          stationObservation: null,
+        },
+      }),
+      hasGeoSampaData: true,
+      sources,
+    })
+    expect(confirmed.headline).toBe('ALAGAMENTO REGISTRADO')
+    expect(confirmed.statusNote).toBe('Alagamento em AV SANTO AMARO. Redobre a atenção no corredor.')
   })
 })

@@ -1,7 +1,7 @@
 # 11 — Proposta: Matriz de Decisão do Motor de Risco por Trecho
 
 > **Status:** Proposto (30/11/2026) — documento central da frente de inteligência. Consolida as regras que ligam **evidências → estado de cada trecho → nível da cena → texto e visual da peça**. Valores numéricos (limiares, prazos, raios) são **a calibrar** (DEC-22, B-35, B-42) e não estão decididos.
-> **Já decidido:** ausência de mancha de água sem evidência local (DEC-12, §4). As demais seções são propostas para DEC-10, DEC-11, DEC-15 e DEC-22.
+> **Já decidido:** ausência de mancha de água sem evidência local (DEC-12, §4). **Etapa 1 entregue em 30/11/2026:** classes de evidência, intensidade recente, quarentena e estabilidade em memória sobre o motor por cena (§8.1). As demais seções são propostas para DEC-10, DEC-11, DEC-15 e DEC-22.
 > **Origem:** auditoria da documentação do motor de risco (30/11/2026), revisada após a segunda e a terceira auditorias no mesmo dia.
 > **Relacionados:** [04 — Vias Vizinhas](./04-escopo-alertas-vias-vizinhas.md) · [05 — Fontes em Tempo Real](./05-avaliacao-fontes-tempo-real.md) · [06 — Antialarmismo](./06-criterios-horizonte-e-antialarmismo.md) · [07 — GeoSampa](./07-avaliacao-geosampa-suscetibilidade.md) · [08 — Base Histórica](./08-escopo-base-historica-alagamentos.md) · [10 — Roadmap](./10-roadmap-e-backlog.md)
 
@@ -197,6 +197,40 @@ Os falsos alarmes se concentram em dias de chuva, inclusive nos dias de "chuva s
 - **Com o motor atual, a antecedência tende a 0 ou fica negativa.** Ele só chega a ALERTA quando vê a ocorrência. As antecedências positivas da baseline vêm de alertas por previsão que coincidiram com a ocorrência.
 - **Entradas ausentes no replay:** INMET, estações e GeoSampa. As estações dependem do histórico que o coletor (B-43) passou a construir. O GeoSampa ainda não entra no nível da cena e volta com o B-21.
 
+**Etapa 1 — antes e depois (30/11/2026).** Antialarmismo no motor atual (B-02 a B-07, B-46, B-47 v1, B-06 v1), medido com `npm run scenarios:report` e baseline regravada com `--update-baseline`:
+
+| Métrica | Antes (etapa 0) | Depois (etapa 1) |
+| :--- | ---: | ---: |
+| Ocorrências próximas | 9 | 9 |
+| Acertos | 9 | 9 |
+| Alertas perdidos | 0 | 0 |
+| Episódios de alerta | 33 | 8 |
+| Falsos alarmes | 24 (73%) | **0** |
+| Cansaço de alerta | 10% (até 33% num ponto) | **4,2%** (até 20,8% num ponto, em 03/02) |
+| Antecedência dos acertos | até 96 min (alertas por previsão que coincidiram) | de −13 a +11 min |
+
+O que explica a mudança:
+- **Previsão sozinha deixou de chegar a ALERTA** (B-05). Isso derrubou os episódios por previsão e **também as antecedências positivas** da baseline, que vinham de alertas por previsão que coincidiram com a ocorrência. Antecedência real só virá com a observação local (estações, ausentes do replay) e com o provável (B-23).
+- **Ocorrência só eleva quando é próxima.** Até o B-19, "próxima" é a ocorrência do CGE na mesma zona cuja via casa com uma via da cena ou um apelido do ponto (ou, nos feeds de região, cujo bairro casa com a região). Ocorrências em outras vias da zona ficam só na aba técnica. Decisão de 30/11/2026, junto com: "Perigo Potencial" do INMET só reforça o texto; intransitável casado pelo nome da via continua CRÍTICO até o teto por localização do B-44.
+- **Atenção à leitura do falso alarme:** essa regra de proximidade **é a mesma** do Y provisório das métricas (seção acima). O falso alarme por ocorrência cai a zero **por construção**: o replay mede a coerência entre motor e métrica, não a qualidade da proximidade. A validação real vem com o V-01 (atraso do CGE), com a posição das ocorrências (B-14) e com a calibração (B-42).
+- **Estabilidade (B-06 v1) quase não muda o replay:** sem ela o cansaço seria 4,3%. Sensibilidade da previsão (confirmação/permanência): 0/0 min → 4,3%; 0/30 → 4,6%; 10/0 → 3,9%; **10/30 → 4,2% (adotado)**; 20/30 → 3,8%. A permanência de 30 min fica por causa da oscilação em tempo real (C7), que o replay de 15 min mal capta.
+- **O replay ainda não mede B-02, B-03 nem B-46/B-47**, porque não tem INMET nem estações. Esses itens têm testes unitários e entram na medição quando o coletor tiver dias de chuva com avisos e leituras.
+
+**Valores provisórios da etapa 1** (parte da DEC-22; em `backend/src/services/evidence/provisional-evidence-thresholds.ts` e `evaluate-risk-service.ts`):
+
+| Parâmetro | Valor provisório |
+| :--- | :--- |
+| Modelo "chuva forte nas próximas horas" | chance nas próximas 2 h ≥ 60% e pico ≥ 5 mm/h (antigo limiar da ATENÇÃO) |
+| INMET como modelo | vigente, de chuva e grau "Perigo" ou acima |
+| Intensidade recente | delta do acumulado na janela de ~15 min, em mm/h, com zeramento tratado |
+| Decaimento | meia-vida de 15 min |
+| "Chuva forte" observada | intensidade efetiva ≥ 15 mm/h |
+| Raio máximo da estação | 4 km (a estação mais próxima até 12 km segue só para nome e zona) |
+| Quarentena | no primeiro ciclo forte: salto > 25 mm num ciclo ou todas as vizinhas até 10 km abaixo de 1/4 do valor; liberada por chuva do ciclo seguinte ≥ metade do limiar ou por vizinha |
+| Leitura velha | mais de 3 ciclos (15 min) não vale como observação |
+| Estabilidade (confirmação / permanência) | previsão 10 / 30 min; INMET 0 / 30 min; estação 10 / 30 min; ocorrências fora do tracker na v1 (o CGE já atrasa o encerramento) |
+| Ciclo da rotina de evidências | 5 min (`EVIDENCE_ROUTINE_INTERVAL_SECONDS`) |
+
 ---
 
 ## 9. Decisões em Aberto
@@ -217,18 +251,18 @@ Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). Os valores 
 
 ## 10. Critérios de Aceite (Propostos)
 
-- [ ] Nenhuma combinação só de modelos, dados estáticos e Estado de Atenção da zona eleva a cena acima de ATENÇÃO.
+- [x] Nenhuma combinação só de modelos, dados estáticos e Estado de Atenção da zona eleva a cena acima de ATENÇÃO (etapa 1; o Estado de Atenção da zona ainda não é lido).
 - [ ] Observação de estação fora do raio máximo não forma "provável".
 - [ ] Leitura implausível de uma estação isolada não forma "provável" antes de ser confirmada.
 - [ ] Ocorrência com localização aproximada em outro bairro não eleva a cena e não aparece na peça; no mesmo bairro ou em bairro limítrofe, não passa de ALERTA e o texto não cita distância.
 - [ ] CRÍTICO só ocorre com ocorrência intransitável localizada no trecho.
 - [ ] Uma ocorrência confirmada visível no mapa nunca aparece com o selo NORMAL.
-- [ ] No nível ATENÇÃO, e no ALERTA por modelo + observação, a peça não desenha mancha de água.
+- [x] No nível ATENÇÃO, e no ALERTA por modelo + observação, a peça não desenha mancha de água (etapa 1, B-07).
 - [ ] O provável expira sem renovação da observação; o confirmado tem prazo máximo.
-- [ ] A chuva observada usa intensidade recente, não o acumulado do período.
+- [x] A chuva observada usa intensidade recente, não o acumulado do período (etapa 1, B-46).
 - [ ] Ausência de histórico nunca reduz o peso de um trecho; o grau do risco segue a seção 2.1.
 - [ ] Todo trecho visível na câmera fixa é avaliado.
-- [ ] Trechos em risco nunca elevam a cena acima de ATENÇÃO.
+- [x] Trechos em risco nunca elevam a cena acima de ATENÇÃO (etapa 1: a suscetibilidade ainda não entra no nível).
 - [ ] Clique livre e ponto salvo no mesmo local, no mesmo instante, mostram o mesmo estado.
 - [ ] O payload, os feeds e o frontend usam os estados canônicos da seção 2.3.
 - [ ] Cada situação da seção 4 tem selo, texto e visual definidos.

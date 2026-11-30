@@ -19,10 +19,7 @@ import {
   findPeakPrecipitationTime,
   sliceHistoricalDayToForecast,
 } from '../../providers/forecast-provider.js'
-import type {
-  OfficialAlertsProvider,
-  OfficialWeatherAlert,
-} from '../../providers/official-alerts-provider.js'
+import type { OfficialAlertsProvider } from '../../providers/official-alerts-provider.js'
 import {
   type RegionRepository,
   normalizeRegionText,
@@ -39,19 +36,35 @@ import {
 } from '../../utils/temporal.js'
 import type {
   AlertLocationInfo,
+  EvaluatedOfficialAlert,
   OohAlertDecision,
   SimulationMode,
   SourceExecutionStatus,
+  StationObservation,
   TemporalContext,
   TemporalMode,
 } from './alert-types.js'
+import type { CityEvidenceReader } from '../evidence/city-evidence-routine.js'
+import { EvidenceStabilityTracker } from '../evidence/evidence-stability-tracker.js'
 import { BuildOohMessageService } from './build-ooh-message-service.js'
 import { EvaluateRiskService } from './evaluate-risk-service.js'
+import { selectNearbyOccurrences } from './occurrence-proximity.js'
+import { evaluateOfficialAlerts } from './official-alert-relevance.js'
 
 const HISTORICAL_FORECAST_PROVIDER_NAME = 'open-meteo-historical'
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
 const CGE_DATE_REGEX = /^\d{2}\/\d{2}\/\d{4}$/
 const TIME_HM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/**
+ * Vias da cena avaliada (Player e lista de ativos): definem quais ocorrências do CGE são
+ * "próximas" na etapa 1 (B-05). Aceita uma promise para não serializar a busca das vias OSM
+ * com as fontes de risco. `zone` substitui a zona da estação mais próxima (ponto curado).
+ */
+export interface SceneContextInput {
+  streetNames: readonly string[] | Promise<readonly string[]>
+  zone?: string
+}
 
 export type GetLocationAlertInput =
   | {
@@ -70,7 +83,14 @@ export type GetLocationAlertInput =
       time?: string
       cgeDate?: string
       simulate?: SimulationMode
+      scene?: SceneContextInput
     }
+
+interface ProximityInput {
+  zone: string | null
+  streetNames: readonly string[]
+  neighborhoods: readonly string[]
+}
 
 export interface TemporalValidationInput {
   date?: string
@@ -88,6 +108,15 @@ export interface GetLocationAlertDependencies {
   evaluateRiskService?: EvaluateRiskService
   buildOohMessageService?: BuildOohMessageService
   enableSimulationParams?: boolean
+  /**
+   * Estabilidade por evidência (B-06 v1). Em tempo real usa sempre este tracker (o padrão é uma
+   * instância própria); em consultas históricas só quando `historicalStability` é verdadeiro
+   * (replay sequencial dos cenários), porque a consulta HTTP é de acesso aleatório no tempo.
+   */
+  evidenceStability?: EvidenceStabilityTracker
+  historicalStability?: boolean
+  /** Observação local da rotina de evidências (B-47); sem ela, não há observação local. */
+  cityEvidence?: CityEvidenceReader
   nowFn?: () => Date
   cacheTtls?: {
     forecastSeconds?: number
@@ -133,6 +162,13 @@ function toSourceStatus<T>(
   }
 }
 
+/** Chave do conjunto de avisos INMET de um local: cache e evidência de estabilidade. */
+function buildInmetCacheKey(location: AlertLocationInfo): string {
+  return location.ibgeCode
+    ? `inmet:ibge:${location.ibgeCode}`
+    : `inmet:coord:${location.latitude.toFixed(2)}:${location.longitude.toFixed(2)}`
+}
+
 function skippedStatus(providerName: string): SourceExecutionStatus {
   return {
     provider: providerName,
@@ -149,6 +185,8 @@ export class GetLocationAlertService {
   private readonly buildOohMessageService: BuildOohMessageService
   private readonly enableSimulationParams: boolean
   private readonly nowFn: () => Date
+  private readonly evidenceStability: EvidenceStabilityTracker
+  private readonly historicalStability: boolean
   private readonly forecastTtlSeconds: number
   private readonly inmetTtlSeconds: number
   private readonly cgeTtlSeconds: number
@@ -159,6 +197,8 @@ export class GetLocationAlertService {
     this.buildOohMessageService = deps.buildOohMessageService ?? new BuildOohMessageService()
     this.enableSimulationParams = deps.enableSimulationParams ?? env.ENABLE_SIMULATION_PARAMS
     this.nowFn = deps.nowFn ?? (() => new Date())
+    this.evidenceStability = deps.evidenceStability ?? new EvidenceStabilityTracker()
+    this.historicalStability = deps.historicalStability ?? false
     this.forecastTtlSeconds = deps.cacheTtls?.forecastSeconds ?? env.CACHE_TTL_FORECAST_SECONDS
     this.inmetTtlSeconds = deps.cacheTtls?.inmetSeconds ?? env.CACHE_TTL_INMET_SECONDS
     this.cgeTtlSeconds = deps.cacheTtls?.cgeSeconds ?? env.CACHE_TTL_CGE_SECONDS
@@ -219,7 +259,10 @@ export class GetLocationAlertService {
   async execute(input: GetLocationAlertInput): Promise<OohAlertDecision> {
     this.validateInput(input)
 
-    const location = await this.resolveLocation(input)
+    const [location, proximity] = await Promise.all([
+      this.resolveLocation(input),
+      this.resolveProximityInput(input),
+    ])
     const now = this.nowFn()
     const isHistoricalQuery = input.date !== undefined || input.cgeDate !== undefined
     const temporalMode: TemporalMode = input.simulate
@@ -229,15 +272,28 @@ export class GetLocationAlertService {
         : 'realtime'
 
     if (isHistoricalQuery) {
-      return this.executeHistorical(input, location, temporalMode, now)
+      return this.executeHistorical(input, location, proximity, temporalMode, now)
     }
 
-    return this.executeRealtime(input, location, temporalMode, now)
+    return this.executeRealtime(input, location, proximity, temporalMode, now)
+  }
+
+  private async resolveProximityInput(input: GetLocationAlertInput): Promise<ProximityInput> {
+    if (input.mode === 'region') {
+      const region = await this.deps.regionRepository.findById(input.regionId)
+      return { zone: null, streetNames: [], neighborhoods: region ? [region.name] : [] }
+    }
+    if (!input.scene) {
+      return { zone: null, streetNames: [], neighborhoods: [] }
+    }
+    const streetNames = await input.scene.streetNames
+    return { zone: input.scene.zone ?? null, streetNames, neighborhoods: [] }
   }
 
   private async executeRealtime(
     input: GetLocationAlertInput,
     location: AlertLocationInfo,
+    proximity: ProximityInput,
     temporalMode: TemporalMode,
     now: Date,
   ): Promise<OohAlertDecision> {
@@ -251,9 +307,7 @@ export class GetLocationAlertService {
       fetcher: () => forecastProvider.getHourlyForecast(location.latitude, location.longitude),
     })
 
-    const inmetKey = location.ibgeCode
-      ? `inmet:ibge:${location.ibgeCode}`
-      : `inmet:coord:${location.latitude.toFixed(2)}:${location.longitude.toFixed(2)}`
+    const inmetKey = buildInmetCacheKey(location)
 
     const alertsPromise = cache.getOrFetch({
       provider: officialAlertsProvider.providerName,
@@ -296,7 +350,7 @@ export class GetLocationAlertService {
 
     const forecastResult = toSourceStatus(forecastProvider.providerName, forecastSettled)
     const alertsResult = toSourceStatus(officialAlertsProvider.providerName, alertsSettled)
-    const officialAlerts: OfficialWeatherAlert[] = alertsResult.value ?? []
+    const officialAlerts = evaluateOfficialAlerts(alertsResult.value ?? [], now)
 
     let allFloodingPoints: FloodingPoint[] = []
     let stationRainfall: StationRainfall | null = null
@@ -351,6 +405,7 @@ export class GetLocationAlertService {
 
     return this.buildDecision({
       location,
+      proximity,
       temporal,
       forecast: forecastResult.value,
       forecastStatus: forecastResult.status,
@@ -363,12 +418,17 @@ export class GetLocationAlertService {
       includeCgeSp,
       simulate: input.simulate,
       evaluatedAt: now.toISOString(),
+      stabilityAtMs: now.getTime(),
+      stationObservation:
+        this.deps.cityEvidence?.getLocalObservation(location.latitude, location.longitude, now) ??
+        null,
     })
   }
 
   private async executeHistorical(
     input: GetLocationAlertInput,
     location: AlertLocationInfo,
+    proximity: ProximityInput,
     temporalMode: TemporalMode,
     now: Date,
   ): Promise<OohAlertDecision> {
@@ -506,10 +566,11 @@ export class GetLocationAlertService {
 
     return this.buildDecision({
       location,
+      proximity,
       temporal,
       forecast,
       forecastStatus,
-      officialAlerts: [],
+      officialAlerts: [] as EvaluatedOfficialAlert[],
       officialAlertsStatus: skippedStatus(officialAlertsProvider.providerName),
       allFloodingPoints: snapshot.points,
       stationRainfall: null,
@@ -518,15 +579,18 @@ export class GetLocationAlertService {
       includeCgeSp,
       simulate: input.simulate,
       evaluatedAt: now.toISOString(),
+      stabilityAtMs: this.historicalStability ? Date.parse(temporal.referenceAt) : null,
+      stationObservation: null,
     })
   }
 
   private buildDecision(params: {
     location: AlertLocationInfo
+    proximity: ProximityInput
     temporal: TemporalContext
     forecast: RegionForecast | null
     forecastStatus: SourceExecutionStatus
-    officialAlerts: OfficialWeatherAlert[]
+    officialAlerts: EvaluatedOfficialAlert[]
     officialAlertsStatus: SourceExecutionStatus
     allFloodingPoints: FloodingPoint[]
     stationRainfall: StationRainfall | null
@@ -535,9 +599,14 @@ export class GetLocationAlertService {
     includeCgeSp: boolean
     simulate?: SimulationMode
     evaluatedAt: string
+    /** Instante da estabilidade; null desliga (consulta histórica por HTTP). */
+    stabilityAtMs: number | null
+    /** Só em tempo real: o replay não tem leituras das estações. */
+    stationObservation: StationObservation | null
   }): OohAlertDecision {
     const {
       location,
+      proximity,
       temporal,
       forecast,
       forecastStatus,
@@ -550,6 +619,8 @@ export class GetLocationAlertService {
       includeCgeSp,
       simulate,
       evaluatedAt,
+      stabilityAtMs,
+      stationObservation,
     } = params
 
     const normalizedZone = location.zone ? normalizeRegionText(location.zone) : null
@@ -561,13 +632,29 @@ export class GetLocationAlertService {
     const impassableInZoneCount = activeInZone.filter((point) => !point.passable).length
     const passableInZoneCount = activeInZone.filter((point) => point.passable).length
 
+    const nearbyPoints = selectNearbyOccurrences(allFloodingPoints, {
+      zone: proximity.zone ?? location.zone,
+      streetNames: proximity.streetNames,
+      neighborhoods: proximity.neighborhoods,
+    })
+    const nearbyActive = nearbyPoints.filter((point) => point.active)
+
     const evaluation = this.evaluateRiskService.execute({
       forecast,
       officialAlerts,
-      floodingPointsInZone: pointsInZone,
-      stationRainfall,
+      nearbyOccurrences: nearbyPoints,
+      stationObservation,
       historicalRiskWeight: location.historicalRiskWeight,
       simulate,
+      stability:
+        stabilityAtMs === null || Number.isNaN(stabilityAtMs)
+          ? undefined
+          : {
+              tracker: this.evidenceStability,
+              atMs: stabilityAtMs,
+              forecastKey: `forecast:${location.latitude.toFixed(3)}:${location.longitude.toFixed(3)}`,
+              inmetKey: buildInmetCacheKey(location),
+            },
     })
 
     const display = this.buildOohMessageService.execute({
@@ -575,7 +662,7 @@ export class GetLocationAlertService {
       zone: location.zone,
       evaluation,
       forecast,
-      floodingPointsInZone: pointsInZone,
+      nearbyOccurrences: nearbyPoints,
       officialAlerts,
     })
 
@@ -589,6 +676,7 @@ export class GetLocationAlertService {
       riskScore: evaluation.riskScore,
       simulated: evaluation.simulated,
       reasons: evaluation.reasons,
+      evidenceOrigin: evaluation.evidenceOrigin,
       display,
       forecast,
       officialAlerts,
@@ -598,7 +686,11 @@ export class GetLocationAlertService {
         impassableInZoneCount,
         passableInZoneCount,
         pointsInZone,
+        nearbyPoints,
+        nearbyActiveCount: nearbyActive.length,
+        nearbyImpassableCount: nearbyActive.filter((point) => !point.passable).length,
         stationRainfall,
+        stationObservation,
       },
       sources: {
         forecast: forecastStatus,

@@ -10,6 +10,7 @@ import { InMemoryOohAssetRepository } from '../repositories/in-memory/in-memory-
 import { InMemoryRegionRepository } from '../repositories/in-memory/in-memory-region-repository.js'
 import type { OohAsset } from '../repositories/ooh-asset-repository.js'
 import { GetLocationAlertService } from '../services/alerts/get-location-alert-service.js'
+import { EvidenceStabilityTracker } from '../services/evidence/evidence-stability-tracker.js'
 import { GetPlayerSceneService } from '../services/player/get-player-scene-service.js'
 import {
   CGE_MONITORED_ASSET_IDS,
@@ -44,6 +45,8 @@ function coordinateKey(lat: number, lon: number): string {
  * Motor atual alimentado só pelas fixtures do dia (sem rede): CGE do dia, série horária do
  * Open-Meteo por ponto, sem INMET (o replay histórico não usa avisos), sem estações e sem
  * GeoSampa (a suscetibilidade ainda não entra no nível da cena; volta com o B-21).
+ * Cada ponto roda com um tracker de estabilidade próprio (B-06 v1), alimentado pelo horário de
+ * cada passo, porque o replay percorre o dia em ordem.
  */
 function buildReplaySceneService(
   assets: readonly OohAsset[],
@@ -100,6 +103,8 @@ function buildReplaySceneService(
     floodingMonitorProvider,
     cache,
     enableSimulationParams: false,
+    evidenceStability: new EvidenceStabilityTracker(),
+    historicalStability: true,
   })
 
   return new GetPlayerSceneService({
@@ -123,11 +128,11 @@ export async function runReferenceScenario(
     assets.map((asset) => asset.id),
     options.fixturesDir ?? SCENARIO_FIXTURES_DIR,
   )
-  const sceneService = buildReplaySceneService(assets, fixture.cgeHtml, fixture.forecastsByAssetId)
   const points = parseCgeFloodingPointsHtml(fixture.cgeHtml)
   const metrics: ScenarioAssetMetrics[] = []
 
   for (const asset of assets) {
+    const sceneService = buildReplaySceneService(assets, fixture.cgeHtml, fixture.forecastsByAssetId)
     const steps: ScenarioStep[] = []
     for (let minute = 0; minute < 24 * 60; minute += thresholds.stepMinutes) {
       const scene = await sceneService.execute({

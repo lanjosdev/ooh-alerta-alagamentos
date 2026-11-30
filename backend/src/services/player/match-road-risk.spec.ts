@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { FloodSusceptibilityPolygon } from '../../providers/flood-susceptibility-provider.js'
-import {
-  calculateRiskIntensity,
-  matchRoadRisk,
-  normalizeStreetName,
-} from './match-road-risk.js'
+import { normalizeStreetName } from '../../utils/street-name.js'
+import { calculateRiskIntensity, matchRoadRisk } from './match-road-risk.js'
 
 function makeCgePoint(street: string, passable: boolean, active: boolean = true): FloodingPoint {
   return {
@@ -86,7 +83,8 @@ describe('match-road-risk', () => {
     })
 
     expect(result.features[0].properties.inGeoSampaZone).toBe(true)
-    expect(result.features[0].properties.riskIntensity).toBe(0.7) // 0.55 + 0.15
+    // B-07: corredor principal em mancha GeoSampa, sem ocorrência, não ganha mancha de água
+    expect(result.features[0].properties.riskIntensity).toBe(0)
     expect(result.features[1].properties.inGeoSampaZone).toBe(false)
     expect(result.features[1].properties.riskIntensity).toBe(0)
   })
@@ -174,55 +172,42 @@ describe('match-road-risk', () => {
     ])
   })
 
-  it('respeita fórmula de riskIntensity em todos os níveis 0..3', () => {
+  it('só desenha mancha de água com evidência local: ocorrência casada com a via (B-07)', () => {
     expect(
-      calculateRiskIntensity({
-        severityLevel: 0,
-        isPrimaryCorridor: true,
-        matchedCge: true,
-        matchedCgeImpassable: true,
-        inGeoSampaZone: true,
-      }),
+      calculateRiskIntensity({ severityLevel: 0, matchedCge: true, matchedCgeImpassable: true }),
     ).toBe(0)
-
     expect(
-      calculateRiskIntensity({
-        severityLevel: 1,
-        isPrimaryCorridor: true,
-        matchedCge: false,
-        matchedCgeImpassable: false,
-        inGeoSampaZone: false,
-      }),
-    ).toBe(0.3)
-
-    expect(
-      calculateRiskIntensity({
-        severityLevel: 2,
-        isPrimaryCorridor: false,
-        matchedCge: false,
-        matchedCgeImpassable: false,
-        inGeoSampaZone: true,
-      }),
-    ).toBe(0.7)
-
-    expect(
-      calculateRiskIntensity({
-        severityLevel: 2,
-        isPrimaryCorridor: false,
-        matchedCge: false,
-        matchedCgeImpassable: false,
-        inGeoSampaZone: false,
-      }),
+      calculateRiskIntensity({ severityLevel: 1, matchedCge: false, matchedCgeImpassable: false }),
     ).toBe(0)
-
     expect(
-      calculateRiskIntensity({
-        severityLevel: 3,
-        isPrimaryCorridor: true,
-        matchedCge: true,
-        matchedCgeImpassable: true,
-        inGeoSampaZone: true,
-      }),
+      calculateRiskIntensity({ severityLevel: 2, matchedCge: false, matchedCgeImpassable: false }),
+    ).toBe(0)
+    expect(
+      calculateRiskIntensity({ severityLevel: 2, matchedCge: true, matchedCgeImpassable: false }),
+    ).toBe(0.8)
+    expect(
+      calculateRiskIntensity({ severityLevel: 3, matchedCge: true, matchedCgeImpassable: true }),
     ).toBe(1)
+  })
+
+  it('não desenha mancha no corredor principal sem ocorrência, mesmo em ALERTA', () => {
+    const result = matchRoadRisk({
+      roads: [
+        {
+          osmId: '1',
+          streetName: 'Avenida 23 de Maio',
+          highway: 'trunk',
+          isPrimaryCorridor: true,
+          coordinates: [
+            [-46.64, -23.57],
+            [-46.639, -23.571],
+          ],
+        },
+      ],
+      floodingPoints: [makeCgePoint('AV 23 DE MAIO', true, false)],
+      geoSampaZones: [],
+      severityLevel: 2,
+    })
+    expect(result.features[0].properties).toMatchObject({ matchedCge: false, riskIntensity: 0 })
   })
 })

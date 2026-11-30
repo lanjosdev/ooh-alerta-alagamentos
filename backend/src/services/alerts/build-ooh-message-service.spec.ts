@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { RegionForecast } from '../../providers/forecast-provider.js'
+import type { EvidenceOrigin, RiskEvaluation, SeverityLevel } from './alert-types.js'
 import { BuildOohMessageService } from './build-ooh-message-service.js'
 
 const sampleForecast: RegionForecast = {
@@ -67,15 +68,16 @@ describe('BuildOohMessageService', () => {
         riskScore: 95,
         simulated: false,
         reasons: ['Alagamento ativo'],
+        evidenceOrigin: 'confirmado',
       },
       forecast: sampleForecast,
-      floodingPointsInZone: points,
+      nearbyOccurrences: points,
       officialAlerts: [],
     })
 
-    expect(display.headline).toContain('CRÍTICO')
+    expect(display.headline).toContain('INTRANSITÁVEL')
     expect(display.headline).toContain('Butantã')
-    expect(display.message).toContain('85%')
+    expect(display.message).toContain('rotas alternativas')
     expect(display.message).toContain('AV CORIFEU DE AZEVEDO MARQUES')
     expect(display.message).toContain('AV MARGINAL TIETE')
     expect(display.message).not.toContain('RUA TEODORO SAMPAIO')
@@ -94,9 +96,10 @@ describe('BuildOohMessageService', () => {
         riskScore: 10,
         simulated: false,
         reasons: ['Normal'],
+        evidenceOrigin: null,
       },
       forecast: sampleForecast,
-      floodingPointsInZone: [],
+      nearbyOccurrences: [],
       officialAlerts: [],
     })
 
@@ -113,13 +116,90 @@ describe('BuildOohMessageService', () => {
         riskScore: 75,
         simulated: true,
         reasons: ['Simulação'],
+        evidenceOrigin: 'confirmado',
       },
       forecast: null,
-      floodingPointsInZone: [],
+      nearbyOccurrences: [],
       officialAlerts: [],
     })
 
     expect(simulated.headline).toContain('Campinas')
     expect(simulated.subtext).toContain('SIMULAÇÃO')
+  })
+
+  it('usa escala de horas e linguagem proporcional ao nível e à origem (B-04)', () => {
+    const labels = { 0: 'NORMAL', 1: 'ATENCAO', 2: 'ALERTA', 3: 'CRITICO' } as const
+    const evaluation = (level: SeverityLevel, origin: EvidenceOrigin | null): RiskEvaluation => ({
+      severityLevel: level,
+      severityLabel: labels[level],
+      triggerOverride: level >= 1,
+      riskScore: 50,
+      simulated: false,
+      reasons: [],
+      evidenceOrigin: origin,
+    })
+    const occurrence: FloodingPoint = {
+      zone: 'Zona Sul',
+      neighborhood: 'Brooklin',
+      street: 'AV ROBERTO MARINHO',
+      direction: null,
+      reference: null,
+      timeWindow: 'Desde 16:00',
+      status: 'ativo-transitavel',
+      active: true,
+      passable: true,
+    }
+    const inmet = {
+      id: '1',
+      code: 'urn:1',
+      title: 'Tempestade',
+      severity: 'Perigo Potencial',
+      severityRank: 1 as const,
+      colorHex: '#FFFE00',
+      startsAt: '2026-11-23 09:30',
+      endsAt: '2026-11-23 23:59',
+      risks: [],
+      instructions: [],
+      matchedBy: ['ibge' as const],
+      inEffect: true,
+      rainRelated: true,
+      countsForRisk: true,
+    }
+    const render = (level: SeverityLevel, origin: EvidenceOrigin | null, withOccurrence = false) =>
+      service.execute({
+        locationName: 'Brooklin',
+        zone: 'Zona Sul',
+        evaluation: evaluation(level, origin),
+        forecast: sampleForecast,
+        nearbyOccurrences: withOccurrence ? [occurrence] : [],
+        officialAlerts: [inmet],
+      })
+
+    const cases = [
+      render(0, null),
+      render(1, 'previsao'),
+      render(1, 'observacao'),
+      render(2, 'observacao'),
+      render(2, 'confirmado', true),
+      render(3, 'confirmado', true),
+    ]
+    for (const display of cases) {
+      const text = `${display.headline} ${display.message}`
+      expect(text).not.toMatch(/\b\d+\s*h\b|\bminutos?\b|\b\d+\s*min\b/i)
+    }
+
+    const attentionByForecast = cases[1]
+    expect(attentionByForecast.headline).toContain('CHUVA FORTE')
+    expect(attentionByForecast.message).toContain('nas próximas horas')
+    expect(attentionByForecast.message).toContain('Aviso INMET de Tempestade')
+    expect(cases[2].headline).toContain('CHUVA FORTE AGORA')
+    for (const attention of [cases[1], cases[2]]) {
+      expect(`${attention.headline} ${attention.message}`.toLowerCase()).not.toContain('alag')
+    }
+
+    expect(cases[3].headline).toContain('CHUVA INTENSA')
+    expect(cases[3].message.toLowerCase()).not.toContain('alag')
+    expect(cases[4].message).toContain('Alagamento registrado pelo CGE em AV ROBERTO MARINHO')
+    expect(cases[5].message).toContain('AV ROBERTO MARINHO')
   })
 })

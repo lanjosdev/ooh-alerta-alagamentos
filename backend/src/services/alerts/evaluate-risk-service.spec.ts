@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { RegionForecast } from '../../providers/forecast-provider.js'
-import type { OfficialWeatherAlert } from '../../providers/official-alerts-provider.js'
-import { EvaluateRiskService } from './evaluate-risk-service.js'
+import type { EvaluatedOfficialAlert, StationObservation } from './alert-types.js'
+import { EvidenceStabilityTracker } from '../evidence/evidence-stability-tracker.js'
+import { EvaluateRiskService, type EvaluateRiskInput } from './evaluate-risk-service.js'
 
 function makeForecast(overrides: Partial<RegionForecast> = {}): RegionForecast {
   return {
@@ -36,7 +37,10 @@ function makeFloodingPoint(overrides: Partial<FloodingPoint> = {}): FloodingPoin
   }
 }
 
-function makeOfficialAlert(rank: 1 | 2 | 3): OfficialWeatherAlert {
+function makeOfficialAlert(
+  rank: 1 | 2 | 3,
+  overrides: Partial<EvaluatedOfficialAlert> = {},
+): EvaluatedOfficialAlert {
   return {
     id: `alert-${rank}`,
     code: `code-${rank}`,
@@ -49,203 +53,203 @@ function makeOfficialAlert(rank: 1 | 2 | 3): OfficialWeatherAlert {
     risks: ['Alagamentos'],
     instructions: ['Evite áreas de risco'],
     matchedBy: ['ibge'],
+    inEffect: true,
+    rainRelated: true,
+    countsForRisk: true,
+    ...overrides,
   }
 }
 
-describe('EvaluateRiskService', () => {
+function makeObservation(overrides: Partial<StationObservation> = {}): StationObservation {
+  return {
+    stationId: '1000842',
+    stationName: 'Butantã',
+    distanceMeters: 1800,
+    intensityMmPerHour: 24,
+    effectiveMmPerHour: 24,
+    quarantined: false,
+    stableLevel: 1,
+    readAt: '2026-11-23T15:00:00-03:00',
+    ...overrides,
+  }
+}
+
+function makeInput(overrides: Partial<EvaluateRiskInput> = {}): EvaluateRiskInput {
+  return {
+    forecast: null,
+    officialAlerts: [],
+    nearbyOccurrences: [],
+    stationObservation: null,
+    historicalRiskWeight: 0.75,
+    ...overrides,
+  }
+}
+
+const STRONG_FORECAST = makeForecast({
+  maxRainProbabilityNext2hPercent: 90,
+  peakRainIntensityNext2hMmPerHour: 30,
+})
+
+describe('EvaluateRiskService (B-05, classes de evidência)', () => {
   const service = new EvaluateRiskService()
 
-  it('classifica nível 0 (NORMAL) quando nenhum critério é atingido e ignora alagamento inativo', () => {
-    const result = service.execute({
-      forecast: makeForecast({ maxRainProbabilityNext2hPercent: 40, peakRainIntensityNext2hMmPerHour: 2 }),
-      officialAlerts: [],
-      floodingPointsInZone: [
-        makeFloodingPoint({ status: 'inativo-intransitavel', active: false, passable: false }),
-      ],
-      stationRainfall: {
-        stationId: '1000842',
-        stationName: 'Butantã',
-        currentPeriodMm: 2.5,
-        previousPeriodMm: 0,
-        recentDeltaMm: null,
-        resetTime: '10:00:00',
-        temperatureC: 24,
-        humidityPercent: 75,
-      },
-      historicalRiskWeight: 0.8,
-    })
+  it('fica em NORMAL sem evidência e ignora ocorrência próxima inativa', () => {
+    const result = service.execute(
+      makeInput({
+        forecast: makeForecast({ maxRainProbabilityNext2hPercent: 40, peakRainIntensityNext2hMmPerHour: 2 }),
+        nearbyOccurrences: [
+          makeFloodingPoint({ status: 'inativo-intransitavel', active: false, passable: false }),
+        ],
+        historicalRiskWeight: 0.8,
+      }),
+    )
 
-    expect(result.severityLevel).toBe(0)
-    expect(result.severityLabel).toBe('NORMAL')
-    expect(result.triggerOverride).toBe(false)
-    expect(result.simulated).toBe(false)
+    expect(result).toMatchObject({
+      severityLevel: 0,
+      severityLabel: 'NORMAL',
+      triggerOverride: false,
+      simulated: false,
+      evidenceOrigin: null,
+    })
     expect(result.riskScore).toBeGreaterThanOrEqual(0)
     expect(result.riskScore).toBeLessThanOrEqual(29)
   })
 
-  it('classifica nível 1 (ATENCAO) por previsão moderada (>=60% e >=5 mm/h) ou INMET rank 1', () => {
-    const byForecast = service.execute({
-      forecast: makeForecast({ maxRainProbabilityNext2hPercent: 60, peakRainIntensityNext2hMmPerHour: 5 }),
-      officialAlerts: [],
-      floodingPointsInZone: [],
-      stationRainfall: null,
-      historicalRiskWeight: 0.75,
-    })
-
-    expect(byForecast).toMatchObject({
-      severityLevel: 1,
-      severityLabel: 'ATENCAO',
-      triggerOverride: true,
-    })
+  it('modelo sozinho (previsão, INMET ou os dois juntos) nunca passa de ATENÇÃO', () => {
+    const byForecast = service.execute(
+      makeInput({
+        forecast: makeForecast({ maxRainProbabilityNext2hPercent: 60, peakRainIntensityNext2hMmPerHour: 5 }),
+      }),
+    )
+    expect(byForecast).toMatchObject({ severityLevel: 1, triggerOverride: true, evidenceOrigin: 'previsao' })
     expect(byForecast.riskScore).toBeGreaterThanOrEqual(30)
     expect(byForecast.riskScore).toBeLessThanOrEqual(59)
 
-    const byInmet = service.execute({
-      forecast: null,
-      officialAlerts: [makeOfficialAlert(1)],
-      floodingPointsInZone: [],
-      stationRainfall: null,
-      historicalRiskWeight: 0.5,
-    })
+    const byHeavyForecast = service.execute(makeInput({ forecast: STRONG_FORECAST }))
+    expect(byHeavyForecast.severityLevel).toBe(1)
 
-    expect(byInmet.severityLevel).toBe(1)
-    expect(byInmet.triggerOverride).toBe(true)
+    const byInmet = service.execute(makeInput({ officialAlerts: [makeOfficialAlert(3)] }))
+    expect(byInmet).toMatchObject({ severityLevel: 1, evidenceOrigin: 'previsao' })
+
+    const twoModels = service.execute(
+      makeInput({ forecast: STRONG_FORECAST, officialAlerts: [makeOfficialAlert(3)] }),
+    )
+    expect(twoModels.severityLevel).toBe(1)
   })
 
-  it('classifica nível 2 (ALERTA) por alagamento ativo transitável, chuva CGE >=20mm, previsão forte ou INMET >=2', () => {
-    const byPassableFlood = service.execute({
-      forecast: null,
-      officialAlerts: [],
-      floodingPointsInZone: [
-        makeFloodingPoint({ status: 'ativo-transitavel', active: true, passable: true }),
-      ],
-      stationRainfall: null,
-      historicalRiskWeight: 0.8,
-    })
-    expect(byPassableFlood).toMatchObject({
-      severityLevel: 2,
-      severityLabel: 'ALERTA',
-      triggerOverride: true,
-    })
-
-    const byStationRain = service.execute({
-      forecast: makeForecast(),
-      officialAlerts: [],
-      floodingPointsInZone: [],
-      stationRainfall: {
-        stationId: '503',
-        stationName: 'Sé / Centro',
-        currentPeriodMm: 22,
-        previousPeriodMm: 0,
-        recentDeltaMm: null,
-        resetTime: '10:00:00',
-        temperatureC: 22,
-        humidityPercent: 90,
-      },
-      historicalRiskWeight: 0.85,
-    })
-    expect(byStationRain.severityLevel).toBe(2)
-
-    const byHeavyForecast = service.execute({
-      forecast: makeForecast({ maxRainProbabilityNext2hPercent: 65, peakRainIntensityNext2hMmPerHour: 15 }),
-      officialAlerts: [],
-      floodingPointsInZone: [],
-      stationRainfall: null,
-      historicalRiskWeight: 0.7,
-    })
-    expect(byHeavyForecast.severityLevel).toBe(2)
-
-    const byInmet = service.execute({
-      forecast: null,
-      officialAlerts: [makeOfficialAlert(2)],
-      floodingPointsInZone: [],
-      stationRainfall: null,
-      historicalRiskWeight: 0.5,
-    })
-    expect(byInmet.severityLevel).toBe(2)
-    expect(byInmet.riskScore).toBeGreaterThanOrEqual(60)
-    expect(byInmet.riskScore).toBeLessThanOrEqual(84)
+  it('INMET em Perigo Potencial só reforça o texto e não eleva sozinho', () => {
+    const result = service.execute(makeInput({ officialAlerts: [makeOfficialAlert(1)] }))
+    expect(result.severityLevel).toBe(0)
+    expect(result.reasons.join(' ')).toContain('Perigo Potencial')
   })
 
-  it('classifica nível 3 (CRITICO) por alagamento ativo intransitável ou CGE >=40mm + previsão >=10mm/h', () => {
-    const byImpassable = service.execute({
-      forecast: makeForecast(),
-      officialAlerts: [],
-      floodingPointsInZone: [makeFloodingPoint({ status: 'ativo-intransitavel', active: true, passable: false })],
-      stationRainfall: null,
-      historicalRiskWeight: 0.9,
-    })
-    expect(byImpassable).toMatchObject({
-      severityLevel: 3,
-      severityLabel: 'CRITICO',
-      triggerOverride: true,
-    })
-    expect(byImpassable.riskScore).toBeGreaterThanOrEqual(85)
+  it('ignora avisos INMET fora da vigência ou não relacionados a chuva (B-02, B-03)', () => {
+    const result = service.execute(
+      makeInput({
+        officialAlerts: [
+          makeOfficialAlert(2, { inEffect: false, countsForRisk: false }),
+          makeOfficialAlert(3, { title: 'Baixa Umidade', rainRelated: false, countsForRisk: false }),
+        ],
+      }),
+    )
+    expect(result.severityLevel).toBe(0)
+  })
 
-    const byCombinedRain = service.execute({
-      forecast: makeForecast({ maxRainProbabilityNext2hPercent: 90, peakRainIntensityNext2hMmPerHour: 10 }),
-      officialAlerts: [],
-      floodingPointsInZone: [],
-      stationRainfall: {
-        stationId: '1000848',
-        stationName: 'Lapa',
-        currentPeriodMm: 40,
-        previousPeriodMm: 5,
-        recentDeltaMm: null,
-        resetTime: '10:00:00',
-        temperatureC: 21,
-        humidityPercent: 98,
-      },
-      historicalRiskWeight: 0.9,
+  it('observação local sozinha fica em ATENÇÃO; com o modelo, sobe a ALERTA', () => {
+    const observationOnly = service.execute(makeInput({ stationObservation: makeObservation() }))
+    expect(observationOnly).toMatchObject({ severityLevel: 1, evidenceOrigin: 'observacao' })
+
+    const corroborated = service.execute(
+      makeInput({ forecast: STRONG_FORECAST, stationObservation: makeObservation() }),
+    )
+    expect(corroborated).toMatchObject({ severityLevel: 2, evidenceOrigin: 'observacao' })
+    expect(corroborated.riskScore).toBeGreaterThanOrEqual(60)
+    expect(corroborated.riskScore).toBeLessThanOrEqual(84)
+  })
+
+  it('observação em quarentena ou sem chuva forte estável não conta', () => {
+    const quarantined = service.execute(
+      makeInput({ forecast: STRONG_FORECAST, stationObservation: makeObservation({ quarantined: true }) }),
+    )
+    expect(quarantined.severityLevel).toBe(1)
+    expect(quarantined.reasons.join(' ')).toContain('quarentena')
+
+    const notStable = service.execute(
+      makeInput({ forecast: STRONG_FORECAST, stationObservation: makeObservation({ stableLevel: 0 }) }),
+    )
+    expect(notStable).toMatchObject({ severityLevel: 1, evidenceOrigin: 'previsao' })
+  })
+
+  it('ocorrência próxima transitável leva a ALERTA e intransitável a CRÍTICO', () => {
+    const passable = service.execute(
+      makeInput({
+        nearbyOccurrences: [makeFloodingPoint({ status: 'ativo-transitavel', active: true, passable: true })],
+      }),
+    )
+    expect(passable).toMatchObject({ severityLevel: 2, evidenceOrigin: 'confirmado' })
+
+    const impassable = service.execute(
+      makeInput({ nearbyOccurrences: [makeFloodingPoint()], historicalRiskWeight: 0.9 }),
+    )
+    expect(impassable).toMatchObject({ severityLevel: 3, severityLabel: 'CRITICO', evidenceOrigin: 'confirmado' })
+    expect(impassable.riskScore).toBeGreaterThanOrEqual(85)
+  })
+
+  it('dado estático (peso histórico) não muda o nível, só o score', () => {
+    const low = service.execute(makeInput({ historicalRiskWeight: 0 }))
+    const high = service.execute(makeInput({ historicalRiskWeight: 1 }))
+    expect(low.severityLevel).toBe(0)
+    expect(high.severityLevel).toBe(0)
+    expect(high.riskScore).toBeGreaterThan(low.riskScore)
+  })
+
+  it('aplica a estabilidade por evidência aos modelos (B-06 v1)', () => {
+    const tracker = new EvidenceStabilityTracker()
+    const at = (minutes: number) => ({
+      tracker,
+      atMs: minutes * 60_000,
+      forecastKey: 'forecast:-23.567:-46.729',
+      inmetKey: 'inmet:ibge:3550308',
     })
-    expect(byCombinedRain.severityLevel).toBe(3)
-    expect(byCombinedRain.riskScore).toBeGreaterThanOrEqual(85)
-    expect(byCombinedRain.riskScore).toBeLessThanOrEqual(100)
+    const strong = makeInput({ forecast: STRONG_FORECAST })
+    const dry = makeInput({ forecast: makeForecast() })
+
+    expect(service.execute({ ...strong, stability: at(0) }).severityLevel).toBe(0)
+    expect(service.execute({ ...strong, stability: at(10) }).severityLevel).toBe(1)
+    // histerese: a previsão some, mas a ATENÇÃO fica até 30 min
+    const held = service.execute({ ...dry, stability: at(25) })
+    expect(held.severityLevel).toBe(1)
+    expect(held.reasons.join(' ')).toContain('histerese')
+    expect(service.execute({ ...dry, stability: at(45) }).severityLevel).toBe(0)
   })
 
   it('suporta todos os modos de simulação com simulated=true', () => {
-    expect(
-      service.execute({
-        forecast: null,
-        officialAlerts: [],
-        floodingPointsInZone: [],
-        stationRainfall: null,
-        historicalRiskWeight: 0.5,
-        simulate: 'normal',
-      }),
-    ).toMatchObject({ severityLevel: 0, severityLabel: 'NORMAL', triggerOverride: false, simulated: true })
-
-    expect(
-      service.execute({
-        forecast: null,
-        officialAlerts: [],
-        floodingPointsInZone: [],
-        stationRainfall: null,
-        historicalRiskWeight: 0.5,
-        simulate: 'attention',
-      }),
-    ).toMatchObject({ severityLevel: 1, severityLabel: 'ATENCAO', triggerOverride: true, simulated: true })
-
-    expect(
-      service.execute({
-        forecast: null,
-        officialAlerts: [],
-        floodingPointsInZone: [],
-        stationRainfall: null,
-        historicalRiskWeight: 0.5,
-        simulate: 'alert',
-      }),
-    ).toMatchObject({ severityLevel: 2, severityLabel: 'ALERTA', triggerOverride: true, simulated: true })
-
-    expect(
-      service.execute({
-        forecast: null,
-        officialAlerts: [],
-        floodingPointsInZone: [],
-        stationRainfall: null,
-        historicalRiskWeight: 0.5,
-        simulate: 'critical',
-      }),
-    ).toMatchObject({ severityLevel: 3, severityLabel: 'CRITICO', triggerOverride: true, simulated: true })
+    expect(service.execute(makeInput({ simulate: 'normal' }))).toMatchObject({
+      severityLevel: 0,
+      severityLabel: 'NORMAL',
+      triggerOverride: false,
+      simulated: true,
+      evidenceOrigin: null,
+    })
+    expect(service.execute(makeInput({ simulate: 'attention' }))).toMatchObject({
+      severityLevel: 1,
+      severityLabel: 'ATENCAO',
+      triggerOverride: true,
+      simulated: true,
+    })
+    expect(service.execute(makeInput({ simulate: 'alert' }))).toMatchObject({
+      severityLevel: 2,
+      severityLabel: 'ALERTA',
+      triggerOverride: true,
+      simulated: true,
+      // sem ocorrência simulada, o ALERTA simulado não pode falar em alagamento
+      evidenceOrigin: 'observacao',
+    })
+    expect(service.execute(makeInput({ simulate: 'critical' }))).toMatchObject({
+      severityLevel: 3,
+      severityLabel: 'CRITICO',
+      triggerOverride: true,
+      simulated: true,
+    })
   })
 })
