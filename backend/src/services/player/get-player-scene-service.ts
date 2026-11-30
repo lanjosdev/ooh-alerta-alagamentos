@@ -330,7 +330,8 @@ export class GetPlayerSceneService {
 
     const roads = matchRoadRisk({
       roads: roadsResult.roads,
-      floodingPoints: decision.flooding.pointsInZone,
+      // Só ocorrências próximas (via da cena) desenham mancha; as demais da zona ficam na aba técnica.
+      floodingPoints: decision.flooding.nearbyPoints,
       geoSampaZones: geoSampaResult.zones,
       severityLevel: decision.severityLevel,
       corridorAliases: curatedAsset?.aliases,

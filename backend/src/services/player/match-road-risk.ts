@@ -66,34 +66,24 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
+/**
+ * Intensidade da mancha de água de uma via (B-07, DEC-12): só existe com **evidência local**, ou
+ * seja, ocorrência próxima ativa casada com a via. Corredor principal e mancha GeoSampa sem
+ * evidência não geram mancha; o risco desenhado como contorno ou hachura fica para o B-27.
+ */
 export function calculateRiskIntensity(params: {
   severityLevel: SeverityLevel
-  isPrimaryCorridor: boolean
   matchedCge: boolean
   matchedCgeImpassable: boolean
-  inGeoSampaZone: boolean
 }): number {
-  const {
-    severityLevel,
-    isPrimaryCorridor,
-    matchedCge,
-    matchedCgeImpassable,
-    inGeoSampaZone,
-  } = params
+  const { severityLevel, matchedCge, matchedCgeImpassable } = params
 
-  if (severityLevel === 0) {
-    return 0
-  }
-
-  if (!matchedCge && !inGeoSampaZone && !isPrimaryCorridor) {
+  if (severityLevel === 0 || !matchedCge) {
     return 0
   }
 
   const base = SEVERITY_BASE_INTENSITY[severityLevel]
-  const bonus =
-    (matchedCge ? 0.25 : 0) +
-    (matchedCgeImpassable ? 0.15 : 0) +
-    (inGeoSampaZone ? 0.15 : 0)
+  const bonus = 0.25 + (matchedCgeImpassable ? 0.15 : 0)
 
   return Math.round(clamp(base + bonus, 0, 1) * 100) / 100
 }
@@ -139,10 +129,8 @@ export function matchRoadRisk(input: MatchRoadRiskInput): RoadFloodFeatureCollec
       const inGeoSampaZone = isRoadInGeoSampaZone(road.coordinates, zoneFeatures)
       const riskIntensity = calculateRiskIntensity({
         severityLevel: input.severityLevel,
-        isPrimaryCorridor: road.isPrimaryCorridor,
         matchedCge,
         matchedCgeImpassable,
-        inGeoSampaZone,
       })
 
       return {
