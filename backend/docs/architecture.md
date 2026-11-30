@@ -77,7 +77,15 @@ flowchart LR
 - **WAL + `busy_timeout`:** o coletor e o backend podem usar o mesmo arquivo ao mesmo tempo.
 - **Migrações versionadas em código** (`src/storage/migrations.ts`, tabela `schema_migrations`), aplicadas ao abrir. Nunca se edita uma migração aplicada: acrescenta-se uma versão.
 - **Contratos em `src/repositories/*-repository.ts`** e implementações em `src/repositories/sqlite/`. Os testes de contrato rodam contra `:memory:`. Os payloads JSON guardados são reidratados com Zod, sem `any`.
-- **Próximas tabelas, por novas migrações:** pontos monitorados (B-37), estado da rotina de evidências (B-47 completa), base histórica (B-15) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
+- **Seed por migração:** uma migração pode ter um passo `seed(db)`, executado depois do `sql` na mesma transação. Ele também nunca muda depois de aplicado; dados novos entram como nova versão.
+- **Pontos OOH (B-37, migração v3 `pontos-monitorados`):**
+  - `ooh_points` guarda `status` (`rascunho`, `revisado`, `publicado`), `origin` (`curado`, `tela`, `importado`), `campaign` e `current_revision`.
+  - `ooh_point_revisions` guarda cada versão do ponto (`payload_json` com o `OohAsset` completo e o `method` que a gerou).
+  - O seed grava os 7 pontos curados **exatamente como estão** em `curated-ooh-geometries.ts`: revisão 1, `revisado`, `curado`, método `seed-curado-v1`. O catálogo segue versionado no repositório como rede de segurança e como fonte do replay.
+  - `SqliteOohAssetRepository` implementa o mesmo contrato `OohAssetRepository`, lendo a revisão corrente com o schema Zod do catálogo.
+- **A API abre o armazenamento:** sem `oohAssetRepository` injetado, `buildApp()` abre `STORAGE_PATH`, aplica as migrações pendentes e fecha a conexão no `onClose`. Nos testes, `STORAGE_PATH=':memory:'`. O coletor e o replay não mudam.
+- **Paridade do seed:** `src/scenarios/seed-scene-parity.spec.ts` roda os 8 cenários lendo os pontos do catálogo em memória e do SQLite semeado e exige a mesma cena em todos os passos, ignorando só os campos de relógio (`evaluatedAt`, `fetchedAt`).
+- **Próximas tabelas, por novas migrações:** estado da rotina de evidências (B-47 completa), base histórica (B-15) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
 
 ### 3.2 Coletor da temporada de chuvas (B-43 + B-01)
 

@@ -139,7 +139,7 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 | B-10 | Aviso visível quando a geometria viária falha (em vez de peça sem mancha em silêncio) | docs/09 §6, D17 | backend + frontend | baixo | `pronto` | — |
 | B-11 | Snapshot GeoSampa local para os pontos curados. Deve paginar (`startIndex`) ou pré-calcular por atributos: o limite de 500 trunca a mancha de 25 anos em 4 dos 7 pontos (V-08, [docs/07 §4.1](./07-avaliacao-geosampa-suscetibilidade.md)) | G4 | backend | baixo | `pronto` | — |
 | B-12 | Extração de vias sem filtro por nome, com raio de influência ampliado e ruas residenciais. Conjunto definido pela DEC-10: quadro da câmera fixa + 500 m, todas as vias com nome | D1 / D2 / D6 / R3 | backend | médio | `pronto` | — (DEC-10 decidida) |
-| B-37 | **Seed dos 7 pontos curados no armazenamento**, com dados exatamente como estão, marcados como revisados; teste de cena idêntica antes e depois; seed versionado no repositório | docs/09 §5.3 | backend | baixo–médio | `item` | B-36 |
+| B-37 | **Seed dos 7 pontos curados no armazenamento**, com dados exatamente como estão, marcados como revisados; teste de cena idêntica antes e depois; seed versionado no repositório. **Entregue:** migração v3 com `ooh_points` e `ooh_point_revisions`, API lendo do SQLite e cena idêntica nos 8 cenários (baseline sem mudança) | docs/09 §5.3 | backend | baixo–médio | `concluído` | B-36 |
 | B-38 | **Salvar ponto pela tela** a partir de clique ou busca (ajuste da via alvo, nome, rascunho, origem/campanha) | docs/09 §5.4 | backend + frontend | médio | `item` | B-32, B-36 |
 
 ### Fase 3 — Base histórica de alagamentos

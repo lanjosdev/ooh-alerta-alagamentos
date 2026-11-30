@@ -116,6 +116,11 @@ A importação da planilha passa a ser **"salvar vários pontos de uma vez"**: e
 - Entram como **primeiros registros** por migração (seed), **com os dados exatamente como estão**, marcados como revisados. Recalcular só por ação explícita e nova revisão.
 - **Teste obrigatório:** a cena de cada um dos 7 pontos, no mesmo cenário de replay, é idêntica antes e depois da migração. O resultado de alerta e mancha **não muda**; ganha-se edição sem nova versão, monitoramento e histórico.
 - O seed continua **versionado no repositório**, como rede de segurança para recriar os pontos se o armazenamento falhar.
+- **Entregue (B-37, etapa 2):**
+  - A migração v3 (`pontos-monitorados`) cria `ooh_points` e `ooh_point_revisions` e grava os 7 pontos como revisão 1, `revisado`, origem `curado`.
+  - A API lê os pontos do SQLite (`STORAGE_PATH`), com o mesmo contrato `OohAssetRepository`.
+  - O teste de paridade roda os 8 cenários de referência e confirma a cena idêntica em todos os passos. A baseline não mudou.
+  - Detalhes em [`backend/docs/architecture.md` §3.1](../backend/docs/architecture.md).
 
 ### 5.4 Salvar ponto pela tela
 
