@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { FloodSusceptibilityPolygon } from '../../providers/flood-susceptibility-provider.js'
-import {
-  calculateRiskIntensity,
-  matchRoadRisk,
-  normalizeStreetName,
-} from './match-road-risk.js'
+import { normalizeStreetName } from '../../utils/street-name.js'
+import { calculateRiskIntensity, matchRoadRisk } from './match-road-risk.js'
 
 function makeCgePoint(street: string, passable: boolean, active: boolean = true): FloodingPoint {
   return {

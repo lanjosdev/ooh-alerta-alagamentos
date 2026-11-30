@@ -17,7 +17,8 @@ import { getDistanceInMeters } from '../../utils/location.js'
 import type { SimulationMode, SourceExecutionStatus } from '../alerts/alert-types.js'
 import type { GetLocationAlertService } from '../alerts/get-location-alert-service.js'
 import { buildPlayerEditorial } from './build-player-editorial.js'
-import { type RoadSegmentForMatching, matchRoadRisk, normalizeStreetName } from './match-road-risk.js'
+import { normalizeStreetName } from '../../utils/street-name.js'
+import { type RoadSegmentForMatching, matchRoadRisk } from './match-road-risk.js'
 import type { PlayerCamera, PlayerSceneData } from './player-types.js'
 
 export type GetPlayerSceneInput =

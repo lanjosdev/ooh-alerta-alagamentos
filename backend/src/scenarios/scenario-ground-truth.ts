@@ -1,21 +1,8 @@
 import { parseCgeTimeWindow } from '../providers/cge-sp/cge-sp-time-window.js'
 import type { FloodingPoint } from '../providers/flooding-monitor-provider.js'
 import type { OohAsset } from '../repositories/ooh-asset-repository.js'
-import { normalizeStreetName, streetsMatch } from '../services/player/match-road-risk.js'
+import { collectSceneStreetNames, normalizeStreetName, streetsMatch } from '../utils/street-name.js'
 import type { NearbyOccurrence } from './scenario-metrics.js'
-
-/** Nomes normalizados das vias da cena curada (alvo e vizinhas) e dos apelidos do ponto. */
-export function collectAssetStreetNames(asset: OohAsset): string[] {
-  const names = new Set<string>()
-  for (const road of asset.roads) {
-    names.add(normalizeStreetName(road.streetName))
-  }
-  for (const alias of asset.aliases) {
-    names.add(normalizeStreetName(alias))
-  }
-  names.delete('')
-  return [...names]
-}
 
 function normalizeZone(zone: string): string {
   return zone
@@ -33,7 +20,7 @@ function normalizeZone(zone: string): string {
  * Jardim). Sem horário legível, a ocorrência fica de fora (não há como medir).
  */
 export function findNearbyOccurrences(asset: OohAsset, points: FloodingPoint[]): NearbyOccurrence[] {
-  const assetStreets = collectAssetStreetNames(asset)
+  const assetStreets = collectSceneStreetNames(asset)
   const assetZone = normalizeZone(asset.zone)
   const nearby: NearbyOccurrence[] = []
 
