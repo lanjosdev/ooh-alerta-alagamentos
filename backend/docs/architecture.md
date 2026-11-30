@@ -54,6 +54,7 @@ flowchart LR
 ### 2.2 Camada de Avisos Oficiais (`OfficialAlertsPort`)
 - **INMET (`/avisos/ativos`):** fonte federal cobrindo todo o território nacional com graus de severidade (`Perigo Potencial`, `Perigo`, `Grande Perigo`), códigos IBGE (`geocodes`) e polígonos GeoJSON.
 - Em consultas históricas (`date` / `cgeDate`), `officialAlerts` é marcado como `status: "skipped"`.
+- **Vigência e pertinência (B-02, B-03):** o provider devolve todos os avisos casados por IBGE ou polígono. No momento da avaliação, `official-alert-relevance.ts` anota `inEffect` (janela `inicio`–`fim`, horário de Brasília) e `rainRelated` (tipo do evento em `inmet-event-types.ts`); só os com `countsForRisk` entram no motor e nos textos. A checagem fica fora do provider porque a resposta do INMET fica em cache.
 
 ### 2.3 Camada Hiperlocal de Alagamentos (`FloodingMonitorPort`)
 - **Capital SP (`IBGE 3550308`):** `CGE-SP` fornece pontos de alagamento por zona, bairro e via e estações meteorológicas por subprefeitura.
@@ -98,9 +99,23 @@ O coletor só guarda dados brutos e nunca decide risco. Roda fora do servidor HT
 ### 3.3 Cenários de referência (B-35)
 
 - **Fixtures:** `src/scenarios/__fixtures__/<data>/` guarda o HTML do CGE do dia e a série horária do Open-Meteo de cada ponto curado, gravados por `scenarios:record` (que confere a data devolvida pelo CGE).
-- **Replay:** `run-reference-scenarios.ts` roda o `GetPlayerSceneService` real, sem rede, em passos de 15 min ao longo do dia.
+- **Replay:** `run-reference-scenarios.ts` roda o `GetPlayerSceneService` real, sem rede, em passos de 15 min ao longo do dia. Cada ponto roda com um tracker de estabilidade próprio (`historicalStability`), alimentado pelo horário de cada passo. O replay não tem INMET, estações nem GeoSampa.
 - **Métricas e baseline:** as métricas seguem o [docs/11 §8](../../docs/11-matriz-decisao-motor-risco.md), com valores provisórios em `provisional-thresholds.ts`. A baseline fica em `reference-baseline.json`.
 - **Regressão:** `reference-scenarios.spec.ts` impede que falso alarme, alerta perdido e cansaço de alerta piorem.
+
+### 3.4 Motor por classes de evidência e rotina de evidências (etapa 1)
+
+Etapa 1 do antialarmismo ([docs/11](../../docs/11-matriz-decisao-motor-risco.md) §1, §3 e §6), ainda sobre o motor por cena.
+
+- **`EvaluateRiskService` (B-05):** classifica os sinais em modelo (previsão ou INMET vigente de chuva, rank ≥ 2), observação local (estação até 4 km) e ocorrência próxima. Modelo sozinho ou observação sozinha ficam em ATENÇÃO; modelo + observação, ALERTA; ocorrência próxima, ALERTA ou CRÍTICO. O peso histórico só entra no score. Devolve `evidenceOrigin`.
+- **Ocorrência próxima (`occurrence-proximity.ts`):** mesma zona do CGE e via casada com uma via da cena (`collectSceneStreetNames` em `utils/street-name.ts`, a mesma lista usada pelas métricas dos cenários) ou, nos feeds de região, bairro casado com a região. O `GetPlayerSceneService` passa as vias como promise, para não serializar a busca do Overpass com as fontes de risco.
+- **`EvidenceStabilityTracker` (B-06 v1):** estado em memória **por evidência** (`forecast:<lat>:<lon>`, `inmet:<ibge|coord>`, `station:<id>`), com confirmação e histerese por classe (`provisional-evidence-thresholds.ts`). Tempo real usa sempre a instância da app; consulta histórica por HTTP não usa; o replay liga por opção. Ocorrências não passam pelo tracker na v1, porque o CGE já atrasa o encerramento.
+- **`CityEvidenceRoutine` (B-47 v1 + B-46):** criada em `app.ts` quando `EVIDENCE_ROUTINE_ENABLED=true`, iniciada no hook `onReady` e parada no `onClose`. A cada `EVIDENCE_ROUTINE_INTERVAL_SECONDS` (padrão 300):
+  1. lê as 28 estações do catálogo pelo cache compartilhado (`cge-sp:station:<id>`, 500 ms entre estações), com o horário da leitura vindo do cache (a página não traz horário);
+  2. calcula a intensidade recente (janela de ~15 min, zeramento tratado) e a efetiva com decaimento (meia-vida de 15 min), em `rain-intensity.ts`;
+  3. aplica a quarentena: no primeiro ciclo forte, salto implausível ou vizinhas (até 10 km) todas abaixo de 1/4; liberada por chuva nova no ciclo seguinte ou por vizinha;
+  4. atualiza o nível estável por estação e avalia regiões e pontos curados, o que mantém a previsão e o INMET estáveis mesmo sem requisição.
+- **Limites da v1:** o estado se perde no reinício (a previsão leva até 10 min para elevar a cena depois de subir o backend); ocorrências não passam pela rotina; o coletor da temporada continua separado e lê as estações por conta própria. A versão completa, guardada no SQLite, é da etapa 4.
 
 ## 4. Evolução para Pontos OOH Reais (Planilha / PostGIS)
 
