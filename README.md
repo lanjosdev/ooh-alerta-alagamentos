@@ -18,11 +18,13 @@ ooh-alerta-alagamentos/
 ├── AGENTS.md                  # Diretrizes globais de governança e código
 ├── README.md                  # Visão geral do repositório
 ├── docs/                      # Documentação de produto, viabilidade, pesquisa e escopo DOOH
-├── backend/                   # API Fastify v5 + TypeScript + Zod + Turf.js + Swagger + Vitest
+├── backend/                   # API Fastify v5 + TypeScript + Zod + Turf.js + SQLite (node:sqlite) + Swagger + Vitest
 │   ├── AGENTS.md              # Diretrizes arquiteturais do backend
 │   ├── API.md                 # Contrato dos endpoints REST, Player DOOH e RSS 2.0
 │   ├── docs/architecture.md   # Blueprint técnico, fluxos e roadmap de provedores
 │   ├── scripts/smoke-live.ts  # Verificação integrada ao vivo (Open-Meteo, INMET, CGE-SP)
+│   ├── scripts/collect-season.ts # Coletor da temporada de chuvas (dados brutos em SQLite)
+│   ├── data/                  # Arquivo SQLite local (fora do git)
 │   └── src/                   # Código-fonte da aplicação
 └── frontend/                  # SPA React 19 + Vite + Tailwind v4 + TanStack Query + MapLibre GL JS + deck.gl
     ├── AGENTS.md              # Diretrizes arquiteturais e gates do frontend
@@ -34,7 +36,7 @@ ooh-alerta-alagamentos/
 
 ## Pré-requisitos
 
-- **Node.js** `>= 22` (validado em `v24.22.3`)
+- **Node.js** `>= 22.13` (validado em `v24.22.3`; a camada de armazenamento usa o módulo nativo `node:sqlite`)
 - **npm** `>= 10`
 
 ---
@@ -84,6 +86,7 @@ npm run dev
 | `CACHE_TTL_GEOCODE_SECONDS` | `86400` | TTL do cache de geocodificação Nominatim (s) |
 | `OVERPASS_URLS` | `maps.mail.ru,overpass-api.de,overpass.private.coffee` | Lista de mirrors Overpass API separados por vírgula |
 | `NOMINATIM_USER_AGENT` | `ooh-alerta-alagamentos/0.2 (...)` | Header `User-Agent` enviado ao Nominatim e Overpass |
+| `STORAGE_PATH` | `./data/ooh-alerta.sqlite` | Arquivo SQLite da camada de armazenamento única (relativo a `backend/` ou absoluto) |
 
 ### Endpoints Principais (com `npm run dev`)
 
@@ -114,6 +117,18 @@ npm run build            # Compilação de produção para backend/build/
 npm run smoke:live       # Smoke test ao vivo contra Open-Meteo, INMET e CGE-SP
 npm run validate:routes  # Validação E2E HTTP real de todos os 8 blocos do roteiro (aceita BASE_URL opcional)
 ```
+
+### Coletor da temporada e cenários de referência (`cd backend`)
+```bash
+npm run collect:season              # Coletor em laço (CGE, estações, SIGRC, INMET, previsões); Ctrl+C encerra
+npm run collect:season -- --once    # Uma passada por fonte (para o Agendador de Tarefas)
+npm run collect:status              # Linhas por tabela, última coleta e lacunas por fonte
+npm run report:cge-latency          # V-01: atraso de registro e de encerramento do CGE
+npm run scenarios:report            # Replay dos cenários de referência (B-35) e comparação com a baseline
+npm run scenarios:record -- --scan --from=2025-12-01 --to=2026-03-31   # Varre dias candidatos
+```
+
+O coletor grava em `STORAGE_PATH`. Ele só roda enquanto o processo estiver aberto e registra os períodos sem coleta. Detalhes em [`backend/docs/architecture.md`](./backend/docs/architecture.md) §3.
 
 ### Frontend (`cd frontend`)
 ```bash

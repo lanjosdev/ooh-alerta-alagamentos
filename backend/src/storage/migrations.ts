@@ -1,0 +1,186 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { z } from 'zod'
+
+export interface StorageMigration {
+  version: number
+  name: string
+  sql: string
+}
+
+/**
+ * Migrações versionadas da camada de armazenamento única (B-36 / DEC-18).
+ * Nunca edite uma migração já aplicada: acrescente uma nova versão ao final da lista.
+ * Pontos monitorados (B-37), estados da rotina de evidências (B-47) e base histórica (B-15)
+ * chegam como novas versões sobre o mesmo arquivo.
+ */
+export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
+  {
+    version: 1,
+    name: 'coletor-da-temporada',
+    sql: `
+      CREATE TABLE collector_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('ok', 'error')),
+        items_count INTEGER,
+        message TEXT
+      );
+      CREATE INDEX idx_collector_runs_source_started ON collector_runs (source, started_at);
+
+      CREATE TABLE sigrc_snapshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        layer TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        number_matched INTEGER,
+        features_count INTEGER NOT NULL,
+        new_count INTEGER NOT NULL,
+        content_hash TEXT NOT NULL
+      );
+      CREATE INDEX idx_sigrc_snapshots_layer_fetched ON sigrc_snapshots (layer, fetched_at);
+
+      CREATE TABLE sigrc_occurrences (
+        layer TEXT NOT NULL,
+        cd_identificador TEXT NOT NULL,
+        occurrence_date TEXT,
+        occurrence_type TEXT,
+        subprefecture TEXT,
+        district TEXT,
+        load_date TEXT,
+        source_system TEXT,
+        longitude REAL,
+        latitude REAL,
+        properties_json TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        PRIMARY KEY (layer, cd_identificador)
+      );
+
+      CREATE TABLE cge_flooding_snapshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        fetched_at TEXT NOT NULL,
+        reference_date TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        changed INTEGER NOT NULL,
+        raw_html TEXT,
+        points_json TEXT,
+        points_count INTEGER NOT NULL,
+        active_count INTEGER NOT NULL
+      );
+      CREATE INDEX idx_cge_flooding_snapshots_fetched ON cge_flooding_snapshots (fetched_at);
+
+      CREATE TABLE cge_flooding_occurrences (
+        occurrence_key TEXT PRIMARY KEY,
+        reference_date TEXT NOT NULL,
+        zone TEXT NOT NULL,
+        neighborhood TEXT NOT NULL,
+        street TEXT NOT NULL,
+        direction TEXT,
+        reference TEXT,
+        window_start TEXT,
+        window_end TEXT,
+        time_window_first TEXT,
+        time_window_last TEXT,
+        status_first TEXT NOT NULL,
+        status_last TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        first_inactive_at TEXT
+      );
+      CREATE INDEX idx_cge_flooding_occurrences_date ON cge_flooding_occurrences (reference_date);
+
+      CREATE TABLE cge_flooding_status_changes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        occurrence_key TEXT NOT NULL REFERENCES cge_flooding_occurrences (occurrence_key),
+        observed_at TEXT NOT NULL,
+        status TEXT NOT NULL,
+        time_window TEXT
+      );
+      CREATE INDEX idx_cge_flooding_status_changes_key ON cge_flooding_status_changes (occurrence_key);
+
+      CREATE TABLE station_readings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        station_id TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        status TEXT NOT NULL,
+        current_period_mm REAL,
+        previous_period_mm REAL,
+        reset_time TEXT,
+        temperature_c REAL,
+        humidity_percent REAL,
+        raw_html TEXT,
+        error_message TEXT
+      );
+      CREATE INDEX idx_station_readings_station_fetched ON station_readings (station_id, fetched_at);
+
+      CREATE TABLE inmet_alerts (
+        alert_id TEXT PRIMARY KEY,
+        starts_at TEXT NOT NULL,
+        ends_at TEXT NOT NULL,
+        severity TEXT NOT NULL,
+        title TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL
+      );
+
+      CREATE TABLE issued_forecasts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        asset_id TEXT NOT NULL,
+        latitude REAL NOT NULL,
+        longitude REAL NOT NULL,
+        issued_at TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        UNIQUE (asset_id, issued_at)
+      );
+      CREATE INDEX idx_issued_forecasts_asset_issued ON issued_forecasts (asset_id, issued_at);
+    `,
+  },
+]
+
+const appliedVersionRowSchema = z.object({ version: z.number().int() })
+
+/** Aplica, em ordem e dentro de transação, as migrações ainda não registradas em `schema_migrations`. */
+export function applyMigrations(
+  db: DatabaseSync,
+  migrations: readonly StorageMigration[] = STORAGE_MIGRATIONS,
+): number[] {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL
+    );
+  `)
+
+  const appliedVersions = new Set(
+    db
+      .prepare('SELECT version FROM schema_migrations')
+      .all()
+      .map((row) => appliedVersionRowSchema.parse(row).version),
+  )
+
+  const pending = [...migrations]
+    .sort((a, b) => a.version - b.version)
+    .filter((migration) => !appliedVersions.has(migration.version))
+
+  const insertMigration = db.prepare(
+    'INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
+  )
+
+  for (const migration of pending) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec(migration.sql)
+      insertMigration.run(migration.version, migration.name, new Date().toISOString())
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  return pending.map((migration) => migration.version)
+}

@@ -1,0 +1,897 @@
+{
+  "description": "Baseline dos cenários de referência (B-35). Valores provisórios (DEC-22). Regravar com `npm run scenarios:report -- --update-baseline` ao fechar uma etapa.",
+  "thresholds": {
+    "stepMinutes": 15,
+    "hitLeadWindowMinutes": 120,
+    "falseAlarmWindowMinutes": 180,
+    "registrationToleranceMinutes": 15,
+    "alertLevel": 2,
+    "attentionLevel": 1
+  },
+  "proximityRule": "via-curada-ou-apelido-na-mesma-zona-cge",
+  "totals": {
+    "steps": 5376,
+    "attentionOrAboveSteps": 535,
+    "alertEpisodes": 33,
+    "occurrences": 9,
+    "hits": 9,
+    "misses": 0,
+    "falseAlarms": 24,
+    "fatiguePercent": 10
+  },
+  "scenarios": [
+    {
+      "date": "2026-01-07",
+      "category": "alagamento",
+      "totals": {
+        "steps": 672,
+        "attentionOrAboveSteps": 86,
+        "alertEpisodes": 9,
+        "occurrences": 2,
+        "hits": 2,
+        "misses": 0,
+        "falseAlarms": 6,
+        "fatiguePercent": 12.8
+      },
+      "metrics": [
+        {
+          "assetId": "av-roberto-marinho",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-pinheiros",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 16,
+          "fatiguePercent": 16.7,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-washington-luis-congonhas",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-23-de-maio-jaceguai",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 14,
+          "fatiguePercent": 14.6,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-tiete-lapa",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 16,
+          "fatiguePercent": 16.7,
+          "alertEpisodes": 1,
+          "occurrences": 1,
+          "hits": 1,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": [
+            0
+          ]
+        },
+        {
+          "assetId": "av-do-estado",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 20,
+          "fatiguePercent": 20.8,
+          "alertEpisodes": 3,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 3,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-radial-leste",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 20,
+          "fatiguePercent": 20.8,
+          "alertEpisodes": 3,
+          "occurrences": 1,
+          "hits": 1,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": [
+            96
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-01-13",
+      "category": "alagamento",
+      "totals": {
+        "steps": 672,
+        "attentionOrAboveSteps": 97,
+        "alertEpisodes": 7,
+        "occurrences": 4,
+        "hits": 4,
+        "misses": 0,
+        "falseAlarms": 4,
+        "fatiguePercent": 14.4
+      },
+      "metrics": [
+        {
+          "assetId": "av-roberto-marinho",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 10,
+          "fatiguePercent": 10.4,
+          "alertEpisodes": 1,
+          "occurrences": 1,
+          "hits": 1,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": [
+            -13
+          ]
+        },
+        {
+          "assetId": "marginal-pinheiros",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 13,
+          "fatiguePercent": 13.5,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-washington-luis-congonhas",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 10,
+          "fatiguePercent": 10.4,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-23-de-maio-jaceguai",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 15,
+          "fatiguePercent": 15.6,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-tiete-lapa",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 13,
+          "fatiguePercent": 13.5,
+          "alertEpisodes": 1,
+          "occurrences": 1,
+          "hits": 1,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": [
+            62
+          ]
+        },
+        {
+          "assetId": "av-do-estado",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 18,
+          "fatiguePercent": 18.8,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-radial-leste",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 18,
+          "fatiguePercent": 18.8,
+          "alertEpisodes": 1,
+          "occurrences": 2,
+          "hits": 2,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": [
+            21,
+            41
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-01-17",
+      "category": "alagamento",
+      "totals": {
+        "steps": 672,
+        "attentionOrAboveSteps": 124,
+        "alertEpisodes": 6,
+        "occurrences": 1,
+        "hits": 1,
+        "misses": 0,
+        "falseAlarms": 5,
+        "fatiguePercent": 18.5
+      },
+      "metrics": [
+        {
+          "assetId": "av-roberto-marinho",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 15,
+          "fatiguePercent": 15.6,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-pinheiros",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 32,
+          "fatiguePercent": 33.3,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-washington-luis-congonhas",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 15,
+          "fatiguePercent": 15.6,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-23-de-maio-jaceguai",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 8,
+          "fatiguePercent": 8.3,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-tiete-lapa",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 32,
+          "fatiguePercent": 33.3,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-do-estado",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 9,
+          "fatiguePercent": 9.4,
+          "alertEpisodes": 1,
+          "occurrences": 1,
+          "hits": 1,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": [
+            26
+          ]
+        },
+        {
+          "assetId": "av-radial-leste",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 13,
+          "fatiguePercent": 13.5,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        }
+      ]
+    },
+    {
+      "date": "2026-01-27",
+      "category": "alagamento",
+      "totals": {
+        "steps": 672,
+        "attentionOrAboveSteps": 66,
+        "alertEpisodes": 7,
+        "occurrences": 2,
+        "hits": 2,
+        "misses": 0,
+        "falseAlarms": 5,
+        "fatiguePercent": 9.8
+      },
+      "metrics": [
+        {
+          "assetId": "av-roberto-marinho",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 7,
+          "fatiguePercent": 7.3,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-pinheiros",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 12,
+          "fatiguePercent": 12.5,
+          "alertEpisodes": 1,
+          "occurrences": 1,
+          "hits": 1,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": [
+            -10
+          ]
+        },
+        {
+          "assetId": "av-washington-luis-congonhas",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 7,
+          "fatiguePercent": 7.3,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-23-de-maio-jaceguai",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 10,
+          "fatiguePercent": 10.4,
+          "alertEpisodes": 1,
+          "occurrences": 1,
+          "hits": 1,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": [
+            -7
+          ]
+        },
+        {
+          "assetId": "marginal-tiete-lapa",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 12,
+          "fatiguePercent": 12.5,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-do-estado",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 9,
+          "fatiguePercent": 9.4,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-radial-leste",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 9,
+          "fatiguePercent": 9.4,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        }
+      ]
+    },
+    {
+      "date": "2026-02-03",
+      "category": "chuva-sem-ocorrencia",
+      "totals": {
+        "steps": 672,
+        "attentionOrAboveSteps": 110,
+        "alertEpisodes": 4,
+        "occurrences": 0,
+        "hits": 0,
+        "misses": 0,
+        "falseAlarms": 4,
+        "fatiguePercent": 16.4
+      },
+      "metrics": [
+        {
+          "assetId": "av-roberto-marinho",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 8,
+          "fatiguePercent": 8.3,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-pinheiros",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 12,
+          "fatiguePercent": 12.5,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-washington-luis-congonhas",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 8,
+          "fatiguePercent": 8.3,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-23-de-maio-jaceguai",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 8,
+          "fatiguePercent": 8.3,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-tiete-lapa",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 24,
+          "fatiguePercent": 25,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-do-estado",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 25,
+          "fatiguePercent": 26,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-radial-leste",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 25,
+          "fatiguePercent": 26,
+          "alertEpisodes": 1,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 1,
+          "leadTimesMinutes": []
+        }
+      ]
+    },
+    {
+      "date": "2026-02-10",
+      "category": "chuva-sem-ocorrencia",
+      "totals": {
+        "steps": 672,
+        "attentionOrAboveSteps": 52,
+        "alertEpisodes": 0,
+        "occurrences": 0,
+        "hits": 0,
+        "misses": 0,
+        "falseAlarms": 0,
+        "fatiguePercent": 7.7
+      },
+      "metrics": [
+        {
+          "assetId": "av-roberto-marinho",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 8,
+          "fatiguePercent": 8.3,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-pinheiros",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 8,
+          "fatiguePercent": 8.3,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-washington-luis-congonhas",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 8,
+          "fatiguePercent": 8.3,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-23-de-maio-jaceguai",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 8,
+          "fatiguePercent": 8.3,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-tiete-lapa",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 8,
+          "fatiguePercent": 8.3,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-do-estado",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 4,
+          "fatiguePercent": 4.2,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-radial-leste",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 8,
+          "fatiguePercent": 8.3,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        }
+      ]
+    },
+    {
+      "date": "2026-03-01",
+      "category": "seco",
+      "totals": {
+        "steps": 672,
+        "attentionOrAboveSteps": 0,
+        "alertEpisodes": 0,
+        "occurrences": 0,
+        "hits": 0,
+        "misses": 0,
+        "falseAlarms": 0,
+        "fatiguePercent": 0
+      },
+      "metrics": [
+        {
+          "assetId": "av-roberto-marinho",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-pinheiros",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-washington-luis-congonhas",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-23-de-maio-jaceguai",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-tiete-lapa",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-do-estado",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-radial-leste",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        }
+      ]
+    },
+    {
+      "date": "2026-03-16",
+      "category": "seco",
+      "totals": {
+        "steps": 672,
+        "attentionOrAboveSteps": 0,
+        "alertEpisodes": 0,
+        "occurrences": 0,
+        "hits": 0,
+        "misses": 0,
+        "falseAlarms": 0,
+        "fatiguePercent": 0
+      },
+      "metrics": [
+        {
+          "assetId": "av-roberto-marinho",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-pinheiros",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-washington-luis-congonhas",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-23-de-maio-jaceguai",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "marginal-tiete-lapa",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-do-estado",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        },
+        {
+          "assetId": "av-radial-leste",
+          "cgeMonitored": true,
+          "steps": 96,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
+          "misses": 0,
+          "falseAlarms": 0,
+          "leadTimesMinutes": []
+        }
+      ]
+    }
+  ]
+}

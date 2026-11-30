@@ -71,7 +71,7 @@ Se o projeto for aprovado, a lista de pontos OOH participantes será enviada pel
 | **5. Enriquecer** | Snapshot GeoSampa (manchas 5/25/100), zona e estação CGE, subprefeitura, pontos crônicos próximos e peso histórico calculado ([docs/07](./07-avaliacao-geosampa-suscetibilidade.md), [docs/08](./08-escopo-base-historica-alagamentos.md)). |
 | **6. Câmera automática** | Centro no ponto, rotação alinhada à via ou à face da tela, zoom proporcional ao raio. Ajuste manual só quando necessário. |
 | **7. Revisão humana** | Modo de revisão na aplicação, mostrando a peça de cada ponto em sequência, com status **rascunho → revisado → publicado** e alertas para casos ambíguos (encaixe incerto, via sem nome, nenhuma vizinha). |
-| **8. Publicar** | Gravação na camada de armazenamento única (seção 5.2), sem o limite de 7, mantendo o contrato do repositório. Para uma campanha de até 4 meses com dezenas de pontos, JSON ou SQLite bastam; PostGIS fica como evolução futura. |
+| **8. Publicar** | Gravação na camada de armazenamento única (seção 5.2), sem o limite de 7, mantendo o contrato do repositório. Para uma campanha de até 4 meses com dezenas de pontos, o SQLite (DEC-18) basta; PostGIS fica como evolução futura. |
 | **9. Manter** | Atualização periódica do OSM, revalidação dos pontos e histórico de versões por ponto. |
 
 **Impactos no frontend:** o contador fixo "Pontos OOH (7)" passa a ser dinâmico, o Mapa Explorador precisa de **agrupamento de marcadores** e a lista de pontos precisa de busca.
@@ -97,7 +97,7 @@ A importação da planilha passa a ser **"salvar vários pontos de uma vez"**: e
 
 - **Produto = acompanhamento do dia atual.** O que o cliente pede é a situação ao vivo da via alvo e das vizinhas de cada ponto. A visualização de cada ponto é **fixa** (mesmo enquadramento); mudam só os textos e as manchas. O replay histórico é **ferramenta de desenvolvimento e testes**, não funcionalidade para o cliente.
 - **Parte fixa × parte variável:** a parte fixa (mapa, câmera, vias, trechos, suscetibilidade) é preparada uma vez por ponto e guardada. A parte variável (estado de cada trecho, manchas e texto) é calculada a cada ciclo.
-- **Camada de armazenamento única** (DEC-18 no [docs/10](./10-roadmap-e-backlog.md)), usada por pontos, estados, cópias da Defesa Civil e base histórica. Para a PoC e uma campanha de até 4 meses, **JSON ou SQLite** bastam.
+- **Camada de armazenamento única** (DEC-18 no [docs/10](./10-roadmap-e-backlog.md)), usada por pontos, estados, cópias da Defesa Civil e base histórica. **Decidida em 30/11/2026: SQLite nativo** (`node:sqlite`). Não tem dependência nem compilação nativa, e o modo WAL deixa o coletor e o backend usarem o mesmo arquivo ao mesmo tempo. Entregue na etapa 0 (B-36), com migrações versionadas e contratos de repositório ([`backend/docs/architecture.md` §3](../backend/docs/architecture.md)); já guarda os dados do coletor da temporada (B-43). Pontos, estados e linha do tempo entram por novas migrações (B-37, B-47, B-39).
 - **O que é guardado e por quê:**
 
 | Necessidade | Por que precisa ser guardado |
@@ -177,7 +177,7 @@ Registrado apenas como possibilidade, caso os players da exibidora não aceitem 
 | Capacidade do player | Os players da exibidora aceitam HTML5 + WebGL + rede aberta, ou só imagem/vídeo via CMS? |
 | Precisão dos dados | A exibidora tem coordenadas e sentido/face das telas no cadastro de inventário? |
 | Revisão | Quem revisa os pontos e qual o prazo entre receber a lista e publicar? |
-| Persistência | JSON ou SQLite na camada de armazenamento única? (PostGIS dispensável para a campanha de até 4 meses.) |
+| ~~Persistência~~ | **Decidida (DEC-18, 30/11/2026):** SQLite nativo na camada de armazenamento única. PostGIS é dispensável para a campanha de até 4 meses. |
 | Hospedagem | Onde o backend fica ligado 24 h durante os 4 meses da campanha? Obrigatório antes de demonstração ao vivo ou piloto. |
 | Período da campanha | Em que meses a campanha roda? Define o peso do estado "sem risco" e as temporadas usadas na calibração. |
 

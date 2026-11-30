@@ -1,6 +1,6 @@
 # 08 — Escopo: Base Histórica de Alagamentos e Camada no Mapa Explorador
 
-> **Status:** Proposto — viabilidade avaliada, fontes levantadas (consulta ao WFS do GeoSampa em 27/11/2026). Itens marcados **(a validar)** dependem de confirmação.
+> **Status:** Proposto — viabilidade avaliada, fontes levantadas (consulta ao WFS do GeoSampa em 27/11/2026). Retenção das fontes (V-03), semântica das manchas (V-02) e termos de uso (V-07) validados em 30/11/2026 (seção 7.1). As cópias da Defesa Civil já são salvas pelo coletor da temporada (B-01/B-43).
 > **Relacionados:** [04 — Vias Vizinhas](./04-escopo-alertas-vias-vizinhas.md) · [05 — Fontes em Tempo Real](./05-avaliacao-fontes-tempo-real.md) · [06 — Antialarmismo](./06-criterios-horizonte-e-antialarmismo.md) · [07 — GeoSampa](./07-avaliacao-geosampa-suscetibilidade.md)
 
 Este documento registra a proposta de construir uma **base histórica de alagamentos por via** e exibi-la no **Mapa Explorador** como camada informativa discreta, com filtro de período acumulado (**6 meses, 1, 2, 3 e 5 anos**). Também registra as fontes gratuitas disponíveis para formar essa base.
@@ -31,14 +31,14 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 
 | Fonte | Conteúdo | Papel na base |
 | :--- | :--- | :--- |
-| **CGE-SP** (`dataBusca`) | Uma página por dia, com zona, bairro, via, referência, janela horária e status (transitável/intransitável). **Sem coordenadas.** | **Espinha dorsal**: o histórico mais longo e o único com status de trânsito. Foco nos corredores monitorados pela CGE. Retenção disponível no site **(a validar)**. |
+| **CGE-SP** (`dataBusca`) | Uma página por dia, com zona, bairro, via, referência, janela horária e status (transitável/intransitável). **Sem coordenadas.** | **Espinha dorsal**: o histórico mais longo e o único com status de trânsito. Foco nos corredores monitorados pela CGE. Retenção: **desde pelo menos 02/02/2005** (V-03, seção 7.1). |
 
 ### 3.2 Novas no GeoSampa WFS (mesmo servidor já integrado)
 
 | Camada | Conteúdo verificado | Valor |
 | :--- | :--- | :--- |
-| `geoportal:risco_ocorrencia_alagamento` e `geoportal:risco_ocorrencia_inundacao` | Ocorrências da **Defesa Civil publicadas no GeoSampa** (origem: sistema SIGRC), em **pontos georreferenciados** (EPSG:31983), com data (`dt_ocorrencia`) e subprefeitura. Na consulta: 315 registros em cada, de jan a out/2026, com carga em 16/11/2026. | **Alto.** Resolve a localização. **A camada aparenta manter só o ano corrente**: para acumular histórico, é preciso **salvar cópias periódicas a partir de já**. Não tem horário, nome de via nem status de trânsito. A diferença entre "alagamento" e "inundação" e a contagem idêntica nas duas camadas estão **(a validar)**. |
-| `geoportal:mancha_inundacao_5`, `_25` e `_100` | Manchas de inundação em três versões, provavelmente por período de retorno de 5, 25 e 100 anos **(a validar nos metadados)**. | **Alto para o "onde".** Dá graus de suscetibilidade em vez de sim/não (responde a G2 e G9 do docs/07). Estática, fora do filtro de período. |
+| `geoportal:risco_ocorrencia_alagamento` e `geoportal:risco_ocorrencia_inundacao` | Ocorrências da **Defesa Civil publicadas no GeoSampa** (origem: sistema SIGRC), em **pontos georreferenciados** (EPSG:31983), com data (`dt_ocorrencia`, só o dia) e subprefeitura. Na consulta: 315 registros em cada, de jan a out/2026, com carga em 16/11/2026. | **Alto.** Resolve a localização. **O WFS mantém só o ano corrente**, recarregado em bloco uma vez por mês (V-03). Desde 30/11/2026, o coletor da temporada (B-43) salva cópias e acumula sem duplicar. Não tem horário, nome de via nem status de trânsito. As duas camadas são **conjuntos distintos**, sem identificador em comum; a contagem idêntica é coincidência (V-03). |
+| `geoportal:mancha_inundacao_5`, `_25` e `_100` | Manchas de inundação **modeladas** por período de retorno de 5, 25 e 100 anos (Cadernos de Drenagem, SIURB/FCTH), em células de grade com profundidade máxima (V-02, [docs/07 §4.1](./07-avaliacao-geosampa-suscetibilidade.md)). | **Alto para o "onde".** Dá graus de suscetibilidade em vez de sim/não (responde a G2 e G9 do docs/07). Estática, fora do filtro de período. Não é histórico de ocorrências. |
 | `geoportal:risco_hidrologico` | 793 áreas com grau de risco (ex.: `R2`), tipo de processo (ex.: `ALAGAMENTO`), bacia e data de vistoria. | **Médio.** Voltada a moradias (traz `qt_moradia`); contextualiza, mas não é específica de vias. |
 | `geoportal:drenagem`, `hidrografia_restituida`, `bacia_hidrografica`, `caderno_drenagem` | Rede de drenagem, córregos (inclusive canalizados) e bacias. | **Médio.** Explica por que uma via alaga (G7 do docs/07). |
 | `geoportal:sac_limpeza_enchente_evento` | Pedidos SP156 de "Limpeza da via pública após enchentes ou eventos", com logradouro e número. | **Baixo nesta camada** (175 registros, de 2020–2021). |
@@ -58,7 +58,7 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 ## 4. Composição Proposta da Base
 
 1. **CGE-SP (5 anos):** coleta única dos ~1.830 dias, com intervalo educado entre chamadas (~2–3 s, cerca de 1–1,5 h), reaproveitando o parser atual. Depois, coleta diária do **dia anterior (D-1)**, que também contorna o atraso de registro.
-2. **Ocorrências da Defesa Civil publicadas no GeoSampa (SIGRC, de agora em diante):** cópias periódicas das camadas de ocorrência do WFS do GeoSampa, deduplicadas por `cd_identificador`. Os pontos também ajudam a **localizar ocorrências do CGE** (mesma data, mesma subprefeitura, mesma via próxima).
+2. **Ocorrências da Defesa Civil publicadas no GeoSampa (SIGRC, de agora em diante):** cópias periódicas das camadas de ocorrência do WFS do GeoSampa, deduplicadas por camada e `cd_identificador` (em operação desde 30/11/2026, B-43). A série desde 2013 existe só como download de arquivo no GeoSampa (formato a verificar). Os pontos também ajudam a **localizar ocorrências do CGE** (mesma data, mesma subprefeitura, mesma via próxima).
 3. **Manchas de 5, 25 e 100 anos (GeoSampa):** camada estática graduada do "onde". Entra na base como contexto fixo, fora do filtro de período, por não ter data.
 4. **SP156 (a validar):** possível histórico longo de enchentes por endereço.
 
@@ -73,7 +73,7 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 
 ### 4.2 Armazenamento e API
 
-- **Sem banco nesta fase:** arquivo derivado (GeoJSON/JSON) com as ocorrências e os agregados por trecho (total, intransitáveis, data da última ocorrência).
+- **Camada de armazenamento única (DEC-18, decidida em 30/11/2026):** SQLite nativo (`node:sqlite`) em `backend/data/`, a mesma usada pelo coletor da temporada. As ocorrências e os agregados por trecho (total, intransitáveis, data da última ocorrência) entram como novas tabelas por migração.
 - **Agregados pré-calculados** para 6 meses, 1, 2, 3 e 5 anos, para que a troca de filtro não exija nova consulta.
 - **Novo endpoint**, por exemplo `GET /v1/history/flooding?period=1y`, documentado em `backend/API.md`.
 - **Volume estimado:** alguns milhares a dezenas de milhares de registros em 5 anos **(a confirmar com a coleta)**; agregado por trecho, poucos MB.
@@ -114,10 +114,46 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 | Tema | Pergunta |
 | :--- | :--- |
 | Referência temporal | No modo Histórico do cabeçalho, o período conta a partir de hoje ou da data de replay selecionada? |
-| Persistência | Arquivo derivado versionado, armazenamento em disco gerado pelo backend ou antecipar PostGIS? |
-| Retenção das fontes | Até quantos anos o CGE mantém consulta? A camada SIGRC é de fato só do ano corrente? |
+| ~~Persistência~~ | **Decidida (DEC-18, 30/11/2026):** SQLite nativo na camada de armazenamento única; PostGIS só como evolução futura (F-04). |
+| ~~Retenção das fontes~~ | **Respondida (V-03, seção 7.1).** |
 | Peso entre fontes | Como somar CGE e SIGRC sem contar duas vezes a mesma ocorrência? |
-| Termos de uso | Há restrição para coleta automatizada e reuso comercial dos dados do CGE e do GeoSampa? |
+| ~~Termos de uso~~ | **Respondida em parte (V-07, seção 7.1):** GeoSampa sob CC BY-SA 4.0; CGE sem licença publicada (pendência de autorização formal). |
+
+### 7.1 Resultados das validações (30/11/2026)
+
+**V-03 — Retenção:**
+- **SIGRC no WFS:**
+  - só o ano corrente: as 630 feições são de 2026 (04/01 a 28/10), todas com o mesmo `dt_carga` (16/11/2026);
+  - pelos metadados, a atualização é **mensal**, por ETL e em bloco;
+  - a série desde 2013 existe só como download de arquivo;
+  - as camadas de alagamento e de inundação não compartilham nenhum `cd_identificador`;
+  - a data não tem hora.
+- **CGE `dataBusca`:**
+  - devolve registros desde pelo menos **02/02/2005** (cerca de 21 anos); antes disso, todas as datas testadas deram "Não há registros", e o início exato da série não foi determinado;
+  - a página não distingue "sem dado" de "sem alagamento";
+  - **uma data inválida não gera erro: a página volta silenciosamente para o dia corrente.** Quem consulta dias passados precisa conferir o campo `dataBusca` devolvido. O gravador dos cenários do B-35 já faz isso, com `parseCgeFloodingPageDate`.
+- **Consequências:**
+  - a coleta histórica do B-13 é viável para 5 anos ou mais;
+  - o B-01 deixa de ser suposição: uma carga mensal do SIGRC que não for copiada não volta pelo WFS.
+
+**V-07 — Termos de uso:**
+- **GeoSampa:**
+  - licença explícita **CC BY-SA 4.0**, na página "Licença para uso de dados do GeoSampa" da Prefeitura;
+  - permite reuso comercial, com **atribuição** e **compartilhamento pela mesma licença** nos dados derivados;
+  - declara que os dados não são de domínio público;
+  - o WFS informa `Fees=NONE` e `AccessConstraints=NONE` e não tem `robots.txt`.
+- **CGE-SP:**
+  - não há licença, termo de uso nem aviso de direitos autorais publicados;
+  - o `robots.txt` permite `/v3/`, onde ficam `alagamentos.jsp`, `estacao.jsp` e a lista de estações;
+  - o `robots.txt` proíbe `/p*` e `/c*`, o que inclui `/processo_cge.jsp` (histórico de 24 h por estação);
+  - o coletor só usa caminhos permitidos.
+- **Pendências:**
+  - pedir ao CGE/SIURB autorização formal para uso em mídia DOOH comercial (por ofício ou e-SIC);
+  - decidir como tratar o compartilhamento pela mesma licença nos dados derivados do GeoSampa expostos na API;
+  - incluir a atribuição no Player e nas respostas JSON/RSS.
+- **Atribuição sugerida:**
+  - completa: "Dados de alagamentos e chuva: CGE — Centro de Gerenciamento de Emergências Climáticas (Prefeitura de São Paulo). Manchas de inundação e ocorrências: GeoSampa / Prefeitura de São Paulo (SIURB/FCTH; Defesa Civil/SIGRC), licença CC BY-SA 4.0.";
+  - curta, para a peça: "Fontes: CGE-SP, GeoSampa/PMSP (CC BY-SA 4.0)".
 
 ---
 

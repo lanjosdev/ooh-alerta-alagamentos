@@ -220,3 +220,39 @@ export function parseCgeStationHtml(
     humidityPercent,
   }
 }
+
+export interface CgeStationListEntry {
+  id: string
+  name: string
+}
+
+/**
+ * Faz parse da lista de estações de `estacoes-meteorologicas.jsp`.
+ * A página lista mais postos que o catálogo da capital (inclui estações de municípios vizinhos).
+ */
+export function parseCgeStationListHtml(html: string): CgeStationListEntry[] {
+  const $ = cheerio.load(html)
+  const stations = new Map<string, CgeStationListEntry>()
+
+  $('a[href*="estacao.jsp?POSTO="]').each((_, element) => {
+    const href = $(element).attr('href') ?? ''
+    const idMatch = /POSTO=(\d+)/.exec(href)
+    const name = normalizeWhitespace($(element).text())
+    if (idMatch && name && !stations.has(idMatch[1])) {
+      stations.set(idMatch[1], { id: idMatch[1], name })
+    }
+  })
+
+  return [...stations.values()]
+}
+
+/**
+ * Data (DD/MM/AAAA) que a página `alagamentos.jsp` realmente devolveu, lida do campo `dataBusca`.
+ * Uma data inválida não gera erro no CGE: a página volta silenciosamente para o dia corrente,
+ * por isso quem consulta dias passados deve conferir este valor.
+ */
+export function parseCgeFloodingPageDate(html: string): string | null {
+  const $ = cheerio.load(html)
+  const value = $('input[name="dataBusca"]').attr('value')?.trim() ?? ''
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(value) ? value : null
+}

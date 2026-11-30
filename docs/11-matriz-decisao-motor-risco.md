@@ -155,6 +155,48 @@ O selo sempre informa a **origem** (`evidenceOrigin`), atendendo ao C8. Quando h
 - **Falso alarme só onde o CGE monitora:** por causa da subnotificação, ausência de ocorrência em trecho não monitorado não conta como falso alarme.
 - Regra de regressão: falso alarme, alerta perdido e cansaço de alerta não pioram entre etapas.
 
+### 8.1 Implementação provisória (etapa 0, 30/11/2026)
+
+O B-35 está implementado em `backend/src/scenarios/`, conforme [`backend/docs/architecture.md` §3.3](../backend/docs/architecture.md).
+
+**Valores provisórios** (em `provisional-thresholds.ts`, parte da DEC-22):
+
+| Parâmetro | Valor provisório |
+| :--- | :--- |
+| Passo do replay | 15 min, ao longo do dia inteiro |
+| Alerta | ALERTA ou CRÍTICO |
+| Cansaço | ATENÇÃO ou acima |
+| **X** (antecedência máxima de um acerto) | 2 h |
+| **Z** (janela do falso alarme) | 3 h após o início do episódio de alerta; vale se houver ocorrência próxima ativa nesse intervalo |
+| Tolerância de registro | 15 min: um alerta até 15 min depois do início oficial ainda é acerto, com antecedência negativa |
+| **Y** (proximidade) | Até o B-14 posicionar as ocorrências, vale a ocorrência do CGE cuja via casa com uma via curada da cena (alvo ou vizinha) ou com um apelido do ponto, **na mesma zona do CGE**. Sem a exigência de zona, uma via longa como a Av. das Nações Unidas contaria ocorrências a quilômetros do ponto |
+| "Só onde o CGE monitora" | Os 7 pontos curados contam como monitorados |
+
+**Cenários:** 8 dias reais de dez/2025 a mar/2026, escolhidos por varredura do CGE e da chuva do Open-Meteo na Sé:
+- 4 com alagamento nas vias dos pontos: 07/01, 13/01, 17/01 e 27/01/2026;
+- 2 de chuva sem ocorrência nessas vias: 03/02 e 10/02/2026;
+- 2 secos: 01/03 e 16/03/2026.
+
+A categoria "seco com aviso INMET" fica para quando houver avisos coletados, porque o replay não usa o INMET.
+
+**Baseline do motor atual:**
+
+| Métrica | Valor |
+| :--- | ---: |
+| Ocorrências próximas | 9 |
+| Acertos | 9 |
+| Alertas perdidos | 0 |
+| Episódios de alerta | 33 |
+| Falsos alarmes | **24 (73% dos episódios)** |
+| Cansaço de alerta | 10% do tempo em ATENÇÃO ou acima (até 33% num ponto, em dia de chuva) |
+
+Os falsos alarmes se concentram em dias de chuva, inclusive nos dias de "chuva sem ocorrência". É o problema que a etapa 1 ataca.
+
+**Limitações conhecidas:**
+- **O replay é otimista.** O motor vê a ocorrência desde o **início oficial** da janela do CGE, e não desde o momento em que o CGE a registrou. Até o V-01 medir esse atraso, a antecedência e os acertos são superestimados.
+- **Com o motor atual, a antecedência tende a 0 ou fica negativa.** Ele só chega a ALERTA quando vê a ocorrência. As antecedências positivas da baseline vêm de alertas por previsão que coincidiram com a ocorrência.
+- **Entradas ausentes no replay:** INMET, estações e GeoSampa. As estações dependem do histórico que o coletor (B-43) passou a construir. O GeoSampa ainda não entra no nível da cena e volta com o B-21.
+
 ---
 
 ## 9. Decisões em Aberto
@@ -169,7 +211,7 @@ O selo sempre informa a **origem** (`evidenceOrigin`), atendendo ao C8. Quando h
 | Quarentena | Diferença em relação às estações vizinhas e salto entre leituras que caracterizam leitura implausível |
 | Métricas | Valores de X, Y e Z das métricas de acerto |
 
-Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md).
+Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). Os valores provisórios das métricas (X, Y e Z) estão na seção 8.1. Qualquer mudança neles exige regravar a baseline dos cenários (`npm run scenarios:report -- --update-baseline`) e registrar o motivo aqui.
 
 ---
 

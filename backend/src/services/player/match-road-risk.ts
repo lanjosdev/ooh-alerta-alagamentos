@@ -95,7 +95,8 @@ export function normalizeStreetName(raw: string): string {
   return tokens.join(' ')
 }
 
-function streetsMatch(normalizedA: string, normalizedB: string): boolean {
+/** Casamento entre nomes de via já normalizados (igualdade ou contenção com ao menos 8 caracteres). */
+export function streetsMatch(normalizedA: string, normalizedB: string): boolean {
   if (!normalizedA || !normalizedB) {
     return false
   }

@@ -1,0 +1,44 @@
+import { CgeSpPagesClient } from '../providers/cge-sp/cge-sp-pages.js'
+import { GeoSampaOccurrenceProvider } from '../providers/geosampa/geosampa-occurrence-provider.js'
+import { InmetAlertsProvider } from '../providers/inmet/inmet-alerts-provider.js'
+import { OpenMeteoForecastProvider } from '../providers/open-meteo/open-meteo-forecast-provider.js'
+import type { CollectorSource } from '../repositories/collector-run-repository.js'
+import { InMemoryOohAssetRepository } from '../repositories/in-memory/in-memory-ooh-asset-repository.js'
+import type { StorageRepositories } from '../repositories/sqlite/sqlite-repositories.js'
+import { CollectCgeFloodingsService } from './collect-cge-floodings.js'
+import { CollectCgeStationsService } from './collect-cge-stations.js'
+import { CollectInmetAlertsService } from './collect-inmet-alerts.js'
+import { CollectIssuedForecastsService } from './collect-issued-forecasts.js'
+import { CollectSigrcOccurrencesService } from './collect-sigrc-occurrences.js'
+import type { CollectorTask } from './collector-task.js'
+
+/** Monta as tarefas do coletor da temporada com os provedores reais. */
+export function createSeasonCollectorTasks(
+  repositories: StorageRepositories,
+): Record<CollectorSource, CollectorTask> {
+  const cgePages = new CgeSpPagesClient()
+
+  return {
+    'cge-floodings': new CollectCgeFloodingsService({
+      pages: cgePages,
+      repository: repositories.cgeFloodingSnapshots,
+    }),
+    'cge-stations': new CollectCgeStationsService({
+      pages: cgePages,
+      repository: repositories.stationReadings,
+    }),
+    'sigrc-occurrences': new CollectSigrcOccurrencesService({
+      provider: new GeoSampaOccurrenceProvider(),
+      repository: repositories.sigrcOccurrences,
+    }),
+    'inmet-alerts': new CollectInmetAlertsService({
+      provider: new InmetAlertsProvider(),
+      repository: repositories.inmetAlerts,
+    }),
+    'issued-forecasts': new CollectIssuedForecastsService({
+      forecastProvider: new OpenMeteoForecastProvider(),
+      assetRepository: new InMemoryOohAssetRepository(),
+      repository: repositories.issuedForecasts,
+    }),
+  }
+}

@@ -10,6 +10,7 @@ Este arquivo rege a arquitetura, governança e convenções para o código sob `
 - **Validação de Schemas e OpenAPI:** Zod integrado via `fastify-type-provider-zod`, com Swagger UI automático em `/docs` (`@fastify/swagger` + `@fastify/swagger-ui`).
 - **Logging e Erros:** Pino logger centralizado (`src/lib/logger.ts`) e exceções derivadas de `ApplicationError` (`src/utils/application-error.ts`).
 - **Testes:** Vitest (`app.inject()` para integração HTTP e testes unitários colocados em `*.spec.ts`).
+- **Armazenamento (DEC-18):** SQLite nativo via `node:sqlite` (Node ≥ 22.13), arquivo em `STORAGE_PATH`, migrações versionadas em `src/storage/migrations.ts`.
 
 ---
 
@@ -33,7 +34,10 @@ A implementação de regras de negócio e rotas segue estritamente o padrão des
 - Recebem `repositories` e `providers` injetados via construtor (Dependency Inversion).
 
 ### 4. Repositories (`src/repositories/`) e Providers (`src/providers/`)
-- **`src/repositories/`**: contratos de acesso a localidades/pontos OOH (`[dominio]-repository.ts`) e implementações (`in-memory/` na PoC; prontos para receber `prisma-repositories/` ou importador de planilha OOH na Fase 2).
+- **`src/repositories/`**: contratos de acesso (`[dominio]-repository.ts`) e implementações: `in-memory/` (catálogo curado e regiões) e `sqlite/` (camada de armazenamento única: coletor da temporada e, nas próximas etapas, pontos monitorados, estados e base histórica). Leia linhas do SQLite sempre com schema Zod, nunca com asserção de tipo.
+- **`src/storage/`**: conexão SQLite (WAL, `busy_timeout`) e migrações. Toda mudança de esquema é uma **nova** migração; nunca edite uma já aplicada.
+- **`src/collector/`**: coletor da temporada (só dados brutos, uma tarefa por fonte, sem regra de risco), executado por `scripts/collect-season.ts`.
+- **`src/scenarios/`**: cenários de referência (B-35) com fixtures, replay sem rede, métricas e baseline de regressão.
 - **`src/providers/`**: interfaces de integração externa (`forecast-provider.ts`, `official-alerts-provider.ts`, `flooding-monitor-provider.ts`) e *adapters* plugáveis por fonte (`open-meteo/`, `inmet/`, `cge-sp/`, e futuros provedores pagos como `tomorrow-io/` ou `google-weather/`).
 - **Nunca** acople regras de negócio ou controllers diretamente ao payload bruto de um provedor externo.
 

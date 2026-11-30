@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "tsx watch --use-system-ca src/server.ts",
     "build": "tsc -p tsconfig.build.json",
@@ -12,7 +15,12 @@
     "test:watch": "vitest",
     "smoke:live": "tsx --use-system-ca scripts/smoke-live.ts",
     "validate:routes": "tsx --use-system-ca scripts/validate-routes.ts",
-    "fetch:curated-geometries": "tsx --use-system-ca scripts/fetch-curated-geometries.ts"
+    "fetch:curated-geometries": "tsx --use-system-ca scripts/fetch-curated-geometries.ts",
+    "collect:season": "tsx --use-system-ca scripts/collect-season.ts",
+    "collect:status": "tsx scripts/collector-status.ts",
+    "report:cge-latency": "tsx scripts/report-cge-latency.ts",
+    "scenarios:record": "tsx --use-system-ca scripts/record-scenarios.ts",
+    "scenarios:report": "tsx scripts/report-scenarios.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",

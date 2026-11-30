@@ -68,7 +68,41 @@ flowchart LR
 
 ---
 
-## 3. Evolução para Pontos OOH Reais (Planilha / PostGIS)
+## 3. Camada de Armazenamento Única e Coletor da Temporada
+
+### 3.1 Armazenamento (B-36, DEC-18)
+
+- **SQLite nativo (`node:sqlite`, Node ≥ 22.13)**, sem dependência nem compilação nativa. O arquivo vem de `STORAGE_PATH` (padrão `backend/data/ooh-alerta.sqlite`, fora do git).
+- **WAL + `busy_timeout`:** o coletor e o backend podem usar o mesmo arquivo ao mesmo tempo.
+- **Migrações versionadas em código** (`src/storage/migrations.ts`, tabela `schema_migrations`), aplicadas ao abrir. Nunca se edita uma migração aplicada: acrescenta-se uma versão.
+- **Contratos em `src/repositories/*-repository.ts`** e implementações em `src/repositories/sqlite/`. Os testes de contrato rodam contra `:memory:`. Os payloads JSON guardados são reidratados com Zod, sem `any`.
+- **Próximas tabelas, por novas migrações:** pontos monitorados (B-37), estado da rotina de evidências (B-47 completa), base histórica (B-15) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
+
+### 3.2 Coletor da temporada de chuvas (B-43 + B-01)
+
+O coletor só guarda dados brutos e nunca decide risco. Roda fora do servidor HTTP, com `npm run collect:season`.
+
+| Fonte | Intervalo | O que guarda |
+| :--- | :--- | :--- |
+| `alagamentos.jsp` (CGE) | 5 min | Cópia com hash dos pontos parseados (HTML bruto só quando muda) e acompanhamento de cada ocorrência: primeira aparição, mudanças de status e primeira cópia inativa (V-01) |
+| `estacao.jsp` (CGE) | 5 min | Leitura das 32 estações listadas em `estacoes-meteorologicas.jsp` (status `ok`, `sem-chuva`, `sem-dados` ou `erro`) |
+| GeoSampa WFS SIGRC | 6 h | `risco_ocorrencia_alagamento` e `_inundacao` inteiras, com upsert por camada e `cd_identificador` (`firstSeenAt` / `lastSeenAt`) |
+| INMET | 15 min | Avisos vigentes para a capital, com upsert por id |
+| Open-Meteo | 60 min | Previsão como emitida para os 7 pontos curados |
+
+- **Cada execução fica em `collector_runs`**, com ok ou erro. Daí saem as **lacunas sem coleta** (`collect:status`), e nenhum dado é inventado.
+- **A falha de uma fonte não derruba as outras.** Os intervalos ficam alinhados ao relógio (`:00`, `:05`...).
+- **O coletor respeita o `robots.txt` do CGE:** só usa caminhos em `/v3/`.
+- **Relatório do V-01:** `report:cge-latency` (`src/collector/cge-latency-report.ts`) mede o atraso só nas ocorrências cobertas por coleta contínua.
+
+### 3.3 Cenários de referência (B-35)
+
+- **Fixtures:** `src/scenarios/__fixtures__/<data>/` guarda o HTML do CGE do dia e a série horária do Open-Meteo de cada ponto curado, gravados por `scenarios:record` (que confere a data devolvida pelo CGE).
+- **Replay:** `run-reference-scenarios.ts` roda o `GetPlayerSceneService` real, sem rede, em passos de 15 min ao longo do dia.
+- **Métricas e baseline:** as métricas seguem o [docs/11 §8](../../docs/11-matriz-decisao-motor-risco.md), com valores provisórios em `provisional-thresholds.ts`. A baseline fica em `reference-baseline.json`.
+- **Regressão:** `reference-scenarios.spec.ts` impede que falso alarme, alerta perdido e cansaço de alerta piorem.
+
+## 4. Evolução para Pontos OOH Reais (Planilha / PostGIS)
 
 Quando a relação oficial de pontos OOH for integrada na Fase 2:
 1. `OohAssetRepository` e `RegionRepository` recebem implementações `Prisma/PostGIS` preservando exatamente os contratos usados pelos serviços de alertas e `/v1/player/*`.
@@ -76,7 +110,7 @@ Quando a relação oficial de pontos OOH for integrada na Fase 2:
 
 ---
 
-## 4. Resiliência, Proteção DOOH e Tolerância a Falhas
+## 5. Resiliência, Proteção DOOH e Tolerância a Falhas
 
 - **Isolamento de falhas externas:** fontes são consultadas em paralelo (`Promise.allSettled`) com timeouts explícitos, *stale fallback* no `MemoryCache` e degradação graciosa em `/v1/player/scene` (falha total do Overpass ou GeoSampa retorna HTTP `200` com `roads.features: []` / `geoSampaZonesCount: 0` e status `"error"` na respectiva fonte).
 - **Proteção de Feeds RSS (`/feed.xml`):** endpoints XML/RSS rejeitam `date` e `time` com HTTP `400` para impedir que um player em campo exiba replay histórico como alerta ao vivo.
