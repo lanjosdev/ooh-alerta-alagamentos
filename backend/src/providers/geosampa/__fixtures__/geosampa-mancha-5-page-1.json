@@ -1,0 +1,28 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "mancha_inundacao_5.2097265",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-46.63546744, -23.57528279], [-46.63546809, -23.57533491], [-46.63551739, -23.57536046], [-46.63556605, -23.57533388], [-46.6355654, -23.57528175], [-46.6355161, -23.5752562], [-46.63546744, -23.57528279]]]
+      },
+      "geometry_name": "ge_poligono",
+      "properties": { "qt_profundidade_maxima": 0.25 }
+    },
+    {
+      "type": "Feature",
+      "id": "mancha_inundacao_5.2097268",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-46.6355654, -23.57528175], [-46.63556605, -23.57533388], [-46.63561535, -23.57535943], [-46.635664, -23.57533285], [-46.63566336, -23.57528072], [-46.63561406, -23.57525517], [-46.6355654, -23.57528175]]]
+      },
+      "geometry_name": "ge_poligono",
+      "properties": { "qt_profundidade_maxima": 0.357 }
+    }
+  ],
+  "totalFeatures": 3,
+  "numberMatched": 3,
+  "numberReturned": 2
+}

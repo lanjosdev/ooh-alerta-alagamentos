@@ -65,13 +65,25 @@ O GeoSampa é **a principal fonte gratuita para responder "onde alaga"**, que é
 - Pré-calcular por segmento OSM: proporção dentro da mancha, extensão afetada e distância ao ponto OOH.
 - Derivar o peso histórico por ponto ou trecho a partir do GeoSampa e do histórico CGE, substituindo o `historicalRiskWeight` manual.
 
+### 3.1 Graduação por trecho (B-21 e recorte do B-22, implementados)
+
+Função pura `gradeSegmentSusceptibility` (`backend/src/services/points/grade-segment-susceptibility.ts`), com valores provisórios em `provisional-susceptibility-thresholds.ts` (revisão na calibração, B-42). As células vêm das manchas de 5, 25 e 100 anos lidas sem truncamento pelo `getFloodCells` (B-11, seção 4.1).
+
+- **Amostragem:** a linha do trecho é amostrada a cada **5 m**. Cada amostra representa o intervalo entre os pontos médios até as amostras vizinhas.
+- **Buffer:** uma amostra está na mancha se cai numa célula ou a até **20 m** dela, o mesmo buffer de hoje em `match-road-risk.ts`, que tolera o desalinhamento entre a via do OSM e a grade do GeoSampa.
+- **Medidas por período de retorno:** extensão (m), fração do trecho e maior profundidade máxima (`qt_profundidade_maxima`) entre as células que tocam o trecho.
+- **Grau** (parte GeoSampa do [docs/11 §2.1](./11-matriz-decisao-motor-risco.md)): **alto** com extensão ≥ **10 m** na mancha de 5 anos; **moderado** com extensão ≥ 10 m só nas de 25 ou 100 anos; senão, **nenhum**. O grau não muda o nível da cena (C4). O trecho crônico (B-17) entra depois.
+- **Recorte do trecho baixo (B-22, parte backend):** `lowStretches` é um `MultiLineString` com as corridas contínuas de amostras dentro da **mancha mais ampla presente** (100 anos, se houver; senão 25; senão 5). Lacunas de até **15 m** são absorvidas e corridas menores que **10 m** são descartadas. O desenho fica para a etapa 5.
+- **Fallback grosseiro:** `area_inundavel` (PDMAT3) entra como mancha de 100 anos marcada `coarse`, sem profundidade.
+- **Índice:** grade regular de 50 m (`backend/src/utils/spatial-grid.ts`) e pré-filtro em graus. Nos 74 trechos da 23 de Maio, contra 53 mil células das três manchas, a graduação leva ~1,5 s.
+
 ---
 
 ## 4. Próximos Passos
 
 1. ~~**Validar a semântica** de `mancha_inundacao_25` e `area_inundavel` nos metadados do GeoSampa.~~ Feito (V-02, seção 4.1). Levantar outras camadas úteis (hidrografia, relevo) continua em aberto.
 2. ~~**Medir a cobertura** dos polígonos nos 7 pontos curados e o truncamento pelo limite de `500`.~~ Feito (V-08, seção 4.1).
-3. **Gerar snapshot** GeoSampa para os pontos curados, com o mesmo padrão determinístico das geometrias OSM.
+3. **Gerar snapshot** GeoSampa para os pontos curados, com o mesmo padrão determinístico das geometrias OSM. A leitura sem truncamento está pronta (`getFloodCells`, B-11); guardar o resultado por ponto fica com o serviço de preparação (B-32).
 4. **Redesenhar o papel na decisão** junto com os critérios C4 e C6 do docs/06 e com o nível "provável" do docs/05.
 
 ### 4.1 Resultados das validações (30/11/2026)
@@ -84,22 +96,25 @@ O GeoSampa é **a principal fonte gratuita para responder "onde alaga"**, que é
 - `area_inundavel` é **outra camada**: 53 polígonos da mancha de 100 anos do 3º Plano Diretor de Macrodrenagem do Alto Tietê (PDMAT3), com carga em 29/05/2026. Serve no máximo como fallback grosseiro de 100 anos.
 - **Consequência para o B-21 e o docs/11 §2.1:** o grau "alto" pela mancha de 5 anos e "moderado" pelas de 25/100 anos fica sustentado pela semântica. O rótulo na interface deve ser "área com inundação modelada", não "área que já alagou".
 
-**V-08 — Truncamento das consultas** (`resultType=hits` com o mesmo bbox de ±500 m do backend; a ordem de eixos lat,lon do backend está correta):
+**V-08 — Truncamento das consultas** (`resultType=hits`; a ordem de eixos lat,lon do backend está correta). Medição original com o bbox de ±500 m da cena atual: na mancha de 25 anos, `av-23-de-maio-jaceguai` (3.623 células), `marginal-tiete-lapa` (1.620), `av-radial-leste` (1.048) e `av-do-estado` (545) passam do limite de 500; `av-roberto-marinho` tem 39, `marginal-pinheiros` 2 e `av-washington-luis-congonhas` nenhuma.
+
+Remedição em 30/11/2026 com a **área avaliada de ~1,5 km** do ponto (bbox de ±1.500 m), via `npm run geosampa:measure`:
 
 | Ponto curado | 5 anos | 25 anos | 100 anos |
 | :--- | ---: | ---: | ---: |
-| `av-23-de-maio-jaceguai` | **3.114** | **3.623** | **3.940** |
-| `marginal-tiete-lapa` | **1.367** | **1.620** | **2.113** |
-| `av-radial-leste` | **887** | **1.048** | **1.154** |
-| `av-do-estado` | 189 | **545** | **1.077** |
-| `av-roberto-marinho` | 30 | 39 | 58 |
-| `marginal-pinheiros` | 0 | 2 | 8 |
-| `av-washington-luis-congonhas` | 0 | 0 | 0 |
+| `av-23-de-maio-jaceguai` | 14.227 | 18.352 | 20.473 |
+| `marginal-tiete-lapa` | 9.470 | 11.858 | 14.281 |
+| `av-do-estado` | 4.358 | 6.762 | 9.263 |
+| `av-roberto-marinho` | 2.076 | 4.430 | 9.529 |
+| `marginal-pinheiros` | 312 | 4.424 | 6.149 |
+| `av-radial-leste` | 3.458 | 4.379 | 5.149 |
+| `av-washington-luis-congonhas` | 907 | 1.013 | 1.208 |
 
-- Na camada usada hoje (25 anos), **4 dos 7 pontos passam do limite de 500**: a resposta cobre só de 14% a 92% das células, e qualquer cálculo de área ou proporção fica enviesado pela ordem de retorno do servidor.
+- Com a paginação do `getFloodCells` (páginas de 1.000, até 4 em paralelo), as 21 leituras (7 pontos × 3 manchas) chegaram **completas**: no pior caso, 20.473 células em 21 páginas, em ~4 s. O WFS às vezes fecha a conexão sob carga; por isso cada página tem uma nova tentativa, e a falha vira `parcial` ou `erro`, sem derrubar a leitura.
+- Na camada usada hoje pela cena (25 anos, ±500 m, `count=500`), **4 dos 7 pontos passam do limite de 500**: a resposta cobre só de 14% a 92% das células, e qualquer cálculo de área ou proporção fica enviesado pela ordem de retorno do servidor.
 - Numa grade de 25 pontos pela cidade, 3 passam de 500 células na mancha de 25 anos (máximo de 1.747).
-- Dois pontos curados quase não têm mancha modelada: `av-washington-luis-congonhas` (zero nos três períodos) e `marginal-pinheiros`. Sem histórico, todos os seus trechos ficariam "sem risco", então o B-17 (pontos crônicos) é o que define o grau ali.
-- **Consequência para B-11, B-21 e B-32:** não consultar a mancha ao vivo com `count=500`. Pré-calcular por ponto (snapshot B-11), paginando por `startIndex`, ou pedir só atributos (`propertyName`) para área e profundidade máxima. Usar `resultType=hits` quando bastar a contagem.
+- Dois pontos curados quase não têm mancha modelada **junto ao ponto**: `av-washington-luis-congonhas` (zero nos três períodos em ±500 m) e `marginal-pinheiros`. Na área de ~1,5 km aparecem células, mas nenhuma toca os 34 trechos curados da Washington Luís (todos com grau "nenhum"). Sem histórico, esses trechos ficam "sem risco", então o B-17 (pontos crônicos) é o que define o grau ali.
+- **Consequência para B-11, B-21 e B-32:** não consultar a mancha ao vivo com `count=500`. Pré-calcular por ponto (snapshot B-11), paginando por `startIndex`, ou pedir só atributos (`propertyName`) para área e profundidade máxima. Usar `resultType=hits` quando bastar a contagem. **Implementado no B-11** (`getFloodCells` e `countFloodCells`); a graduação está na seção 3.1.
 
 ---
 

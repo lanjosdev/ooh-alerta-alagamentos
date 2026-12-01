@@ -1,0 +1,18 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "mancha_inundacao_5.2097271",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-46.63566336, -23.57528072], [-46.635664, -23.57533285], [-46.6357133, -23.5753584], [-46.63576196, -23.57533182], [-46.63576131, -23.57527969], [-46.63571201, -23.57525414], [-46.63566336, -23.57528072]]]
+      },
+      "geometry_name": "ge_poligono",
+      "properties": { "qt_profundidade_maxima": null }
+    }
+  ],
+  "totalFeatures": 3,
+  "numberMatched": 3,
+  "numberReturned": 1
+}
