@@ -76,6 +76,7 @@ Função pura `gradeSegmentSusceptibility` (`backend/src/services/points/grade-s
 - **Recorte do trecho baixo (B-22, parte backend):** `lowStretches` é um `MultiLineString` com as corridas contínuas de amostras dentro da **mancha mais ampla presente** (100 anos, se houver; senão 25; senão 5). Lacunas de até **15 m** são absorvidas e corridas menores que **10 m** são descartadas. O desenho fica para a etapa 5.
 - **Fallback grosseiro:** `area_inundavel` (PDMAT3) entra como mancha de 100 anos marcada `coarse`, sem profundidade.
 - **Índice:** grade regular de 50 m (`backend/src/utils/spatial-grid.ts`) e pré-filtro em graus. Nos 74 trechos da 23 de Maio, contra 53 mil células das três manchas, a graduação leva ~1,5 s.
+- **Na preparação dos pontos (B-32, entregue em 01/12/2026):** o serviço único lê as três manchas na área avaliada inteira (quadro + 500 m) e gradua cada trecho de até 250 m, com um índice prévio das células para entregar a cada trecho só as próximas. O resultado fica **guardado no ponto** (snapshot por ponto, B-11): a cena não consulta o WFS ao vivo, e a falha do GeoSampa não altera os pontos curados. Nos 7 curados, de 202 a 606 trechos ficam em mancha (de 1.600 a 2.500 trechos avaliados por ponto, 500 a 680 vias com nome); na 23 de Maio, 424 dos 490 trechos em mancha têm grau alto. **No corredor alvo**, a mancha aparece em 5 pontos (de 3 a 51 trechos); a Washington Luís e a Radial Leste não têm nenhum trecho do alvo em mancha, só vizinhas.
 
 ---
 
@@ -83,7 +84,7 @@ Função pura `gradeSegmentSusceptibility` (`backend/src/services/points/grade-s
 
 1. ~~**Validar a semântica** de `mancha_inundacao_25` e `area_inundavel` nos metadados do GeoSampa.~~ Feito (V-02, seção 4.1). Levantar outras camadas úteis (hidrografia, relevo) continua em aberto.
 2. ~~**Medir a cobertura** dos polígonos nos 7 pontos curados e o truncamento pelo limite de `500`.~~ Feito (V-08, seção 4.1).
-3. **Gerar snapshot** GeoSampa para os pontos curados, com o mesmo padrão determinístico das geometrias OSM. A leitura sem truncamento está pronta (`getFloodCells`, B-11); guardar o resultado por ponto fica com o serviço de preparação (B-32).
+3. ~~**Gerar snapshot** GeoSampa para os pontos curados.~~ Feito na etapa 2: a suscetibilidade por trecho fica guardada na preparação de cada ponto (revisão 2 dos curados, B-32).
 4. **Redesenhar o papel na decisão** junto com os critérios C4 e C6 do docs/06 e com o nível "provável" do docs/05.
 
 ### 4.1 Resultados das validações (30/11/2026)
@@ -124,5 +125,5 @@ Remedição em 30/11/2026 com a **área avaliada de ~1,5 km** do ponto (bbox de 
 - [ ] Área suscetível sem chuva observada nem ocorrência não recebe mancha de alagamento.
 - [ ] Chuva observada sobre trecho suscetível gera o estado "provável", visualmente distinto de ocorrência confirmada.
 - [ ] A mancha cobre o trecho da via dentro da área suscetível, não o segmento OSM inteiro.
-- [ ] Nos pontos curados, a falha do WFS ao vivo não altera o resultado (snapshot local).
+- [x] Nos pontos curados, a falha do WFS ao vivo não altera o resultado (snapshot local, etapa 2).
 - [ ] Os gates obrigatórios do `backend/` e do `frontend/` passam com código de saída `0`.

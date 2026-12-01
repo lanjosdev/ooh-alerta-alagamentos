@@ -129,6 +129,8 @@ npm run report:cge-latency          # V-01: atraso de registro e de encerramento
 npm run cemaden:stations            # Regera o catálogo dos pluviômetros do CEMADEN na capital (B-48)
 npm run scenarios:report            # Replay dos cenários de referência (B-35) e comparação com a baseline
 npm run scenarios:record -- --scan --from=2025-12-01 --to=2026-03-31   # Varre dias candidatos
+npm run scenarios:calibrate-proximity -- 0 150 300 500   # Calibra o raio de proximidade (motor e métricas)
+npm run points:prepare-curated      # Regera a preparação dos 7 pontos curados (seed da revisão 2, usa a rede)
 ```
 
 O coletor grava em `STORAGE_PATH`. Ele só roda enquanto o processo estiver aberto e registra os períodos sem coleta. Detalhes em [`backend/docs/architecture.md`](./backend/docs/architecture.md) §3; rotina de operação local em [`docs/12-operacao-local-coletor.md`](./docs/12-operacao-local-coletor.md).
