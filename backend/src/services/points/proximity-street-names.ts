@@ -35,3 +35,16 @@ export function collectProximityStreetNames(
     aliases: source.aliases,
   })
 }
+
+/**
+ * `true` se o trecho está a até o raio do ponto, **seja alvo ou vizinho**. É o que acende a mancha
+ * de água de uma ocorrência casada pelo nome: sem a posição da ocorrência (B-14), pintar a via alvo
+ * inteira (até a borda do quadro) faria pontos vizinhos mostrarem manchas diferentes para a mesma
+ * ocorrência e pintaria a via toda (D11). Dados sem preparação (sem distância) contam inteiros.
+ */
+export function isWithinProximityRadius(
+  road: Pick<CuratedRoadSegment, 'distanceMeters'>,
+  radiusMeters: number = PROVISIONAL_PROXIMITY_RADIUS_METERS,
+): boolean {
+  return road.distanceMeters === undefined || road.distanceMeters <= radiusMeters
+}

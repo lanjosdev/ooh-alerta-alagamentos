@@ -7,7 +7,7 @@ import type { SeverityLevel } from '../alerts/alert-types.js'
 import { expandStreetAliases } from '../../utils/street-aliases.js'
 import { normalizeStreetName, streetsMatch } from '../../utils/street-name.js'
 import type { CuratedRoadSegment } from '../../repositories/ooh-asset-repository.js'
-import { isProximitySegment } from '../points/proximity-street-names.js'
+import { isWithinProximityRadius } from '../points/proximity-street-names.js'
 import type { RoadFloodFeature, RoadFloodFeatureCollection } from './player-types.js'
 
 const SEVERITY_BASE_INTENSITY: Record<SeverityLevel, number> = {
@@ -128,9 +128,9 @@ export function matchRoadRisk(input: MatchRoadRiskInput): RoadFloodFeatureCollec
       let matchedCge = false
       let matchedCgeImpassable = false
 
-      // Só trechos da proximidade (corredor alvo ou a até o raio) acendem: uma ocorrência casada
-      // pelo nome não pinta a mesma via a mais de um quilômetro (D11).
-      for (const cgePoint of isProximitySegment(road, input.proximityRadiusMeters)
+      // Só trechos a até o raio do ponto acendem (alvo ou vizinho): sem a posição da ocorrência,
+      // uma ocorrência casada pelo nome não pinta a via inteira até a borda do quadro (D11).
+      for (const cgePoint of isWithinProximityRadius(road, input.proximityRadiusMeters)
         ? activeCgePoints
         : []) {
         if (candidatesForRoad.some((candidate) => streetsMatch(candidate, cgePoint.normalizedStreet))) {
