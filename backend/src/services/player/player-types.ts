@@ -1,4 +1,9 @@
 import type {
+  PreparedTargetCorridor,
+  RoadSegmentRole,
+  SegmentSusceptibility,
+} from '../../repositories/ooh-asset-repository.js'
+import type {
   OohAlertDecision,
   SeverityLabel,
   SeverityLevel,
@@ -38,6 +43,12 @@ export interface RoadFloodFeatureProperties {
   matchedCgeImpassable: boolean
   inGeoSampaZone: boolean
   riskIntensity: number
+  /** Campos dos trechos preparados (B-32); ausentes nos dados antigos. */
+  segmentId?: string
+  role?: RoadSegmentRole
+  distanceMeters?: number
+  inFrame?: boolean
+  susceptibility?: SegmentSusceptibility | null
 }
 
 export interface RoadFloodFeature {
@@ -64,6 +75,20 @@ export interface PlayerEditorialContent {
   telemetryStatusPill: string
 }
 
+/** Situação da parte fixa da cena (docs/09 §5.2). */
+export type ScenePreparationStatus = 'pronta' | 'em_andamento' | 'indisponivel'
+
+export interface ScenePreparationSummary {
+  status: ScenePreparationStatus
+  /** Quadro fixo (16:9 e 9:16) e área avaliada (DEC-10); `null` sem preparação. */
+  frameRings: Array<Array<[number, number]>> | null
+  evaluatedAreaRings: Array<Array<[number, number]>> | null
+  targetCorridor: PreparedTargetCorridor | null
+  /** Trechos avaliados (inclui os da margem, que não saem em `roads`). */
+  evaluatedSegmentsCount: number
+  preparedAt: string | null
+}
+
 export interface PlayerSceneData {
   evaluatedAt: string
   assetId: string | null
@@ -73,6 +98,7 @@ export interface PlayerSceneData {
   camera: PlayerCamera
   roads: RoadFloodFeatureCollection
   geoSampaZonesCount: number
+  preparation: ScenePreparationSummary
   sources: {
     forecast: SourceExecutionStatus
     officialAlerts: SourceExecutionStatus

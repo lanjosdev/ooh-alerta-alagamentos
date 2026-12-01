@@ -3,7 +3,6 @@ import type { CacheLookupResult, MemoryCache } from '../../lib/cache.js'
 import { logger } from '../../lib/logger.js'
 import {
   DEFAULT_CGE_STATION_MAX_DISTANCE_METERS,
-  SAO_PAULO_IBGE_CODE,
   findNearestCgeStation,
 } from '../../providers/cge-sp/cge-sp-stations.js'
 import type {
@@ -11,19 +10,30 @@ import type {
   FloodSusceptibilityProvider,
 } from '../../providers/flood-susceptibility-provider.js'
 import type { RoadGeometryProvider, RoadSegment } from '../../providers/road-geometry-provider.js'
-import type { OohAsset, OohAssetRepository } from '../../repositories/ooh-asset-repository.js'
+import type {
+  OohAsset,
+  OohAssetRepository,
+  OohPointPreparation,
+} from '../../repositories/ooh-asset-repository.js'
 import { NotFoundError } from '../../utils/application-error.js'
 import type { SimulationMode, SourceExecutionStatus } from '../alerts/alert-types.js'
 import type { GetLocationAlertService } from '../alerts/get-location-alert-service.js'
-import { buildPlayerEditorial } from './build-player-editorial.js'
-import { collectSceneStreetNames } from '../../utils/street-name.js'
 import {
   type TargetCorridorAnchor,
   anchorTargetCorridor,
   markTargetCorridor,
 } from '../points/anchor-target-corridor.js'
+import {
+  type PreparePointService,
+  type PreparationSources,
+  type PreparedPoint,
+  buildAutoCamera,
+  preparationQueryBbox,
+} from '../points/prepare-point-service.js'
+import { collectProximityStreetNames } from '../points/proximity-street-names.js'
+import { buildPlayerEditorial } from './build-player-editorial.js'
 import { type RoadSegmentForMatching, matchRoadRisk } from './match-road-risk.js'
-import type { PlayerCamera, PlayerSceneData } from './player-types.js'
+import type { PlayerCamera, PlayerSceneData, ScenePreparationSummary } from './player-types.js'
 
 export type GetPlayerSceneInput =
   | {
@@ -47,17 +57,31 @@ export interface GetPlayerSceneDependencies {
   getLocationAlertService: GetLocationAlertService
   roadGeometryProvider: RoadGeometryProvider
   floodSusceptibilityProvider: FloodSusceptibilityProvider
+  /** Serviço único de preparação (B-32), usado pelo clique livre. */
+  preparePointService: PreparePointService
   cache: MemoryCache
   cacheTtls?: {
     overpassSeconds?: number
     geoSampaSeconds?: number
   }
   overpassCooldownMs?: number
+  /**
+   * Quanto o clique livre espera a preparação completa antes de responder com as vias da consulta
+   * rápida; a preparação continua em segundo plano e entra no próximo refetch.
+   */
+  clickPreparationWaitMs?: number
+  /** Raio de proximidade (padrão: o provisório da etapa 2); só a calibração no replay o troca. */
+  proximityRadiusMeters?: number
   nowFn?: () => number
 }
 
 const DEFAULT_OVERPASS_COOLDOWN_MS = 30_000
+const DEFAULT_CLICK_PREPARATION_WAIT_MS = 12_000
+/** Folga do bbox das fontes do clique: as fontes são guardadas por coordenada arredondada (~110 m). */
+const CLICK_SOURCES_SLACK_METERS = 120
 const CURATED_SNAPSHOT_PROVIDER = 'osm-curated-snapshot'
+const PREPARED_POINT_PROVIDER = 'ponto-preparado'
+const SUSCEPTIBILITY_SNAPSHOT_PROVIDER = 'geosampa-snapshot'
 
 function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -104,13 +128,81 @@ function buildCoordinatesCamera(
   }
 }
 
+/** Status de fonte da suscetibilidade guardada na preparação do ponto. */
+function susceptibilitySourceStatus(preparation: OohPointPreparation): SourceExecutionStatus {
+  const { status, fetchedAt } = preparation.sources.susceptibility
+  const base = {
+    provider: SUSCEPTIBILITY_SNAPSHOT_PROVIDER,
+    cached: true,
+    stale: false,
+    fetchedAt,
+  }
+  switch (status) {
+    case 'completo':
+      return { ...base, status: 'ok', error: null }
+    case 'parcial':
+      return { ...base, status: 'ok', error: 'Manchas GeoSampa lidas parcialmente na preparação' }
+    case 'erro':
+      return { ...base, status: 'error', error: 'Manchas GeoSampa indisponíveis na preparação' }
+    case 'fora_da_capital':
+      return { ...base, status: 'skipped', fetchedAt: null, error: null }
+  }
+}
+
+function preparationSummary(
+  status: ScenePreparationSummary['status'],
+  preparation: OohPointPreparation | undefined,
+  evaluatedSegmentsCount: number,
+): ScenePreparationSummary {
+  return {
+    status,
+    frameRings: preparation?.frameRings ?? null,
+    evaluatedAreaRings: preparation?.evaluatedAreaRings ?? null,
+    targetCorridor: preparation?.targetCorridor ?? null,
+    evaluatedSegmentsCount,
+    preparedAt: preparation?.preparedAt ?? null,
+  }
+}
+
+interface SceneRoads {
+  roads: RoadSegmentForMatching[]
+  camera: PlayerCamera | null
+  preparation?: OohPointPreparation
+  preparationStatus: ScenePreparationSummary['status']
+  roadGeometry: SourceExecutionStatus
+  /** Suscetibilidade já resolvida pela preparação; sem valor, consulta as manchas ao vivo (dados antigos). */
+  susceptibility?: SourceExecutionStatus
+  corridorName?: string | null
+}
+
+function preparedPointToSceneRoads(prepared: PreparedPoint, cached: boolean): SceneRoads {
+  return {
+    roads: prepared.roads,
+    camera: prepared.camera,
+    preparation: prepared.preparation,
+    preparationStatus: 'pronta',
+    roadGeometry: {
+      provider: PREPARED_POINT_PROVIDER,
+      status: 'ok',
+      cached,
+      stale: false,
+      fetchedAt: prepared.preparation.sources.roads.fetchedAt,
+      error: null,
+    },
+    susceptibility: susceptibilitySourceStatus(prepared.preparation),
+    corridorName: prepared.preparation.targetCorridor.corridorName,
+  }
+}
+
 export class GetPlayerSceneService {
   private readonly overpassTtlSeconds: number
   private readonly geoSampaTtlSeconds: number
   private readonly overpassCooldownMs: number
+  private readonly clickPreparationWaitMs: number
   private readonly nowFn: () => number
   private overpassCooldownUntilMs = 0
   private lastOverpassError: string | null = null
+  private preparationCooldownUntilMs = 0
 
   constructor(private readonly deps: GetPlayerSceneDependencies) {
     this.overpassTtlSeconds =
@@ -118,6 +210,7 @@ export class GetPlayerSceneService {
     this.geoSampaTtlSeconds =
       deps.cacheTtls?.geoSampaSeconds ?? env.CACHE_TTL_GEOSAMPA_SECONDS
     this.overpassCooldownMs = deps.overpassCooldownMs ?? DEFAULT_OVERPASS_COOLDOWN_MS
+    this.clickPreparationWaitMs = deps.clickPreparationWaitMs ?? DEFAULT_CLICK_PREPARATION_WAIT_MS
     this.nowFn = deps.nowFn ?? (() => Date.now())
   }
 
@@ -148,23 +241,9 @@ export class GetPlayerSceneService {
       targetKind = 'coordinates'
     }
 
-    const roadsPromise: Promise<{
-      roads: RoadSegmentForMatching[]
-      status: SourceExecutionStatus
-      anchor?: TargetCorridorAnchor
-    }> = curatedAsset
-      ? Promise.resolve({
-          roads: curatedAsset.roads,
-          status: {
-            provider: CURATED_SNAPSHOT_PROVIDER,
-            status: 'ok',
-            cached: true,
-            stale: false,
-            fetchedAt: null,
-            error: null,
-          },
-        })
-      : this.fetchOverpassRoads(targetLat, targetLon)
+    const roadsPromise: Promise<SceneRoads> = curatedAsset
+      ? Promise.resolve(this.assetSceneRoads(curatedAsset))
+      : this.resolveClickRoads(targetLat, targetLon)
 
     const decisionPromise = this.deps.getLocationAlertService.execute({
       mode: 'coordinates',
@@ -175,8 +254,12 @@ export class GetPlayerSceneService {
       cgeDate: input.cgeDate,
       simulate: input.simulate,
       scene: {
+        // Proximidade da etapa 2: corredor alvo + vias com trecho a até o raio + apelidos do ponto.
         streetNames: roadsPromise.then((result) =>
-          collectSceneStreetNames({ roads: result.roads, aliases: curatedAsset?.aliases }),
+          collectProximityStreetNames(
+            { roads: result.roads, aliases: curatedAsset?.aliases },
+            this.deps.proximityRadiusMeters,
+          ),
         ),
         zone: curatedAsset?.zone,
       },
@@ -187,12 +270,17 @@ export class GetPlayerSceneService {
       findNearestCgeStation(targetLat, targetLon, DEFAULT_CGE_STATION_MAX_DISTANCE_METERS) !==
         null
 
-    const geoSampaPromise: Promise<{
+    // Pontos preparados já trazem a suscetibilidade por trecho; as manchas ao vivo (com o limite de
+    // 500 polígonos, V-08) ficam só para dados sem preparação.
+    const geoSampaPromise = roadsPromise.then(async (result): Promise<{
       zones: FloodSusceptibilityPolygon[]
-      status: SourceExecutionStatus
-    }> = isCapitalSpTarget
-      ? this.fetchGeoSampaZones(targetLat, targetLon)
-      : Promise.resolve({
+      status: SourceExecutionStatus | null
+    }> => {
+      if (result.susceptibility) {
+        return { zones: [], status: null }
+      }
+      if (!isCapitalSpTarget) {
+        return {
           zones: [],
           status: {
             provider: this.deps.floodSusceptibilityProvider.providerName,
@@ -202,7 +290,10 @@ export class GetPlayerSceneService {
             fetchedAt: null,
             error: null,
           },
-        })
+        }
+      }
+      return this.fetchGeoSampaZones(targetLat, targetLon)
+    })
 
     const [decision, roadsResult, geoSampaResult] = await Promise.all([
       decisionPromise,
@@ -210,9 +301,8 @@ export class GetPlayerSceneService {
       geoSampaPromise,
     ])
 
-    const camera = curatedAsset
-      ? curatedAsset.camera
-      : buildCoordinatesCamera(targetLat, targetLon, roadsResult.roads)
+    const camera =
+      roadsResult.camera ?? buildCoordinatesCamera(targetLat, targetLon, roadsResult.roads)
 
     const roads = matchRoadRisk({
       roads: roadsResult.roads,
@@ -221,25 +311,38 @@ export class GetPlayerSceneService {
       geoSampaZones: geoSampaResult.zones,
       severityLevel: decision.severityLevel,
       corridorAliases: curatedAsset?.aliases,
+      proximityRadiusMeters: this.deps.proximityRadiusMeters,
     })
 
+    const floodSusceptibility = roadsResult.susceptibility ?? geoSampaResult.status
     const sources = {
       forecast: decision.sources.forecast,
       officialAlerts: decision.sources.officialAlerts,
       floodingMonitor: decision.sources.floodingMonitor,
-      roadGeometry: roadsResult.status,
-      floodSusceptibility: geoSampaResult.status,
+      roadGeometry: roadsResult.roadGeometry,
+      floodSusceptibility: floodSusceptibility ?? {
+        provider: SUSCEPTIBILITY_SNAPSHOT_PROVIDER,
+        status: 'skipped' as const,
+        cached: false,
+        stale: false,
+        fetchedAt: null,
+        error: null,
+      },
     }
+
+    // Em ponto preparado, conta os trechos em mancha modelada; em dados antigos, as manchas ao vivo.
+    const geoSampaZonesCount = roadsResult.susceptibility
+      ? roadsResult.roads.filter((road) => road.susceptibility).length
+      : geoSampaResult.zones.length
 
     // Clique livre: o título usa a mesma via alvo que acende as pistas (B-08); sem via com nome a
     // até 150 m, cai no nome da região.
-    const corridorNameOverride =
-      curatedAsset?.corridorName ?? roadsResult.anchor?.corridorName ?? undefined
+    const corridorNameOverride = curatedAsset?.corridorName ?? roadsResult.corridorName ?? undefined
 
     const editorial = buildPlayerEditorial({
       decision,
       corridorNameOverride,
-      hasGeoSampaData: geoSampaResult.zones.length > 0,
+      hasGeoSampaData: geoSampaZonesCount > 0,
       sources,
     })
 
@@ -251,19 +354,126 @@ export class GetPlayerSceneService {
       editorial,
       camera,
       roads,
-      geoSampaZonesCount: geoSampaResult.zones.length,
+      geoSampaZonesCount,
+      preparation: preparationSummary(
+        roadsResult.preparationStatus,
+        roadsResult.preparation,
+        roadsResult.preparation ? roadsResult.roads.length : 0,
+      ),
       sources,
     }
+  }
+
+  /** Ponto do catálogo: a parte fixa guardada (preparação B-32) ou, sem ela, as vias curadas. */
+  private assetSceneRoads(asset: OohAsset): SceneRoads {
+    if (asset.preparation) {
+      return {
+        roads: asset.roads,
+        camera: asset.camera,
+        preparation: asset.preparation,
+        preparationStatus: 'pronta',
+        roadGeometry: {
+          provider: PREPARED_POINT_PROVIDER,
+          status: 'ok',
+          cached: true,
+          stale: false,
+          fetchedAt: asset.preparation.sources.roads.fetchedAt,
+          error: null,
+        },
+        susceptibility: susceptibilitySourceStatus(asset.preparation),
+      }
+    }
+    return {
+      roads: asset.roads,
+      camera: asset.camera,
+      preparationStatus: 'indisponivel',
+      roadGeometry: {
+        provider: CURATED_SNAPSHOT_PROVIDER,
+        status: 'ok',
+        cached: true,
+        stale: false,
+        fetchedAt: null,
+        error: null,
+      },
+    }
+  }
+
+  /**
+   * Clique livre (docs/09 §4.1): mesmo serviço de preparação dos pontos salvos. A preparação completa
+   * fica em cache; enquanto não termina (Overpass da área avaliada leva dezenas de segundos), a cena
+   * sai com as vias da consulta rápida e `preparation.status = em_andamento`.
+   */
+  private async resolveClickRoads(lat: number, lon: number): Promise<SceneRoads> {
+    const preparation = this.preparePointForClick(lat, lon)
+    if (preparation) {
+      const settled = await Promise.race([
+        preparation.then(
+          (lookup) => ({ kind: 'ready' as const, lookup }),
+          (error: unknown) => ({ kind: 'failed' as const, error }),
+        ),
+        new Promise<{ kind: 'waiting' }>((resolve) => {
+          setTimeout(() => resolve({ kind: 'waiting' }), this.clickPreparationWaitMs).unref?.()
+        }),
+      ])
+      if (settled.kind === 'ready') {
+        return preparedPointToSceneRoads(settled.lookup.value, settled.lookup.cached)
+      }
+      const quick = await this.fetchOverpassRoads(lat, lon)
+      return {
+        ...quick,
+        preparationStatus: settled.kind === 'waiting' ? 'em_andamento' : 'indisponivel',
+      }
+    }
+    return { ...(await this.fetchOverpassRoads(lat, lon)), preparationStatus: 'indisponivel' }
+  }
+
+  /** Dispara (ou reaproveita) a preparação do clique; `null` durante o cooldown após falha. */
+  private preparePointForClick(
+    lat: number,
+    lon: number,
+  ): Promise<CacheLookupResult<PreparedPoint>> | null {
+    if (this.nowFn() < this.preparationCooldownUntilMs) {
+      return null
+    }
+    const { cache, preparePointService, roadGeometryProvider } = this.deps
+    const provider = roadGeometryProvider.providerName
+    const promise = cache.getOrFetch<PreparedPoint>({
+      provider,
+      key: `prepared:${lat.toFixed(5)}:${lon.toFixed(5)}`,
+      ttlSeconds: this.overpassTtlSeconds,
+      fetcher: async () => {
+        const sourcesLat = Number(lat.toFixed(3))
+        const sourcesLon = Number(lon.toFixed(3))
+        const withinCapital =
+          findNearestCgeStation(lat, lon, DEFAULT_CGE_STATION_MAX_DISTANCE_METERS) !== null
+        const sources = await cache.getOrFetch<PreparationSources>({
+          provider,
+          key: `prepare-sources:${sourcesLat.toFixed(3)}:${sourcesLon.toFixed(3)}`,
+          ttlSeconds: this.overpassTtlSeconds,
+          fetcher: () =>
+            preparePointService.fetchSources(
+              preparationQueryBbox(
+                buildAutoCamera(sourcesLat, sourcesLon),
+                CLICK_SOURCES_SLACK_METERS,
+              ),
+              { withinCapital },
+            ),
+        })
+        return preparePointService.build({ lat, lon }, sources.value)
+      },
+    })
+    // A preparação segue em segundo plano mesmo se a cena responder antes; falhas abrem o cooldown.
+    promise.catch((error: unknown) => {
+      this.preparationCooldownUntilMs = this.nowFn() + this.overpassCooldownMs
+      logger.warn({ err: error, lat, lon }, 'Falha ao preparar o ponto do clique livre')
+    })
+    return promise
   }
 
   private async fetchOverpassRoads(
     lat: number,
     lon: number,
-  ): Promise<{
-    roads: RoadSegmentForMatching[]
-    status: SourceExecutionStatus
-    anchor: TargetCorridorAnchor
-  }> {
+  ): Promise<Omit<SceneRoads, 'preparationStatus'> & { anchor: TargetCorridorAnchor }> {
     const { roadGeometryProvider, cache } = this.deps
     try {
       const lookup: CacheLookupResult<RoadSegment[]> = await cache.getOrFetch({
@@ -293,8 +503,10 @@ export class GetPlayerSceneService {
       const anchor = anchorTargetCorridor(lookup.value, lat, lon)
       return {
         roads: markTargetCorridor(lookup.value, anchor),
+        camera: null,
         anchor,
-        status: {
+        corridorName: anchor.corridorName,
+        roadGeometry: {
           provider: roadGeometryProvider.providerName,
           status: lookup.stale ? 'stale' : 'ok',
           cached: lookup.cached,
@@ -305,10 +517,13 @@ export class GetPlayerSceneService {
       }
     } catch (error) {
       logger.warn({ err: error, lat, lon }, 'Falha ao buscar geometria viária via Overpass')
+      const anchor = anchorTargetCorridor([], lat, lon)
       return {
         roads: [],
-        anchor: anchorTargetCorridor([], lat, lon),
-        status: {
+        camera: null,
+        anchor,
+        corridorName: anchor.corridorName,
+        roadGeometry: {
           provider: roadGeometryProvider.providerName,
           status: 'error',
           cached: false,

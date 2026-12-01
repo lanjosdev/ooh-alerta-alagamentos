@@ -5,6 +5,8 @@ import type {
   FloodingPoint,
 } from '../../providers/flooding-monitor-provider.js'
 import type {
+  FloodCellsProvider,
+  FloodCellsResult,
   FloodSusceptibilityPolygon,
   FloodSusceptibilityProvider,
 } from '../../providers/flood-susceptibility-provider.js'
@@ -15,9 +17,88 @@ import { InMemoryOohAssetRepository } from '../../repositories/in-memory/in-memo
 import { InMemoryRegionRepository } from '../../repositories/in-memory/in-memory-region-repository.js'
 import { NotFoundError } from '../../utils/application-error.js'
 import { GetLocationAlertService } from '../alerts/get-location-alert-service.js'
+import { PreparePointService } from '../points/prepare-point-service.js'
 import { GetPlayerSceneService } from './get-player-scene-service.js'
 
-function createDeps(options?: { failOverpass?: boolean; failGeoSampa?: boolean }) {
+const PAULISTA_ROADS: RoadSegment[] = [
+  {
+    osmId: '9001',
+    streetName: 'Avenida Paulista',
+    highway: 'primary',
+    coordinates: [
+      [-46.658, -23.562],
+      [-46.655, -23.561],
+    ],
+  },
+  {
+    osmId: '9002',
+    streetName: 'Rua Augusta',
+    highway: 'secondary',
+    coordinates: [
+      [-46.662, -23.558],
+      [-46.66, -23.556],
+    ],
+  },
+]
+
+const MANCHA_25: FloodSusceptibilityPolygon = {
+  id: 'mancha.1',
+  layerName: 'geoportal:mancha_inundacao_25',
+  geometry: {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [-46.6585, -23.5625],
+        [-46.6545, -23.5625],
+        [-46.6545, -23.5605],
+        [-46.6585, -23.5605],
+        [-46.6585, -23.5625],
+      ],
+    ],
+  },
+}
+
+function floodCellsProvider(cells: FloodSusceptibilityPolygon[]): FloodCellsProvider {
+  return {
+    providerName: 'geosampa-wfs',
+    getFloodCells: vi.fn(async (_bbox, returnPeriodYears): Promise<FloodCellsResult> => {
+      const matching =
+        returnPeriodYears === 25 ? cells.map((cell) => ({ ...cell, returnPeriodYears })) : []
+      return {
+        layerName: `geoportal:mancha_inundacao_${returnPeriodYears}`,
+        returnPeriodYears,
+        status: 'completo',
+        numberMatched: matching.length,
+        cells: matching,
+        pagesFetched: 1,
+        pagesFailed: 0,
+        errorMessage: null,
+      }
+    }),
+  }
+}
+
+/** Preparação que sempre falha (força o caminho rápido do clique livre). */
+function failingPreparation(roadGeometryProvider: RoadGeometryProvider): PreparePointService {
+  return new PreparePointService({
+    roadGeometryProvider: {
+      ...roadGeometryProvider,
+      getNamedRoadsInBbox: vi.fn(async (): Promise<RoadSegment[]> => {
+        throw new Error('Overpass timeout')
+      }),
+    },
+    floodCellsProvider: floodCellsProvider([]),
+  })
+}
+
+function createDeps(options?: {
+  failOverpass?: boolean
+  failGeoSampa?: boolean
+  /** Preparação que não termina dentro da espera do clique (segue em segundo plano). */
+  slowPreparation?: boolean
+  /** Sem células de mancha na preparação. */
+  withoutFloodCells?: boolean
+}) {
   const cache = new MemoryCache()
 
   const forecastProvider: ForecastProvider = {
@@ -85,26 +166,14 @@ function createDeps(options?: { failOverpass?: boolean; failGeoSampa?: boolean }
       ? vi.fn(async (): Promise<RoadSegment[]> => {
           throw new Error('Overpass timeout')
         })
-      : vi.fn(async (): Promise<RoadSegment[]> => [
-          {
-            osmId: '9001',
-            streetName: 'Avenida Paulista',
-            highway: 'primary',
-            coordinates: [
-              [-46.658, -23.562],
-              [-46.655, -23.561],
-            ],
-          },
-          {
-            osmId: '9002',
-            streetName: 'Rua Augusta',
-            highway: 'secondary',
-            coordinates: [
-              [-46.662, -23.558],
-              [-46.66, -23.556],
-            ],
-          },
-        ]),
+      : vi.fn(async (): Promise<RoadSegment[]> => PAULISTA_ROADS),
+    getNamedRoadsInBbox: options?.failOverpass
+      ? vi.fn(async (): Promise<RoadSegment[]> => {
+          throw new Error('Overpass timeout')
+        })
+      : options?.slowPreparation
+        ? vi.fn(() => new Promise<RoadSegment[]>(() => {}))
+        : vi.fn(async (): Promise<RoadSegment[]> => PAULISTA_ROADS),
   }
 
   const floodSusceptibilityProvider: FloodSusceptibilityProvider = {
@@ -113,25 +182,9 @@ function createDeps(options?: { failOverpass?: boolean; failGeoSampa?: boolean }
       ? vi.fn(async (): Promise<FloodSusceptibilityPolygon[]> => {
           throw new Error('GeoSampa WFS offline')
         })
-      : vi.fn(async (): Promise<FloodSusceptibilityPolygon[]> => [
-          {
-            id: 'mancha.1',
-            layerName: 'geoportal:mancha_inundacao_25',
-            geometry: {
-              type: 'Polygon',
-              coordinates: [
-                [
-                  [-46.6585, -23.5625],
-                  [-46.6545, -23.5625],
-                  [-46.6545, -23.5605],
-                  [-46.6585, -23.5605],
-                  [-46.6585, -23.5625],
-                ],
-              ],
-            },
-          },
-        ]),
+      : vi.fn(async (): Promise<FloodSusceptibilityPolygon[]> => [MANCHA_25]),
   }
+  const cellsProvider = floodCellsProvider(options?.withoutFloodCells ? [] : [MANCHA_25])
 
   const getLocationAlertService = new GetLocationAlertService({
     regionRepository: new InMemoryRegionRepository(),
@@ -149,16 +202,22 @@ function createDeps(options?: { failOverpass?: boolean; failGeoSampa?: boolean }
       getLocationAlertService,
       roadGeometryProvider,
       floodSusceptibilityProvider,
+      preparePointService: new PreparePointService({
+        roadGeometryProvider,
+        floodCellsProvider: cellsProvider,
+      }),
+      clickPreparationWaitMs: 50,
       cache,
     }),
     roadGeometryProvider,
     floodSusceptibilityProvider,
+    cellsProvider,
   }
 }
 
 describe('GetPlayerSceneService', () => {
-  it('resolve ativo curado com snapshot OSM, matching CGE-SP por alias e nome editorial do corredor', async () => {
-    const { service, roadGeometryProvider } = createDeps()
+  it('resolve ativo curado com a preparação guardada, matching CGE-SP por alias e nome editorial do corredor', async () => {
+    const { service, roadGeometryProvider, floodSusceptibilityProvider } = createDeps()
 
     const scene = await service.execute({
       assetId: 'av-radial-leste',
@@ -170,15 +229,24 @@ describe('GetPlayerSceneService', () => {
     expect(scene.targetKind).toBe('asset')
     expect(scene.editorial.corridorName).toBe('Av. Radial Leste')
     expect(scene.editorial.telemetryModeLabel).toBe('REPLAY • 16/01/2026 18:15')
-    expect(scene.sources.roadGeometry).toEqual({
-      provider: 'osm-curated-snapshot',
+    expect(scene.sources.roadGeometry).toMatchObject({
+      provider: 'ponto-preparado',
       status: 'ok',
       cached: true,
-      stale: false,
-      fetchedAt: null,
       error: null,
     })
+    expect(scene.sources.floodSusceptibility).toMatchObject({
+      provider: 'geosampa-snapshot',
+      status: 'ok',
+    })
+    expect(scene.preparation.status).toBe('pronta')
+    expect(scene.preparation.targetCorridor?.selection).toBe('manual')
+    expect(scene.preparation.evaluatedSegmentsCount).toBeGreaterThan(scene.roads.features.length)
+    expect(scene.roads.features.every((feature) => feature.properties.segmentId)).toBe(true)
+    // A parte fixa vem do armazenamento: nem Overpass nem GeoSampa ao vivo.
     expect(roadGeometryProvider.getNearbyRoads).not.toHaveBeenCalled()
+    expect(roadGeometryProvider.getNamedRoadsInBbox).not.toHaveBeenCalled()
+    expect(floodSusceptibilityProvider.getFloodZones).not.toHaveBeenCalled()
     expect(scene.roads.features.length).toBeGreaterThan(0)
     expect(
       scene.roads.features.some(
@@ -195,8 +263,8 @@ describe('GetPlayerSceneService', () => {
     await expect(service.execute({ assetId: 'ativo-inexistente' })).rejects.toThrow(NotFoundError)
   })
 
-  it('resolve coordenadas na Capital SP via Overpass e marca GeoSampa como skipped fora da Capital SP', async () => {
-    const { service, floodSusceptibilityProvider } = createDeps()
+  it('prepara o clique livre pelo serviço único e marca GeoSampa como skipped fora da Capital SP', async () => {
+    const { service, floodSusceptibilityProvider, cellsProvider } = createDeps()
 
     const spScene = await service.execute({
       lat: -23.5615,
@@ -206,12 +274,24 @@ describe('GetPlayerSceneService', () => {
     expect(spScene.targetKind).toBe('coordinates')
     expect(spScene.assetId).toBeNull()
     expect(spScene.editorial.corridorName).toBe('Avenida Paulista')
-    expect(spScene.sources.roadGeometry.provider).toBe('overpass')
+    expect(spScene.preparation.status).toBe('pronta')
+    expect(spScene.preparation.targetCorridor).toMatchObject({
+      corridorName: 'Avenida Paulista',
+      selection: 'automatico',
+    })
+    expect(spScene.sources.roadGeometry.provider).toBe('ponto-preparado')
     expect(spScene.sources.roadGeometry.status).toBe('ok')
     expect(spScene.sources.floodSusceptibility.status).toBe('ok')
-    expect(spScene.geoSampaZonesCount).toBe(1)
-    expect(spScene.roads.features[0].properties.isPrimaryCorridor).toBe(true)
-    expect(spScene.roads.features[0].properties.inGeoSampaZone).toBe(true)
+    expect(spScene.geoSampaZonesCount).toBeGreaterThan(0)
+    const paulista = spScene.roads.features.filter(
+      (feature) => feature.properties.streetName === 'Avenida Paulista',
+    )
+    expect(paulista.length).toBeGreaterThan(0)
+    expect(paulista.every((feature) => feature.properties.role === 'alvo')).toBe(true)
+    expect(paulista.some((feature) => feature.properties.inGeoSampaZone)).toBe(true)
+    expect(paulista.some((feature) => feature.properties.susceptibility?.grade === 'moderado')).toBe(
+      true,
+    )
 
     // Campinas (fora da Capital SP) -> GeoSampa skipped
     const campinasScene = await service.execute({
@@ -220,7 +300,46 @@ describe('GetPlayerSceneService', () => {
     })
     expect(campinasScene.sources.floodSusceptibility.status).toBe('skipped')
     expect(campinasScene.geoSampaZonesCount).toBe(0)
-    expect(floodSusceptibilityProvider.getFloodZones).toHaveBeenCalledTimes(1)
+    // Manchas por células paginadas só na Capital (3 períodos); nunca a consulta truncada ao vivo.
+    expect(cellsProvider.getFloodCells).toHaveBeenCalledTimes(3)
+    expect(floodSusceptibilityProvider.getFloodZones).not.toHaveBeenCalled()
+  })
+
+  it('responde com a consulta rápida enquanto a preparação do clique segue em segundo plano', async () => {
+    const { service, roadGeometryProvider } = createDeps({ slowPreparation: true })
+
+    const scene = await service.execute({ lat: -23.5615, lon: -46.6565 })
+
+    expect(scene.preparation.status).toBe('em_andamento')
+    expect(scene.preparation.targetCorridor).toBeNull()
+    expect(scene.sources.roadGeometry.provider).toBe('overpass')
+    expect(scene.editorial.corridorName).toBe('Avenida Paulista')
+    expect(roadGeometryProvider.getNearbyRoads).toHaveBeenCalledTimes(1)
+    expect(roadGeometryProvider.getNamedRoadsInBbox).toHaveBeenCalledTimes(1)
+  })
+
+  it('o grau da suscetibilidade não muda o nível da cena (C4)', async () => {
+    const graded = await createDeps().service.execute({ lat: -23.5615, lon: -46.6565 })
+    const plain = await createDeps({ withoutFloodCells: true }).service.execute({
+      lat: -23.5615,
+      lon: -46.6565,
+    })
+
+    expect(graded.geoSampaZonesCount).toBeGreaterThan(0)
+    expect(plain.geoSampaZonesCount).toBe(0)
+    expect(graded.decision.severityLevel).toBe(plain.decision.severityLevel)
+    expect(graded.decision.riskScore).toBe(plain.decision.riskScore)
+    const intensities = (scene: typeof graded) =>
+      new Map(
+        scene.roads.features.map((feature) => [
+          feature.properties.segmentId,
+          feature.properties.riskIntensity,
+        ]),
+      )
+    const plainIntensities = intensities(plain)
+    for (const [segmentId, riskIntensity] of intensities(graded)) {
+      expect(plainIntensities.get(segmentId) ?? 0).toBe(riskIntensity)
+    }
   })
 
   it('degrada graciosamente quando Overpass e GeoSampa falham em clique livre', async () => {
@@ -244,6 +363,7 @@ describe('GetPlayerSceneService', () => {
     const cache = new MemoryCache()
     const roadGeometryProvider: RoadGeometryProvider = {
       providerName: 'overpass',
+      getNamedRoadsInBbox: vi.fn(async () => []),
       getNearbyRoads: vi.fn(async (): Promise<RoadSegment[]> => [
         {
           osmId: '8001',
@@ -305,6 +425,7 @@ describe('GetPlayerSceneService', () => {
         providerName: 'geosampa-wfs',
         getFloodZones: vi.fn(async () => []),
       },
+      preparePointService: failingPreparation(roadGeometryProvider),
       cache,
     })
 
@@ -319,6 +440,7 @@ describe('GetPlayerSceneService', () => {
     const cache = new MemoryCache(() => nowMs)
     const roadGeometryProvider: RoadGeometryProvider = {
       providerName: 'overpass',
+      getNamedRoadsInBbox: vi.fn(async () => []),
       getNearbyRoads: vi
         .fn()
         .mockRejectedValueOnce(new Error('Overpass timeout'))
@@ -371,6 +493,7 @@ describe('GetPlayerSceneService', () => {
       getLocationAlertService: alertService,
       roadGeometryProvider,
       floodSusceptibilityProvider,
+      preparePointService: failingPreparation(roadGeometryProvider),
       cache,
       overpassCooldownMs: 30_000,
       nowFn: () => nowMs,
