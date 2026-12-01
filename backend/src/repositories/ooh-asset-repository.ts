@@ -119,3 +119,47 @@ export interface OohAssetRepository {
   listAll(): Promise<OohAsset[]>
   findById(id: string): Promise<OohAsset | null>
 }
+
+/** Status de revisão de um ponto; `arquivado` é a exclusão lógica (B-38). */
+export type OohPointStatus = 'rascunho' | 'revisado' | 'publicado' | 'arquivado'
+
+/** Origem do ponto: catálogo curado, salvo pela tela ou importado da planilha. */
+export type OohPointOrigin = 'curado' | 'tela' | 'importado'
+
+/** Dados de cadastro do ponto (fora da revisão: status, origem, campanha e versão corrente). */
+export interface OohPointRecord {
+  id: string
+  name: string
+  status: OohPointStatus
+  origin: OohPointOrigin
+  campaign: string | null
+  currentRevision: number
+  createdAt: string
+  updatedAt: string
+  archivedAt: string | null
+}
+
+/**
+ * Escrita dos pontos na camada de armazenamento (B-38). Leituras de `OohAssetRepository` nunca
+ * devolvem pontos arquivados.
+ */
+export interface OohPointRepository extends OohAssetRepository {
+  findRecord(id: string): Promise<OohPointRecord | null>
+  listRecords(): Promise<OohPointRecord[]>
+  /** Cria o ponto como rascunho, revisão 1. */
+  createDraft(input: {
+    asset: OohAsset
+    origin: OohPointOrigin
+    campaign: string | null
+    method: string
+  }): Promise<OohPointRecord>
+  /** Grava uma nova revisão e a torna corrente (nome e campanha seguem a revisão). */
+  addRevision(input: {
+    id: string
+    asset: OohAsset
+    campaign: string | null
+    method: string
+  }): Promise<OohPointRecord>
+  /** Exclusão lógica: some das listas e da cena, mas o histórico fica. */
+  archive(id: string): Promise<OohPointRecord>
+}

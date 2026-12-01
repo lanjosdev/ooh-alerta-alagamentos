@@ -149,4 +149,47 @@ describe('SqliteOohAssetRepository (B-37, B-32)', () => {
 
     expect((await repository.findById('marginal-pinheiros'))?.name).toBe('Revisão 3')
   })
+
+  it('cria rascunho da tela, grava nova revisão e arquiva sem apagar o histórico (B-38)', async () => {
+    const repository = new SqliteOohAssetRepository(db, () => new Date('2026-12-01T12:00:00.000Z'))
+    const base = await repository.findById('marginal-pinheiros')
+    if (!base) {
+      throw new Error('ponto semeado ausente')
+    }
+    const asset = { ...base, id: 'ponto-da-tela-abc123', name: 'Ponto da tela' }
+
+    const created = await repository.createDraft({
+      asset,
+      origin: 'tela',
+      campaign: 'Verão',
+      method: 'teste',
+    })
+    expect(created).toMatchObject({
+      id: 'ponto-da-tela-abc123',
+      status: 'rascunho',
+      origin: 'tela',
+      campaign: 'Verão',
+      currentRevision: 1,
+      archivedAt: null,
+    })
+    expect(await repository.listAll()).toHaveLength(8)
+
+    const revised = await repository.addRevision({
+      id: asset.id,
+      asset: { ...asset, name: 'Renomeado' },
+      campaign: null,
+      method: 'teste',
+    })
+    expect(revised).toMatchObject({ name: 'Renomeado', campaign: null, currentRevision: 2 })
+    expect((await repository.findById(asset.id))?.name).toBe('Renomeado')
+
+    const archived = await repository.archive(asset.id)
+    expect(archived).toMatchObject({ status: 'arquivado', archivedAt: '2026-12-01T12:00:00.000Z' })
+    expect(await repository.findById(asset.id)).toBeNull()
+    expect(await repository.listAll()).toHaveLength(7)
+    expect((await repository.listRecords()).some((record) => record.id === asset.id)).toBe(false)
+    expect(
+      db.prepare('SELECT COUNT(*) AS total FROM ooh_point_revisions WHERE point_id = ?').get(asset.id),
+    ).toEqual({ total: 2 })
+  })
 })
