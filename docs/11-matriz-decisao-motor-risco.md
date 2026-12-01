@@ -220,7 +220,7 @@ O que explica a mudança:
 - **O replay ainda não mede B-02, B-03 nem B-46/B-47**, porque não tem INMET nem estações. Esses itens têm testes unitários e entram na medição quando o coletor tiver dias de chuva com avisos e leituras.
 
 **Etapa 2 — trechos e proximidade (01/12/2026).** Os pontos passam a ter os trechos do conjunto avaliado (B-12, B-32), com papel (alvo ou vizinho) e distância até o ponto. Isso muda a regra provisória de proximidade, que antes casava a ocorrência com as **2 a 5 vias curadas** de cada ponto:
-- **Nova regra (motor e Y das métricas, a mesma função `collectProximityStreetNames`):** a ocorrência do CGE é próxima quando casa pelo nome com o **corredor alvo**, com uma via que tem **algum trecho a até R** do ponto ou com um apelido do ponto, **na mesma zona do CGE**. Só os trechos dessa proximidade acendem a mancha de água.
+- **Nova regra (motor e Y das métricas, a mesma função `collectProximityStreetNames`):** a ocorrência do CGE é próxima quando casa pelo nome com o **corredor alvo**, com uma via que tem **algum trecho a até R** do ponto ou com um apelido do ponto, **na mesma zona do CGE**. Na peça, a mancha de água acende só nos trechos a até 300 m do ponto, seja da via alvo ou vizinha. Sem a posição da ocorrência (B-14), pintar a via alvo até a borda do quadro faria dois pontos vizinhos mostrarem manchas diferentes para a mesma ocorrência (D11). Ajuste de 01/12/2026, depois de conferir o ponto da Radial Leste e cliques ao lado dele; não muda o nível da cena nem os cenários.
 - **Calibração de R** (`npm run scenarios:calibrate-proximity`, motor e Y juntos):
 
 | R | Ocorrências | Acertos | Perdidos | Falsos alarmes | Episódios | Passos em ATENÇÃO+ | Cansaço |
