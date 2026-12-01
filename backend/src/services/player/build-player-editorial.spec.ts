@@ -257,4 +257,31 @@ describe('buildPlayerEditorial', () => {
     expect(confirmed.headline).toBe('ALAGAMENTO REGISTRADO')
     expect(confirmed.statusNote).toBe('Alagamento em AV SANTO AMARO. Redobre a atenção no corredor.')
   })
+
+  it('sem vias carregadas, não afirma "sem alagamentos" e avisa nos demais níveis (B-10)', () => {
+    const sources = {
+      forecast: okStatus('open-meteo'),
+      officialAlerts: okStatus('inmet'),
+      floodingMonitor: okStatus('cge-sp'),
+      roadGeometry: { ...okStatus('overpass'), status: 'error' as const, error: 'HTTP 504' },
+      floodSusceptibility: okStatus('geosampa-wfs'),
+    }
+    const normal = buildPlayerEditorial({
+      decision: makeDecision({ severityLevel: 0 }),
+      hasGeoSampaData: false,
+      roadDataUnavailable: true,
+      sources,
+    })
+    expect(normal.headline).toBe('VIAS INDISPONÍVEIS NO MOMENTO')
+    expect(normal.riskWindowLabel).toBe('Alagamentos nas vias não verificados')
+
+    const attention = buildPlayerEditorial({
+      decision: makeDecision({ severityLevel: 1 }),
+      hasGeoSampaData: false,
+      roadDataUnavailable: true,
+      sources,
+    })
+    expect(attention.headline).toBe('ATENÇÃO PARA CHUVA FORTE')
+    expect(attention.statusNote).toContain('Vias do local indisponíveis')
+  })
 })

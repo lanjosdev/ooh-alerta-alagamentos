@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
-import { seedCuratedPointsV1 } from './seeds/curated-points-seed.js'
+import { seedCuratedPointsV1, seedCuratedPointsV2 } from './seeds/curated-points-seed.js'
 
 export interface StorageMigration {
   version: number
@@ -192,6 +192,13 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
       );
     `,
     seed: seedCuratedPointsV1,
+  },
+  {
+    // Revisão 2 dos 7 pontos curados (B-32): trechos, via alvo e suscetibilidade do serviço único.
+    version: 4,
+    name: 'pontos-curados-revisao-2',
+    sql: '',
+    seed: seedCuratedPointsV2,
   },
 ]
 

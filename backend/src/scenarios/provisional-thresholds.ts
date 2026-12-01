@@ -24,12 +24,13 @@ export const PROVISIONAL_SCENARIO_THRESHOLDS = {
 export type ScenarioThresholds = typeof PROVISIONAL_SCENARIO_THRESHOLDS
 
 /**
- * Y provisório — "ocorrência próxima do ponto": até o B-14 posicionar as ocorrências por trecho,
- * vale a ocorrência do CGE cuja via casa com uma das vias curadas da cena (alvo ou vizinha) ou
- * com um apelido do ponto, **na mesma zona do CGE** do ponto. Não há distância porque o CGE não
- * traz coordenadas.
+ * Y provisório — "ocorrência próxima do ponto" (etapa 2): até o B-14 posicionar as ocorrências por
+ * trecho, vale a ocorrência do CGE cuja via casa com o **corredor alvo**, com uma via que tem algum
+ * trecho a até `PROVISIONAL_PROXIMITY_RADIUS_METERS` (300 m) do ponto ou com um apelido do ponto,
+ * **na mesma zona do CGE**. A distância é a do trecho de via, não a da ocorrência (o CGE não traz
+ * coordenadas). É a mesma regra do motor (`collectProximityStreetNames`).
  */
-export const PROVISIONAL_PROXIMITY_RULE = 'via-curada-ou-apelido-na-mesma-zona-cge' as const
+export const PROVISIONAL_PROXIMITY_RULE = 'alvo-ou-via-a-300m-ou-apelido-na-mesma-zona-cge' as const
 
 /**
  * Pontos em que a ausência de ocorrência conta como falso alarme ("só onde o CGE monitora").

@@ -7,6 +7,8 @@ import type {
   StationRainfall,
 } from './providers/flooding-monitor-provider.js'
 import type {
+  FloodCellsProvider,
+  FloodCellsResult,
   FloodSusceptibilityPolygon,
   FloodSusceptibilityProvider,
 } from './providers/flood-susceptibility-provider.js'
@@ -127,19 +129,21 @@ function createDeterministicProviders() {
     ),
   }
 
+  const paulistaRoads: RoadSegment[] = [
+    {
+      osmId: '9901',
+      streetName: 'Avenida Paulista',
+      highway: 'primary',
+      coordinates: [
+        [-46.658, -23.562],
+        [-46.654, -23.56],
+      ],
+    },
+  ]
   const roadGeometryProvider: RoadGeometryProvider = {
     providerName: 'overpass',
-    getNearbyRoads: vi.fn(async (): Promise<RoadSegment[]> => [
-      {
-        osmId: '9901',
-        streetName: 'Avenida Paulista',
-        highway: 'primary',
-        coordinates: [
-          [-46.658, -23.562],
-          [-46.654, -23.56],
-        ],
-      },
-    ]),
+    getNearbyRoads: vi.fn(async (): Promise<RoadSegment[]> => paulistaRoads),
+    getNamedRoadsInBbox: vi.fn(async (): Promise<RoadSegment[]> => paulistaRoads),
   }
 
   const floodSusceptibilityProvider: FloodSusceptibilityProvider = {
@@ -180,12 +184,32 @@ function createDeterministicProviders() {
     ]),
   }
 
+  // Células paginadas (B-11) para o serviço de preparação: a mesma mancha, como 25 anos.
+  const floodCellsProvider: FloodCellsProvider = {
+    providerName: 'geosampa-wfs',
+    getFloodCells: vi.fn(async (_bbox, returnPeriodYears): Promise<FloodCellsResult> => {
+      const zones = returnPeriodYears === 25 ? await floodSusceptibilityProvider.getFloodZones(0, 0) : []
+      const cells = zones.map((zone) => ({ ...zone, returnPeriodYears }))
+      return {
+        layerName: `geoportal:mancha_inundacao_${returnPeriodYears}`,
+        returnPeriodYears,
+        status: 'completo',
+        numberMatched: cells.length,
+        cells,
+        pagesFetched: 1,
+        pagesFailed: 0,
+        errorMessage: null,
+      }
+    }),
+  }
+
   return {
     forecastProvider,
     officialAlertsProvider,
     floodingMonitorProvider,
     roadGeometryProvider,
     floodSusceptibilityProvider,
+    floodCellsProvider,
     geocodingProvider,
   }
 }
@@ -645,11 +669,18 @@ describe('Player DOOH (/v1/player/* — Integração Offline)', () => {
         },
       },
       sources: {
-        roadGeometry: { provider: 'osm-curated-snapshot', status: 'ok' },
-        floodSusceptibility: { provider: 'geosampa-wfs', status: 'ok' },
+        roadGeometry: { provider: 'ponto-preparado', status: 'ok' },
+        floodSusceptibility: { provider: 'geosampa-snapshot', status: 'ok' },
       },
+      preparation: { status: 'pronta', targetCorridor: { selection: 'manual' } },
     })
     expect(assetScene.json().data.roads.features.length).toBeGreaterThan(0)
+    expect(assetScene.json().data.roads.features[0].properties).toMatchObject({
+      segmentId: expect.any(String),
+      role: expect.stringMatching(/^(alvo|vizinho)$/),
+      distanceMeters: expect.any(Number),
+      inFrame: expect.any(Boolean),
+    })
 
     const coordScene = await app.inject({
       method: 'GET',
@@ -660,9 +691,19 @@ describe('Player DOOH (/v1/player/* — Integração Offline)', () => {
       assetId: null,
       targetKind: 'coordinates',
       sources: {
-        roadGeometry: { provider: 'overpass', status: 'ok' },
-        floodSusceptibility: { provider: 'geosampa-wfs', status: 'ok' },
+        roadGeometry: { provider: 'ponto-preparado', status: 'ok' },
+        floodSusceptibility: { provider: 'geosampa-snapshot', status: 'ok' },
       },
+      preparation: {
+        status: 'pronta',
+        targetCorridor: { corridorName: 'Avenida Paulista', selection: 'automatico' },
+      },
+    })
+    expect(coordScene.json().data.roads.features[0].properties).toMatchObject({
+      streetName: 'Avenida Paulista',
+      role: 'alvo',
+      inGeoSampaZone: true,
+      susceptibility: { grade: 'moderado' },
     })
 
     const notFound = await app.inject({
@@ -687,6 +728,9 @@ describe('Player DOOH (/v1/player/* — Integração Offline)', () => {
   it('GET /v1/player/scene retorna HTTP 200 degradado com roads.features=[] quando Overpass falha totalmente', async () => {
     const stubs = createDeterministicProviders()
     vi.mocked(stubs.roadGeometryProvider.getNearbyRoads).mockRejectedValue(
+      new Error('Todos os mirrors Overpass falharam (502)'),
+    )
+    vi.mocked(stubs.roadGeometryProvider.getNamedRoadsInBbox).mockRejectedValue(
       new Error('Todos os mirrors Overpass falharam (502)'),
     )
 

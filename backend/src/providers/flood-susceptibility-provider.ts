@@ -53,6 +53,15 @@ export interface FloodCellsResult {
   errorMessage: string | null
 }
 
+/** Leitura completa (paginada) das células das manchas modeladas por bbox (B-11). */
+export interface FloodCellsProvider {
+  readonly providerName: string
+  getFloodCells(
+    bbox: GeoBoundingBox,
+    returnPeriodYears: FloodReturnPeriodYears,
+  ): Promise<FloodCellsResult>
+}
+
 export interface FloodSusceptibilityProvider {
   readonly providerName: string
   getFloodZones(

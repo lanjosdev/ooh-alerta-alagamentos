@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { pointToLineDistanceMeters, pointToSegmentDistanceMeters } from './geometry.js'
+import {
+  clipPolylineToRect,
+  pointToLineDistanceMeters,
+  pointToSegmentDistanceMeters,
+  polylineLengthMeters,
+  splitPolylineEvenly,
+} from './geometry.js'
 import { getDistanceInMeters } from './location.js'
 
 const LAT = -23.56
@@ -35,5 +41,68 @@ describe('pointToLineDistanceMeters', () => {
   it('trata linha de um ponto e linha vazia', () => {
     expect(pointToLineDistanceMeters(LAT, LON, [[LON, LAT]])).toBe(0)
     expect(pointToLineDistanceMeters(LAT, LON, [])).toBe(Number.POSITIVE_INFINITY)
+  })
+})
+
+describe('clipPolylineToRect e splitPolylineEvenly', () => {
+  const rect = { minX: 0, maxX: 10, minY: 0, maxY: 10 }
+
+  it('corta na borda e separa as partes quando a linha sai e volta', () => {
+    const parts = clipPolylineToRect(
+      [
+        { x: -5, y: 5 },
+        { x: 5, y: 5 },
+        { x: 5, y: 15 },
+        { x: 8, y: 15 },
+        { x: 8, y: 5 },
+      ],
+      rect,
+    )
+    expect(parts).toEqual([
+      [
+        { x: 0, y: 5 },
+        { x: 5, y: 5 },
+        { x: 5, y: 10 },
+      ],
+      [
+        { x: 8, y: 10 },
+        { x: 8, y: 5 },
+      ],
+    ])
+  })
+
+  it('descarta linhas fora do retângulo', () => {
+    expect(
+      clipPolylineToRect(
+        [
+          { x: 20, y: 20 },
+          { x: 30, y: 30 },
+        ],
+        rect,
+      ),
+    ).toEqual([])
+  })
+
+  it('divide em partes iguais de até o comprimento máximo', () => {
+    const pieces = splitPolylineEvenly(
+      [
+        { x: 0, y: 0 },
+        { x: 600, y: 0 },
+      ],
+      250,
+    )
+    expect(pieces).toHaveLength(3)
+    for (const piece of pieces) {
+      expect(polylineLengthMeters(piece)).toBeCloseTo(200, 6)
+    }
+    expect(
+      splitPolylineEvenly(
+        [
+          { x: 0, y: 0 },
+          { x: 80, y: 0 },
+        ],
+        250,
+      ),
+    ).toHaveLength(1)
   })
 })

@@ -319,4 +319,62 @@ describe('MonitoringPage unified 2-route dashboard', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText('São Paulo — próximo a Mooca')).not.toBeInTheDocument()
   })
+
+  it('keeps the generic name when road geometry failed, so the clicked street is not shown as verified (B-10)', async () => {
+    vi.mocked(sourcesService.getHealth).mockResolvedValue(mockHealthDataDisabled)
+    vi.mocked(sourcesService.getSourcesStatus).mockResolvedValue(mockSourcesStatus)
+    vi.mocked(alertsService.getCityOverview).mockResolvedValue(mockCityOverview)
+    vi.mocked(playerService.getAssets).mockResolvedValue(mockPlayerAssetsData)
+
+    const roadsUnavailableScene = {
+      ...mockPlayerSceneCoordinates,
+      decision: {
+        ...mockPlayerSceneCoordinates.decision,
+        location: {
+          ...mockPlayerSceneCoordinates.decision.location,
+          name: 'São Paulo — próximo a Mooca',
+        },
+      },
+      editorial: {
+        ...mockPlayerSceneCoordinates.editorial,
+        corridorName: 'São Paulo — próximo a Mooca',
+        headline: 'VIAS INDISPONÍVEIS NO MOMENTO',
+      },
+      roads: { type: 'FeatureCollection' as const, features: [] },
+      sources: {
+        ...mockPlayerSceneCoordinates.sources,
+        roadGeometry: {
+          ...mockPlayerSceneCoordinates.sources.roadGeometry,
+          status: 'error' as const,
+          error: 'Overpass respondeu HTTP 504',
+        },
+      },
+    }
+
+    vi.mocked(playerService.getScene)
+      .mockResolvedValueOnce(mockPlayerSceneCritical)
+      .mockResolvedValueOnce(roadsUnavailableScene)
+
+    renderMonitoringPage()
+
+    expect(
+      await screen.findByLabelText(/Peça DOOH 9:16 — Av. Jornalista Roberto Marinho/i),
+    ).toBeInTheDocument()
+
+    const map = maplibreMockState.maps[0]
+    map.queryRenderedFeatures.mockReturnValueOnce([
+      {
+        layer: { id: 'highway-name-major' },
+        sourceLayer: 'transportation_name',
+        properties: { name: 'Rua Padre Adelino' },
+      },
+    ])
+
+    maplibreMockState.triggerMapClick({ lng: -46.585, lat: -23.544 }, { x: 120, y: 140 })
+
+    expect(
+      await screen.findByLabelText(/Peça DOOH 9:16 — São Paulo — próximo a Mooca/i),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Peça DOOH 9:16 — Rua Padre Adelino/i)).not.toBeInTheDocument()
+  })
 })

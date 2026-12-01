@@ -83,8 +83,14 @@ export function MonitoringPage() {
 
     const isGenericCorridorName =
       sceneQuery.data.editorial.corridorName === sceneQuery.data.decision.location.name
+    // Sem vias carregadas a cena não analisou nenhuma via (B-10): o rótulo do mapa faria parecer
+    // que a via clicada foi verificada.
+    const roadsUnavailable =
+      sceneQuery.data.sources.roadGeometry.status === 'error' &&
+      sceneQuery.data.roads.features.length === 0
 
     if (
+      !roadsUnavailable &&
       !sceneQuery.isPlaceholderData &&
       sceneQuery.data.targetKind === 'coordinates' &&
       isGenericCorridorName &&

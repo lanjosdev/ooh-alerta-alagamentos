@@ -59,6 +59,44 @@ export interface RoadFloodFeatureProperties {
   matchedCgeImpassable: boolean
   inGeoSampaZone: boolean
   riskIntensity: number
+  /** Campos dos trechos preparados pelo serviço único do backend (B-32, etapa 2). */
+  segmentId?: string
+  role?: 'alvo' | 'vizinho'
+  distanceMeters?: number
+  inFrame?: boolean
+  susceptibility?: SegmentSusceptibility | null
+}
+
+/** Suscetibilidade GeoSampa graduada do trecho (B-21); o desenho por grau vem na etapa 5. */
+export interface SegmentSusceptibility {
+  grade: 'alto' | 'moderado'
+  returnPeriods: Array<{
+    returnPeriodYears: 5 | 25 | 100
+    extentMeters: number
+    fraction: number
+    maxDepthMeters: number | null
+    coarse: boolean
+  }>
+  maxDepthMeters: number | null
+  lowStretches: { type: 'MultiLineString'; coordinates: Array<Array<[number, number]>> } | null
+  lowStretchesReturnPeriodYears: 5 | 25 | 100 | null
+}
+
+/** Parte fixa da cena (docs/09 §5.2): quadro, área avaliada e via alvo. */
+export interface ScenePreparationSummary {
+  status: 'pronta' | 'em_andamento' | 'indisponivel'
+  frameRings: Array<Array<[number, number]>> | null
+  evaluatedAreaRings: Array<Array<[number, number]>> | null
+  targetCorridor: {
+    corridorName: string | null
+    corridorKeys: string[]
+    distanceMeters: number | null
+    confidence: 'ok' | 'incerto' | 'sem_via'
+    selection: 'automatico' | 'manual'
+    candidates: Array<{ corridorName: string; corridorKey: string; distanceMeters: number }>
+  } | null
+  evaluatedSegmentsCount: number
+  preparedAt: string | null
 }
 
 export interface RoadFloodFeature {
@@ -93,7 +131,10 @@ export interface PlayerSceneData {
   editorial: PlayerEditorialContent
   camera: PlayerCamera
   roads: RoadFloodFeatureCollection
+  /** Ponto preparado: trechos em mancha modelada; dados antigos: manchas lidas ao vivo. */
   geoSampaZonesCount: number
+  /** Opcional para aceitar respostas anteriores à etapa 2. */
+  preparation?: ScenePreparationSummary
   sources: {
     forecast: SourceExecutionStatus
     officialAlerts: SourceExecutionStatus

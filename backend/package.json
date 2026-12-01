@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "tsx watch --use-system-ca src/server.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-build-assets.mjs",
     "start": "node --use-system-ca build/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -22,7 +22,9 @@
     "scenarios:record": "tsx --use-system-ca scripts/record-scenarios.ts",
     "scenarios:report": "tsx scripts/report-scenarios.ts",
     "cemaden:stations": "tsx --use-system-ca scripts/fetch-cemaden-stations.ts",
-    "geosampa:measure": "tsx --use-system-ca scripts/measure-geosampa.ts"
+    "geosampa:measure": "tsx --use-system-ca scripts/measure-geosampa.ts",
+    "points:prepare-curated": "tsx --use-system-ca scripts/prepare-curated-points.ts",
+    "scenarios:calibrate-proximity": "tsx scripts/calibrate-proximity.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",

@@ -24,7 +24,10 @@ import { MemoryCache } from './lib/cache.js'
 import { logger } from './lib/logger.js'
 import { errorHandler } from './middleware/error-handler.js'
 import { CgeSpFloodingProvider } from './providers/cge-sp/cge-sp-flooding-provider.js'
-import type { FloodSusceptibilityProvider } from './providers/flood-susceptibility-provider.js'
+import type {
+  FloodCellsProvider,
+  FloodSusceptibilityProvider,
+} from './providers/flood-susceptibility-provider.js'
 import type { FloodingMonitorProvider } from './providers/flooding-monitor-provider.js'
 import type { ForecastProvider } from './providers/forecast-provider.js'
 import type { GeocodingProvider } from './providers/geocoding-provider.js'
@@ -49,6 +52,7 @@ import { GetLocationAlertService } from './services/alerts/get-location-alert-se
 import { CityEvidenceRoutine } from './services/evidence/city-evidence-routine.js'
 import { EvidenceStabilityTracker } from './services/evidence/evidence-stability-tracker.js'
 import { GetSourcesStatusService } from './services/health/get-sources-status-service.js'
+import { PreparePointService } from './services/points/prepare-point-service.js'
 import { GetPlayerSceneService } from './services/player/get-player-scene-service.js'
 import { ListPlayerAssetsService } from './services/player/list-player-assets-service.js'
 import { SearchAddressService } from './services/player/search-address-service.js'
@@ -68,6 +72,9 @@ export interface AppDependencies {
   floodingMonitorProvider?: FloodingMonitorProvider
   roadGeometryProvider?: RoadGeometryProvider
   floodSusceptibilityProvider?: FloodSusceptibilityProvider
+  floodCellsProvider?: FloodCellsProvider
+  /** Serviço único de preparação de pontos (B-32); sem valor, usa as vias e manchas acima. */
+  preparePointService?: PreparePointService
   geocodingProvider?: GeocodingProvider
   cache?: MemoryCache
   enableSimulationParams?: boolean
@@ -108,6 +115,12 @@ export async function buildApp(dependencies: AppDependencies = {}) {
     dependencies.roadGeometryProvider ?? new OverpassRoadGeometryProvider()
   const floodSusceptibilityProvider =
     dependencies.floodSusceptibilityProvider ?? new GeoSampaWfsProvider()
+  // Células paginadas das manchas (B-11) para o serviço de preparação (B-32).
+  const floodCellsProvider =
+    dependencies.floodCellsProvider ??
+    (floodSusceptibilityProvider instanceof GeoSampaWfsProvider
+      ? floodSusceptibilityProvider
+      : new GeoSampaWfsProvider())
   const geocodingProvider = dependencies.geocodingProvider ?? new NominatimGeocodingProvider()
 
   cache.registerProvider(forecastProvider.providerName)
@@ -162,11 +175,15 @@ export async function buildApp(dependencies: AppDependencies = {}) {
     geocodingProvider,
     cache,
   })
+  const preparePointService =
+    dependencies.preparePointService ??
+    new PreparePointService({ roadGeometryProvider, floodCellsProvider })
   const getPlayerSceneService = new GetPlayerSceneService({
     oohAssetRepository,
     getLocationAlertService,
     roadGeometryProvider,
     floodSusceptibilityProvider,
+    preparePointService,
     cache,
   })
 

@@ -80,6 +80,8 @@ Se o projeto for aprovado, a lista de pontos OOH participantes será enviada pel
 
 As etapas 2 a 6 devem formar **um serviço único**. O **clique livre usa o mesmo serviço, sem a revisão humana**. Isso elimina por construção a diferença atual entre catálogo e clique livre (seção 6), que passa a ser apenas "revisado" × "automático".
 
+**Entregue (B-32, etapa 2, 01/12/2026):** `PreparePointService` (`backend/src/services/points/`) faz as etapas 2, 3, 4 (tabela global), 5 (manchas GeoSampa graduadas, estação e zona CGE) e 6 (câmera automática) para o catálogo, o clique livre e os pontos salvos. Os 7 curados foram preparados por ele com a câmera e a via alvo curadas (revisão 2, migração v4); o clique usa a câmera automática e a via alvo ancorada. Ficam para depois, na etapa de enriquecimento: bairros limítrofes (B-44), pontos crônicos e peso histórico (B-17). Detalhes em [`backend/docs/architecture.md` §2.4](../backend/docs/architecture.md).
+
 A importação da planilha passa a ser **"salvar vários pontos de uma vez"**: ela reaproveita o serviço de preparação, a camada de armazenamento, o fluxo de revisão e o monitoramento (seção 5). O que é específico da importação é só a leitura e validação da planilha, o **processamento em lote** (fila com intervalo entre chamadas e retomada, para respeitar os limites do Overpass e do GeoSampa) e a **revisão em lote** (lista com filtro por status e pendência).
 
 ---
@@ -149,6 +151,8 @@ Clicar ou buscar um endereço, conferir o Preview, ajustar a via alvo se precisa
 
 ## 6. Diagnóstico: Diferença Atual entre Catálogo e Clique Livre
 
+> **Resolvido na etapa 2 (01/12/2026):** catálogo e clique livre passam pelo mesmo serviço de preparação (B-32), com as mesmas vias (B-12), via alvo (B-08), apelidos (B-09) e suscetibilidade (B-21). O teste de paridade confirma a mesma via alvo e as mesmas vizinhas para um ponto salvo e um clique no mesmo local (seção 9). Diferenças que sobram: a câmera (curada × automática) e, no **primeiro** clique num local, a resposta rápida enquanto a preparação completa termina (`preparation.status = em_andamento`). A tabela abaixo é o diagnóstico anterior.
+
 A **decisão de risco é calculada da mesma forma** nos dois casos (`GetPlayerSceneService` sempre chama a análise por coordenada, e o frontend envia os mesmos parâmetros de cenário). A diferença está em **quais vias são carregadas e qual é a via alvo**:
 
 | Aspecto | Catálogo | Clique livre |
@@ -194,10 +198,10 @@ Registrado apenas como possibilidade, caso os players da exibidora não aceitem 
 - [ ] A importação valida a planilha e gera um relatório de pendências em linguagem simples.
 - [ ] Cada ponto importado é ancorado à via pela distância até a linha, com as pistas do corredor agrupadas, vizinhas incluídas e apelidos gerados.
 - [ ] Pontos importados passam por revisão (rascunho → revisado → publicado) antes de ir ao ar.
-- [ ] O repositório aceita qualquer quantidade de pontos, mantendo o contrato `OohAssetRepository`.
-- [ ] O clique livre usa o mesmo serviço de preparação, e um ponto importado e um clique livre no mesmo local produzem a mesma via alvo e as mesmas vizinhas.
+- [x] O repositório aceita qualquer quantidade de pontos, mantendo o contrato `OohAssetRepository` (SQLite, B-37).
+- [x] O clique livre usa o mesmo serviço de preparação, e um ponto importado e um clique livre no mesmo local produzem a mesma via alvo e as mesmas vizinhas (B-32, teste de paridade em `prepare-point-service.spec.ts`).
 - [ ] O Mapa Explorador suporta a quantidade de pontos (contador dinâmico, agrupamento e busca).
-- [ ] Os 7 pontos curados estão no armazenamento com cena idêntica à de antes da migração, e o seed segue versionado no repositório.
+- [x] Os 7 pontos curados estão no armazenamento com cena idêntica à de antes da migração, e o seed segue versionado no repositório (B-37; revisão 2 do serviço de preparação na migração v4).
 - [ ] Um ponto pode ser salvo pela tela a partir de um clique ou busca, entrando como rascunho com origem/campanha.
 - [ ] O monitoramento contínuo avalia os pontos salvos a cada ciclo, registra mudanças de estado e períodos sem monitoramento, e retoma de forma conservadora após reinício.
 - [ ] Existe controle operacional para forçar um ponto ao estado normal, pausar alertas e corrigir textos sem nova versão.

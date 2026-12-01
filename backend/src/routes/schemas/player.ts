@@ -120,6 +120,55 @@ export const playerGeocodeResponseSchema = successResponseSchema(
   }),
 )
 
+const returnPeriodYearsSchema = z.union([z.literal(5), z.literal(25), z.literal(100)])
+
+const segmentSusceptibilitySchema = z.object({
+  grade: z.enum(['alto', 'moderado']),
+  returnPeriods: z.array(
+    z.object({
+      returnPeriodYears: returnPeriodYearsSchema,
+      extentMeters: z.number(),
+      fraction: z.number(),
+      maxDepthMeters: z.number().nullable(),
+      coarse: z.boolean(),
+    }),
+  ),
+  maxDepthMeters: z.number().nullable(),
+  lowStretches: z
+    .object({
+      type: z.literal('MultiLineString'),
+      coordinates: z.array(z.array(coordPairSchema)),
+    })
+    .nullable(),
+  lowStretchesReturnPeriodYears: returnPeriodYearsSchema.nullable(),
+})
+
+const ringsSchema = z.array(z.array(coordPairSchema))
+
+const scenePreparationSchema = z.object({
+  status: z.enum(['pronta', 'em_andamento', 'indisponivel']),
+  frameRings: ringsSchema.nullable(),
+  evaluatedAreaRings: ringsSchema.nullable(),
+  targetCorridor: z
+    .object({
+      corridorName: z.string().nullable(),
+      corridorKeys: z.array(z.string()),
+      distanceMeters: z.number().nullable(),
+      confidence: z.enum(['ok', 'incerto', 'sem_via']),
+      selection: z.enum(['automatico', 'manual']),
+      candidates: z.array(
+        z.object({
+          corridorName: z.string(),
+          corridorKey: z.string(),
+          distanceMeters: z.number(),
+        }),
+      ),
+    })
+    .nullable(),
+  evaluatedSegmentsCount: z.number().int(),
+  preparedAt: z.string().nullable(),
+})
+
 const roadFloodFeatureSchema = z.object({
   type: z.literal('Feature'),
   geometry: z.object({
@@ -135,6 +184,11 @@ const roadFloodFeatureSchema = z.object({
     matchedCgeImpassable: z.boolean(),
     inGeoSampaZone: z.boolean(),
     riskIntensity: z.number().min(0).max(1),
+    segmentId: z.string().optional(),
+    role: z.enum(['alvo', 'vizinho']).optional(),
+    distanceMeters: z.number().optional(),
+    inFrame: z.boolean().optional(),
+    susceptibility: segmentSusceptibilitySchema.nullable().optional(),
   }),
 })
 
@@ -159,6 +213,7 @@ export const playerSceneResponseSchema = successResponseSchema(
       features: z.array(roadFloodFeatureSchema),
     }),
     geoSampaZonesCount: z.number().int(),
+    preparation: scenePreparationSchema,
     sources: z.object({
       forecast: sourceExecutionStatusSchema,
       officialAlerts: sourceExecutionStatusSchema,

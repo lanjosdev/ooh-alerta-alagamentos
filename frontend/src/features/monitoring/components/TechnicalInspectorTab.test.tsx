@@ -90,3 +90,32 @@ describe('TechnicalInspectorTab', () => {
     ).toBeInTheDocument()
   })
 })
+
+describe('TechnicalInspectorTab — cena preparada (etapa 2)', () => {
+  it('mostra trechos em mancha e trechos avaliados quando a parte fixa está pronta', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(
+      <TechnicalInspectorTab
+        decision={mockRegionButanta}
+        target={{ kind: 'region', regionId: 'zona-oeste-butanta' }}
+        scenario={{ cgeDate: '15/01/2026' }}
+        scene={{
+          ...mockPlayerSceneCritical,
+          preparation: {
+            status: 'pronta',
+            frameRings: null,
+            evaluatedAreaRings: null,
+            targetCorridor: null,
+            evaluatedSegmentsCount: 2436,
+            preparedAt: '2026-12-01T12:00:00.000Z',
+          },
+        }}
+        playerTarget={{ kind: 'asset', assetId: 'av-roberto-marinho' }}
+      />,
+    )
+
+    await user.click(screen.getByRole('tab', { name: /GeoJSON \(Cena DOOH\)/i }))
+    expect(screen.getByText(/Trechos em mancha GeoSampa: 2/i)).toBeInTheDocument()
+    expect(screen.getByText(/Trechos avaliados: 2436/i)).toBeInTheDocument()
+  })
+})

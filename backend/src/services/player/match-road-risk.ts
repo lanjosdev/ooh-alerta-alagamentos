@@ -6,6 +6,8 @@ import type { FloodSusceptibilityPolygon } from '../../providers/flood-susceptib
 import type { SeverityLevel } from '../alerts/alert-types.js'
 import { expandStreetAliases } from '../../utils/street-aliases.js'
 import { normalizeStreetName, streetsMatch } from '../../utils/street-name.js'
+import type { CuratedRoadSegment } from '../../repositories/ooh-asset-repository.js'
+import { isWithinProximityRadius } from '../points/proximity-street-names.js'
 import type { RoadFloodFeature, RoadFloodFeatureCollection } from './player-types.js'
 
 const SEVERITY_BASE_INTENSITY: Record<SeverityLevel, number> = {
@@ -15,13 +17,11 @@ const SEVERITY_BASE_INTENSITY: Record<SeverityLevel, number> = {
   3: 0.8,
 }
 
-export interface RoadSegmentForMatching {
-  osmId: string
-  streetName: string
-  highway: string
-  isPrimaryCorridor: boolean
-  coordinates: Array<[number, number]>
-}
+/**
+ * Trecho (ponto preparado, B-32) ou segmento OSM (dados antigos) a casar com as ocorrências.
+ * Os campos opcionais da preparação passam direto para as propriedades da feature.
+ */
+export type RoadSegmentForMatching = CuratedRoadSegment
 
 export interface MatchRoadRiskInput {
   roads: readonly RoadSegmentForMatching[]
@@ -29,6 +29,13 @@ export interface MatchRoadRiskInput {
   geoSampaZones: readonly FloodSusceptibilityPolygon[]
   severityLevel: SeverityLevel
   corridorAliases?: readonly string[]
+  /**
+   * Inclui na saída só os trechos do quadro fixo, do corredor alvo ou com mancha (padrão `true`).
+   * Os trechos só da margem de 500 m ficam na preparação, para a proximidade e os indicadores.
+   */
+  onlyVisibleSegments?: boolean
+  /** Raio de proximidade (padrão: o provisório da etapa 2). */
+  proximityRadiusMeters?: number
 }
 
 function toTurfZoneFeature(zone: FloodSusceptibilityPolygon) {
@@ -121,7 +128,11 @@ export function matchRoadRisk(input: MatchRoadRiskInput): RoadFloodFeatureCollec
       let matchedCge = false
       let matchedCgeImpassable = false
 
-      for (const cgePoint of activeCgePoints) {
+      // Só trechos a até o raio do ponto acendem (alvo ou vizinho): sem a posição da ocorrência,
+      // uma ocorrência casada pelo nome não pinta a via inteira até a borda do quadro (D11).
+      for (const cgePoint of isWithinProximityRadius(road, input.proximityRadiusMeters)
+        ? activeCgePoints
+        : []) {
         if (candidatesForRoad.some((candidate) => streetsMatch(candidate, cgePoint.normalizedStreet))) {
           matchedCge = true
           if (cgePoint.impassable) {
@@ -130,7 +141,11 @@ export function matchRoadRisk(input: MatchRoadRiskInput): RoadFloodFeatureCollec
         }
       }
 
-      const inGeoSampaZone = isRoadInGeoSampaZone(road.coordinates, zoneFeatures)
+      // Ponto preparado: a suscetibilidade graduada do trecho (B-21); dados antigos: interseção ao vivo.
+      const inGeoSampaZone =
+        road.susceptibility !== undefined
+          ? road.susceptibility !== null
+          : isRoadInGeoSampaZone(road.coordinates, zoneFeatures)
       const riskIntensity = calculateRiskIntensity({
         severityLevel: input.severityLevel,
         matchedCge,
@@ -152,9 +167,22 @@ export function matchRoadRisk(input: MatchRoadRiskInput): RoadFloodFeatureCollec
           matchedCgeImpassable,
           inGeoSampaZone,
           riskIntensity,
+          ...(road.segmentId !== undefined ? { segmentId: road.segmentId } : {}),
+          ...(road.role !== undefined ? { role: road.role } : {}),
+          ...(road.distanceMeters !== undefined ? { distanceMeters: road.distanceMeters } : {}),
+          ...(road.inFrame !== undefined ? { inFrame: road.inFrame } : {}),
+          ...(road.susceptibility !== undefined ? { susceptibility: road.susceptibility } : {}),
         },
-      }
+      } satisfies RoadFloodFeature
     })
+    .filter(
+      (feature) =>
+        input.onlyVisibleSegments === false ||
+        feature.properties.inFrame !== false ||
+        feature.properties.role === 'alvo' ||
+        feature.properties.riskIntensity > 0 ||
+        (feature.properties.susceptibility ?? null) !== null,
+    )
 
   return {
     type: 'FeatureCollection',

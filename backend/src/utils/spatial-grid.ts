@@ -92,6 +92,23 @@ export class SpatialGrid<T> {
     }
   }
 
+  /** Itens registrados em qualquer célula tocada pelo retângulo (candidatos, sem repetição). */
+  queryBox(box: PlanarBox): T[] {
+    const found = new Set<T>()
+    const minCol = Math.floor(box.minX / this.cellSizeMeters)
+    const maxCol = Math.floor(box.maxX / this.cellSizeMeters)
+    const minRow = Math.floor(box.minY / this.cellSizeMeters)
+    const maxRow = Math.floor(box.maxY / this.cellSizeMeters)
+    for (let col = minCol; col <= maxCol; col += 1) {
+      for (let row = minRow; row <= maxRow; row += 1) {
+        for (const item of this.cells.get(`${col}:${row}`) ?? []) {
+          found.add(item)
+        }
+      }
+    }
+    return [...found]
+  }
+
   queryPoint(point: PlanarPoint): readonly T[] {
     const col = Math.floor(point.x / this.cellSizeMeters)
     const row = Math.floor(point.y / this.cellSizeMeters)

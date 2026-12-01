@@ -172,3 +172,56 @@ describe('OverpassRoadGeometryProvider', () => {
     expect(slowSignal?.aborted).toBe(true)
   })
 })
+
+describe('OverpassRoadGeometryProvider.getNamedRoadsInBbox (B-12)', () => {
+  it('pede só vias com nome, inclusive residenciais, e descarta as sem nome', async () => {
+    let capturedBody = ''
+    const fetchFn: typeof fetch = vi.fn(async (_input, init) => {
+      capturedBody = decodeURIComponent(String(init?.body ?? '')).replace(/\+/g, ' ')
+      return new Response(
+        JSON.stringify({
+          elements: [
+            {
+              type: 'way',
+              id: 1,
+              tags: { name: 'Rua das Flores', highway: 'residential' },
+              geometry: [
+                { lat: -23.56, lon: -46.65 },
+                { lat: -23.561, lon: -46.651 },
+              ],
+            },
+            {
+              type: 'way',
+              id: 2,
+              tags: { highway: 'residential' },
+              geometry: [
+                { lat: -23.56, lon: -46.65 },
+                { lat: -23.561, lon: -46.651 },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    })
+
+    const provider = new OverpassRoadGeometryProvider({
+      fetchFn,
+      urls: ['https://primary.overpass.test/api/interpreter'],
+    })
+    const segments = await provider.getNamedRoadsInBbox({
+      minLat: -23.57,
+      minLon: -46.66,
+      maxLat: -23.55,
+      maxLon: -46.64,
+    })
+
+    expect(capturedBody).toContain('way(-23.570000,-46.660000,-23.550000,-46.640000)')
+    expect(capturedBody).toContain('["name"]')
+    expect(capturedBody).toContain('residential')
+    expect(capturedBody).toContain('living_street')
+    expect(capturedBody).not.toContain('service')
+    expect(capturedBody).not.toContain('footway')
+    expect(segments.map((segment) => segment.osmId)).toEqual(['1'])
+  })
+})

@@ -11,6 +11,7 @@ import { InMemoryRegionRepository } from '../repositories/in-memory/in-memory-re
 import type { OohAsset, OohAssetRepository } from '../repositories/ooh-asset-repository.js'
 import { GetLocationAlertService } from '../services/alerts/get-location-alert-service.js'
 import { EvidenceStabilityTracker } from '../services/evidence/evidence-stability-tracker.js'
+import { PreparePointService } from '../services/points/prepare-point-service.js'
 import { GetPlayerSceneService } from '../services/player/get-player-scene-service.js'
 import type { PlayerSceneData } from '../services/player/player-types.js'
 import {
@@ -43,6 +44,11 @@ export interface RunReferenceScenarioOptions {
   oohAssetRepository?: OohAssetRepository
   /** Recebe a cena completa de cada passo (usado no teste de paridade do seed, B-37). */
   onScene?: (step: { assetId: string; minute: number; scene: PlayerSceneData }) => void
+  /**
+   * Raio de proximidade (calibração): vale para o motor e para o Y das métricas ao mesmo tempo.
+   * Sem valor, usa o provisório do código.
+   */
+  proximityRadiusMeters?: number
 }
 
 function coordinateKey(lat: number, lon: number): string {
@@ -51,8 +57,8 @@ function coordinateKey(lat: number, lon: number): string {
 
 /**
  * Motor atual alimentado só pelas fixtures do dia (sem rede): CGE do dia, série horária do
- * Open-Meteo por ponto, sem INMET (o replay histórico não usa avisos), sem estações e sem
- * GeoSampa (a suscetibilidade ainda não entra no nível da cena; volta com o B-21).
+ * Open-Meteo por ponto, sem INMET (o replay histórico não usa avisos) e sem estações. As vias e a
+ * suscetibilidade vêm da preparação guardada de cada ponto (B-32); o grau não muda o nível da cena.
  * Cada ponto roda com um tracker de estabilidade próprio (B-06 v1), alimentado pelo horário de
  * cada passo, porque o replay percorre o dia em ordem.
  */
@@ -61,6 +67,7 @@ function buildReplaySceneService(
   cgeHtml: string,
   forecastsByAssetId: Map<string, HistoricalForecastDay>,
   oohAssetRepository: OohAssetRepository = new InMemoryOohAssetRepository(assets),
+  proximityRadiusMeters?: number,
 ): GetPlayerSceneService {
   const points = parseCgeFloodingPointsHtml(cgeHtml)
   const forecastsByCoordinate = new Map<string, HistoricalForecastDay>()
@@ -98,11 +105,25 @@ function buildReplaySceneService(
     getNearbyRoads: async () => {
       throw new Error('O replay só usa pontos curados (vias do snapshot)')
     },
+    getNamedRoadsInBbox: async () => {
+      throw new Error('O replay só usa pontos curados (preparação guardada)')
+    },
   }
+  // Os pontos preparados trazem a suscetibilidade por trecho (snapshot GeoSampa, B-11); o replay
+  // não consulta manchas ao vivo.
   const floodSusceptibilityProvider: FloodSusceptibilityProvider = {
     providerName: 'geosampa-wfs',
     getFloodZones: async () => [],
   }
+  const preparePointService = new PreparePointService({
+    roadGeometryProvider,
+    floodCellsProvider: {
+      providerName: 'geosampa-wfs',
+      getFloodCells: async () => {
+        throw new Error('O replay não consulta manchas ao vivo')
+      },
+    },
+  })
 
   const cache = new MemoryCache()
   const getLocationAlertService = new GetLocationAlertService({
@@ -121,7 +142,9 @@ function buildReplaySceneService(
     getLocationAlertService,
     roadGeometryProvider,
     floodSusceptibilityProvider,
+    preparePointService,
     cache,
+    proximityRadiusMeters,
   })
 }
 
@@ -148,6 +171,7 @@ export async function runReferenceScenario(
       fixture.cgeHtml,
       fixture.forecastsByAssetId,
       options.oohAssetRepository,
+      options.proximityRadiusMeters,
     )
     const steps: ScenarioStep[] = []
     for (let minute = 0; minute < 24 * 60; minute += thresholds.stepMinutes) {
@@ -165,7 +189,7 @@ export async function runReferenceScenario(
         assetId: asset.id,
         cgeMonitored: CGE_MONITORED_ASSET_IDS.has(asset.id),
         steps,
-        occurrences: findNearbyOccurrences(asset, points),
+        occurrences: findNearbyOccurrences(asset, points, options.proximityRadiusMeters),
         thresholds,
       }),
     )

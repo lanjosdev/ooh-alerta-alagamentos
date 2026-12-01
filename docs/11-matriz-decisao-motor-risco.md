@@ -120,7 +120,8 @@ O selo sempre informa a **origem** (`evidenceOrigin`), atendendo ao C8. Quando h
 ## 5. Conjunto Avaliado (DEC-10, decidida em 30/11/2026)
 
 - **Mínimo:** todos os trechos **visíveis na câmera fixa** do ponto, usando a **maior área entre 9:16 e 16:9**. Uma via que aparece na peça sem ter sido avaliada parece "sem risco", o que é um erro silencioso.
-- **Margem de 500 m** além do quadro para ocorrências fora da tela, exibidas como indicador de direção e distância (R12). Elas levam a cena no máximo a ATENÇÃO (§3). Nos 7 pontos curados, o quadro tem cerca de 1,1 a 1,5 km de lado (canto mais distante a ~1 km do ponto), então o conjunto alcança ~1,5 km do ponto.
+- **Margem de 500 m** além do quadro para ocorrências fora da tela, exibidas como indicador de direção e distância (R12). Elas levam a cena no máximo a ATENÇÃO (§3). Nos 7 pontos curados, os `bounds` da câmera têm cerca de 1,1 a 1,5 km de lado.
+- **Medição na etapa 2 (01/12/2026):** o quadro **visível** é maior que os `bounds`, porque o `fitBounds` preenche a tela inteira. Em 16:9 um `bounds` quadrado de 1,5 km vira ~2,6 × 1,5 km, e em 9:16, ~1,5 × 2,6 km. A união dos dois formatos (a "maior área") tem de 2,2 a 3,4 km de lado nos 7 pontos, e a área avaliada (cada quadro + 500 m) alcança ~2 km do ponto. O serviço de preparação (B-32) reproduz o `fitBounds` do frontend (mesmo padding e bearing) em telas de referência de 1920 × 1080 e 1080 × 1920, e usa a união como área avaliada, sem o retângulo inteiro em volta. Resultado: de 1.600 a 2.500 trechos (500 a 680 vias com nome) por ponto curado.
 - **Tipos de via:** todas as vias **com nome**, inclusive as residenciais, que alagam e são subnotificadas pelo CGE (C11). Ficam de fora só vias sem nome, de serviço e não carroçáveis.
 - **Não confundir com o raio de proximidade** (DEC-22): o conjunto avaliado define o que é mostrado e avaliado; a "vizinha próxima", que pode levar a cena acima de ATENÇÃO, é um raio menor, ainda a calibrar.
 - **Sentido da tela (prioridade baixa):** quando a exibidora informar a face/sentido (DEC-04), priorizar no texto as vias à frente do fluxo de quem vê a tela.
@@ -171,7 +172,7 @@ O B-35 está implementado em `backend/src/scenarios/`, conforme [`backend/docs/a
 | **X** (antecedência máxima de um acerto) | 2 h |
 | **Z** (janela do falso alarme) | 3 h após o início do episódio de alerta; vale se houver ocorrência próxima ativa nesse intervalo |
 | Tolerância de registro | 15 min: um alerta até 15 min depois do início oficial ainda é acerto, com antecedência negativa |
-| **Y** (proximidade) | Até o B-14 posicionar as ocorrências, vale a ocorrência do CGE cuja via casa com uma via curada da cena (alvo ou vizinha) ou com um apelido do ponto, **na mesma zona do CGE**. Sem a exigência de zona, uma via longa como a Av. das Nações Unidas contaria ocorrências a quilômetros do ponto |
+| **Y** (proximidade) | Até o B-14 posicionar as ocorrências, vale a ocorrência do CGE cuja via casa com uma via curada da cena (alvo ou vizinha) ou com um apelido do ponto, **na mesma zona do CGE**. Sem a exigência de zona, uma via longa como a Av. das Nações Unidas contaria ocorrências a quilômetros do ponto. **Desde a etapa 2:** corredor alvo, vias com trecho a até 300 m ou apelido, na mesma zona (ver "Etapa 2" abaixo) |
 | "Só onde o CGE monitora" | Os 7 pontos curados contam como monitorados |
 
 **Cenários:** 8 dias reais de dez/2025 a mar/2026, escolhidos por varredura do CGE e da chuva do Open-Meteo na Sé:
@@ -218,6 +219,22 @@ O que explica a mudança:
 - **Estabilidade (B-06 v1) quase não muda o replay:** sem ela o cansaço seria 4,3%. Sensibilidade da previsão (confirmação/permanência): 0/0 min → 4,3%; 0/30 → 4,6%; 10/0 → 3,9%; **10/30 → 4,2% (adotado)**; 20/30 → 3,8%. A permanência de 30 min fica por causa da oscilação em tempo real (C7), que o replay de 15 min mal capta.
 - **O replay ainda não mede B-02, B-03 nem B-46/B-47**, porque não tem INMET nem estações. Esses itens têm testes unitários e entram na medição quando o coletor tiver dias de chuva com avisos e leituras.
 
+**Etapa 2 — trechos e proximidade (01/12/2026).** Os pontos passam a ter os trechos do conjunto avaliado (B-12, B-32), com papel (alvo ou vizinho) e distância até o ponto. Isso muda a regra provisória de proximidade, que antes casava a ocorrência com as **2 a 5 vias curadas** de cada ponto:
+- **Nova regra (motor e Y das métricas, a mesma função `collectProximityStreetNames`):** a ocorrência do CGE é próxima quando casa pelo nome com o **corredor alvo**, com uma via que tem **algum trecho a até R** do ponto ou com um apelido do ponto, **na mesma zona do CGE**. Na peça, a mancha de água acende só nos trechos a até 300 m do ponto, seja da via alvo ou vizinha. Sem a posição da ocorrência (B-14), pintar a via alvo até a borda do quadro faria dois pontos vizinhos mostrarem manchas diferentes para a mesma ocorrência (D11). Ajuste de 01/12/2026, depois de conferir o ponto da Radial Leste e cliques ao lado dele; não muda o nível da cena nem os cenários.
+- **Calibração de R** (`npm run scenarios:calibrate-proximity`, motor e Y juntos):
+
+| R | Ocorrências | Acertos | Perdidos | Falsos alarmes | Episódios | Passos em ATENÇÃO+ | Cansaço |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 m (só o alvo) | 7 | 7 | 0 | 0 | 7 | 213 | 4,0% |
+| 150 m | 9 | 9 | 0 | 0 | 9 | 227 | 4,2% (27/01: 16 → 20) |
+| **300 m (adotado)** | **10** | **10** | **0** | **0** | **9** | **231** | **4,3%** |
+| 500 e 750 m | 10 | 10 | 0 | 0 | 9 | 231 | 4,3% |
+
+- **Por que 300 m, e não o menor raio que não piora nada (0 m):** com 0 m, duas ocorrências reais da baseline deixam de ser próximas (Av. Santo Amaro, no ponto da Roberto Marinho, e R. Melo Freire, na Radial Leste). As métricas não pioram só porque o Y encolhe junto com o motor (coerência por construção, ver a etapa 1). Com 150 m a R. Melo Freire também sai. **300 m é o menor raio que mantém as 9 ocorrências da baseline.** Ele acrescenta a R. Pres. Batista Pereira (rua residencial a menos de 150 m do ponto da Av. do Estado, 27/01), com acerto. Essa ocorrência é a origem dos 4 passos a mais em ATENÇÃO+ (227 → 231, 4,2% → 4,3%): **alerta correto para uma ocorrência real**, não falso alarme. Decisão de 01/12/2026; baseline regravada com `--update-baseline`.
+- **Antes e depois:** ocorrências 9 → 10, acertos 9 → 10, perdidos 0 → 0, falsos alarmes 0 → 0, episódios 8 → 9, cansaço 4,2% → 4,3%.
+- **O grau GeoSampa não entra no nível da cena:** o replay usa a suscetibilidade guardada nos pontos (revisão 2), e um teste garante que o nível é o mesmo com e sem manchas (C4).
+- **Limite conhecido:** a distância é a do **trecho de via** até o ponto, não a da ocorrência (o CGE não traz coordenadas). Uma via longa com trecho a menos de 300 m continua casando ocorrências em outros pontos dela, contidas pela exigência da mesma zona. O B-14 (ocorrência posicionada no trecho) resolve isso.
+
 **Valores provisórios da etapa 1** (parte da DEC-22; em `backend/src/services/evidence/provisional-evidence-thresholds.ts` e `evaluate-risk-service.ts`):
 
 | Parâmetro | Valor provisório |
@@ -242,11 +259,11 @@ O que explica a mudança:
 | Limiares | Intensidade recente (mm em N min) que define "chuva intensa" por estação; limiar do modelo para "chuva forte" |
 | Validades | Prazo de expiração do provável e prazo máximo do confirmado sem encerramento |
 | Raio máximo da estação | Distância máxima entre estação e trecho para a observação valer como local |
-| Raio de proximidade | Distância que define "vizinha próxima" (eleva a cena acima de ATENÇÃO) |
+| Raio de proximidade | Distância que define "vizinha próxima" (eleva a cena acima de ATENÇÃO). **Provisório: 300 m** (etapa 2, seção 8.1) |
 | Quarentena | Diferença em relação às estações vizinhas e salto entre leituras que caracterizam leitura implausível |
 | Métricas | Valores de X, Y e Z das métricas de acerto |
 
-Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). Os valores provisórios das métricas (X, Y e Z) estão na seção 8.1. Qualquer mudança neles exige regravar a baseline dos cenários (`npm run scenarios:report -- --update-baseline`) e registrar o motivo aqui.
+Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). O raio de proximidade tem valor provisório de **300 m** desde a etapa 2 (seção 8.1). Os valores provisórios das métricas (X, Y e Z) estão na seção 8.1. Qualquer mudança neles exige regravar a baseline dos cenários (`npm run scenarios:report -- --update-baseline`) e registrar o motivo aqui.
 
 ---
 
@@ -262,7 +279,7 @@ Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). Os valores 
 - [ ] O provável expira sem renovação da observação; o confirmado tem prazo máximo.
 - [x] A chuva observada usa intensidade recente, não o acumulado do período (etapa 1, B-46).
 - [ ] Ausência de histórico nunca reduz o peso de um trecho; o grau do risco segue a seção 2.1.
-- [ ] Todo trecho visível na câmera fixa é avaliado.
+- [x] Todo trecho visível na câmera fixa é avaliado (etapa 2, B-12/B-32: união dos quadros 16:9 e 9:16 + 500 m).
 - [x] Trechos em risco nunca elevam a cena acima de ATENÇÃO (etapa 1: a suscetibilidade ainda não entra no nível).
 - [ ] Clique livre e ponto salvo no mesmo local, no mesmo instante, mostram o mesmo estado.
 - [ ] O payload, os feeds e o frontend usam os estados canônicos da seção 2.3.

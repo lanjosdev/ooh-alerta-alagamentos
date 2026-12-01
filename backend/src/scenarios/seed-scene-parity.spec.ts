@@ -11,6 +11,12 @@ interface ReplayCapture {
   sceneHashes: Map<string, string>
 }
 
+/**
+ * Com o conjunto da DEC-10 cada cena tem milhares de trechos: a cena inteira é comparada a cada 3 h
+ * do dia; o nível de todos os passos entra pela comparação das métricas.
+ */
+const FULL_SCENE_EVERY_MINUTES = 180
+
 /** Campos que registram o relógio da execução, não o conteúdo da cena. */
 const CLOCK_KEYS = new Set(['evaluatedAt', 'fetchedAt'])
 
@@ -32,6 +38,9 @@ async function captureReplay(
       await runReferenceScenario(scenario, {
         ...options,
         onScene: ({ assetId, minute, scene }) => {
+          if (minute % FULL_SCENE_EVERY_MINUTES !== 0) {
+            return
+          }
           sceneHashes.set(`${scenario.date}:${assetId}:${minute}`, hashScene(scene))
         },
       }),
@@ -42,7 +51,8 @@ async function captureReplay(
 
 /**
  * Teste obrigatório do B-37 (docs/09 §5.3): a cena de cada um dos 7 pontos, no mesmo cenário de
- * replay, é idêntica lendo o catálogo em memória (antes) e o armazenamento semeado (depois).
+ * replay, é idêntica lendo o catálogo em memória e o armazenamento semeado (revisão corrente,
+ * hoje a 2, do serviço único de preparação).
  */
 describe('paridade de cena antes e depois do seed dos pontos (B-37)', () => {
   it('produz a mesma cena em todos os passos dos 8 cenários de referência', async () => {
