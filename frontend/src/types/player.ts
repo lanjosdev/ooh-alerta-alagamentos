@@ -26,6 +26,48 @@ export interface PlayerAssetSummary {
   riskScore: number
   triggerOverride: boolean
   activeInZoneCount: number
+  /** Cadastro do ponto (B-37, B-38); opcional para respostas anteriores à etapa 2. */
+  status?: OohPointStatus
+  origin?: OohPointOrigin
+  campaign?: string | null
+  /** `true` só para pontos salvos pela tela (editar e arquivar). */
+  editable?: boolean
+}
+
+export type OohPointStatus = 'rascunho' | 'revisado' | 'publicado' | 'arquivado'
+export type OohPointOrigin = 'curado' | 'tela' | 'importado'
+
+/** Resposta das rotas de ponto salvo (B-38). */
+export interface PlayerPointData {
+  id: string
+  name: string
+  status: OohPointStatus
+  origin: OohPointOrigin
+  campaign: string | null
+  currentRevision: number
+  createdAt: string
+  updatedAt: string
+  archivedAt: string | null
+  latitude: number | null
+  longitude: number | null
+  corridorName: string | null
+  targetCorridor: ScenePreparationSummary['targetCorridor']
+}
+
+export interface SavePointInput {
+  lat: number
+  lon: number
+  name: string
+  campaign?: string | null
+  targetCorridorKey?: string
+}
+
+export interface UpdatePointInput {
+  name?: string
+  campaign?: string | null
+  lat?: number
+  lon?: number
+  targetCorridorKey?: string
 }
 
 export interface PlayerAssetsData {

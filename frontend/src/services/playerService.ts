@@ -5,11 +5,16 @@ import type { ApiResponse } from '@/types/api'
 import type {
   PlayerAssetsData,
   PlayerGeocodeData,
+  PlayerPointData,
   PlayerSceneData,
   PlayerTarget,
+  SavePointInput,
+  UpdatePointInput,
 } from '@/types/player'
 
 const PLAYER_SCENE_MIN_TIMEOUT_MS = 22_000
+/** Salvar ou mudar o local prepara o ponto (Overpass da área avaliada): até dezenas de segundos. */
+const PLAYER_POINT_PREPARATION_TIMEOUT_MS = 90_000
 
 function compactPlayerScenarioParams(scenario?: ScenarioQueryParams): Record<string, string> {
   const params: Record<string, string> = {}
@@ -60,6 +65,34 @@ export const playerService = Object.freeze({
       params,
       timeout,
     })
+    return unwrapApiResponse(response)
+  },
+
+  async savePoint(input: SavePointInput): Promise<PlayerPointData> {
+    const response = await apiClient.post<ApiResponse<PlayerPointData>>('/player/points', input, {
+      timeout: Math.max(getValidatedEnv().VITE_API_TIMEOUT_MS, PLAYER_POINT_PREPARATION_TIMEOUT_MS),
+    })
+    return unwrapApiResponse(response)
+  },
+
+  async updatePoint(id: string, input: UpdatePointInput): Promise<PlayerPointData> {
+    const response = await apiClient.patch<ApiResponse<PlayerPointData>>(
+      `/player/points/${encodeURIComponent(id)}`,
+      input,
+      {
+        timeout: Math.max(
+          getValidatedEnv().VITE_API_TIMEOUT_MS,
+          PLAYER_POINT_PREPARATION_TIMEOUT_MS,
+        ),
+      },
+    )
+    return unwrapApiResponse(response)
+  },
+
+  async archivePoint(id: string): Promise<PlayerPointData> {
+    const response = await apiClient.delete<ApiResponse<PlayerPointData>>(
+      `/player/points/${encodeURIComponent(id)}`,
+    )
     return unwrapApiResponse(response)
   },
 

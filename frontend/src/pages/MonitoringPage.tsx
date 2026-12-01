@@ -7,6 +7,7 @@ import {
   ExplorerMapPanel,
   type ExplorerLayerMode,
 } from '@/features/monitoring/components/ExplorerMapPanel'
+import { PointManagementPanel } from '@/features/monitoring/components/PointManagementPanel'
 import {
   PointInspectorStage,
   type PointStageTabId,
@@ -158,6 +159,11 @@ export function MonitoringPage() {
     return null
   }, [effectivePlayerTarget, fallbackAsset, sceneQuery.data, selectedRegionId])
 
+  const selectedAsset =
+    effectivePlayerTarget?.kind === 'asset'
+      ? (allAssets.find((asset) => asset.id === effectivePlayerTarget.assetId) ?? null)
+      : null
+
   const handleSelectAsset = (assetId: string) => {
     setSelectedRegionId(null)
     setSelectedTarget({ kind: 'asset', assetId })
@@ -266,7 +272,7 @@ export function MonitoringPage() {
           />
         </div>
 
-        <div className="lg:col-span-5 xl:col-span-4">
+        <div className="space-y-4 lg:col-span-5 xl:col-span-4">
           <PointInspectorStage
             playerTarget={effectivePlayerTarget}
             alertTarget={effectiveAlertTarget}
@@ -280,6 +286,17 @@ export function MonitoringPage() {
             onChangeBrandConfig={setBrandConfig}
             activeTab={activeStageTab}
             onTabChange={setActiveStageTab}
+          />
+          <PointManagementPanel
+            target={effectivePlayerTarget}
+            scene={effectiveScene}
+            sceneMatchesTarget={!sceneQuery.isPlaceholderData}
+            asset={selectedAsset}
+            onSaved={handleSelectAsset}
+            onArchived={() => {
+              setSelectedRegionId(null)
+              setSelectedTarget(null)
+            }}
           />
         </div>
       </div>
