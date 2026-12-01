@@ -1,10 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
+import { seedCuratedPointsV1 } from './seeds/curated-points-seed.js'
 
 export interface StorageMigration {
   version: number
   name: string
   sql: string
+  /**
+   * Passo opcional de dados (seed), executado depois do `sql`, na mesma transação.
+   * Como o `sql`, nunca muda depois de aplicado: dados novos entram como nova versão.
+   */
+  seed?: (db: DatabaseSync) => void
 }
 
 /**
@@ -160,6 +166,33 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
       CREATE INDEX idx_cemaden_readings_measured ON cemaden_readings (measured_at);
     `,
   },
+  {
+    version: 3,
+    name: 'pontos-monitorados',
+    sql: `
+      CREATE TABLE ooh_points (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('rascunho', 'revisado', 'publicado')),
+        origin TEXT NOT NULL CHECK (origin IN ('curado', 'tela', 'importado')),
+        campaign TEXT,
+        current_revision INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_ooh_points_status ON ooh_points (status);
+
+      CREATE TABLE ooh_point_revisions (
+        point_id TEXT NOT NULL REFERENCES ooh_points (id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL,
+        method TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (point_id, revision)
+      );
+    `,
+    seed: seedCuratedPointsV1,
+  },
 ]
 
 const appliedVersionRowSchema = z.object({ version: z.number().int() })
@@ -196,6 +229,7 @@ export function applyMigrations(
     db.exec('BEGIN IMMEDIATE')
     try {
       db.exec(migration.sql)
+      migration.seed?.(db)
       insertMigration.run(migration.version, migration.name, new Date().toISOString())
       db.exec('COMMIT')
     } catch (error) {

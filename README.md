@@ -86,7 +86,7 @@ npm run dev
 | `CACHE_TTL_GEOCODE_SECONDS` | `86400` | TTL do cache de geocodificação Nominatim (s) |
 | `OVERPASS_URLS` | `maps.mail.ru,overpass-api.de,overpass.private.coffee` | Lista de mirrors Overpass API separados por vírgula |
 | `NOMINATIM_USER_AGENT` | `ooh-alerta-alagamentos/0.2 (...)` | Header `User-Agent` enviado ao Nominatim e Overpass |
-| `STORAGE_PATH` | `./data/ooh-alerta.sqlite` | Arquivo SQLite da camada de armazenamento única (relativo a `backend/` ou absoluto) |
+| `STORAGE_PATH` | `./data/ooh-alerta.sqlite` | Arquivo SQLite da camada de armazenamento única (relativo a `backend/` ou absoluto). A API e o coletor usam o mesmo arquivo: a API lê dali os pontos OOH (B-37) e aplica as migrações pendentes ao subir |
 | `EVIDENCE_ROUTINE_ENABLED` | `true` | Liga a rotina de evidências da cidade (B-47 v1): estações CGE, intensidade recente, quarentena e estabilidade |
 | `EVIDENCE_ROUTINE_INTERVAL_SECONDS` | `300` | Intervalo do ciclo da rotina de evidências (mínimo 60 s) |
 

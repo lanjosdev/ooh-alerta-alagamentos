@@ -19,7 +19,8 @@ const oohAssetCameraSchema = z.object({
   bounds: z.tuple([coordPairSchema, coordPairSchema]),
 })
 
-const oohAssetSchema = z.object({
+/** Schema de um ponto OOH, compartilhado com o repositório SQLite (B-37). */
+export const oohAssetSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   corridorName: z.string().min(1),

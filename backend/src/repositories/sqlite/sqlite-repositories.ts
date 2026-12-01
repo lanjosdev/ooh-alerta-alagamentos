@@ -4,6 +4,7 @@ import type { CgeFloodingSnapshotRepository } from '../cge-flooding-snapshot-rep
 import type { CollectorRunRepository } from '../collector-run-repository.js'
 import type { InmetAlertSnapshotRepository } from '../inmet-alert-snapshot-repository.js'
 import type { IssuedForecastRepository } from '../issued-forecast-repository.js'
+import type { OohAssetRepository } from '../ooh-asset-repository.js'
 import type { SigrcOccurrenceRepository } from '../sigrc-occurrence-repository.js'
 import type { StationReadingRepository } from '../station-reading-repository.js'
 import { SqliteCemadenReadingRepository } from './sqlite-cemaden-reading-repository.js'
@@ -11,6 +12,7 @@ import { SqliteCgeFloodingSnapshotRepository } from './sqlite-cge-flooding-snaps
 import { SqliteCollectorRunRepository } from './sqlite-collector-run-repository.js'
 import { SqliteInmetAlertSnapshotRepository } from './sqlite-inmet-alert-snapshot-repository.js'
 import { SqliteIssuedForecastRepository } from './sqlite-issued-forecast-repository.js'
+import { SqliteOohAssetRepository } from './sqlite-ooh-asset-repository.js'
 import { SqliteSigrcOccurrenceRepository } from './sqlite-sigrc-occurrence-repository.js'
 import { SqliteStationReadingRepository } from './sqlite-station-reading-repository.js'
 
@@ -23,6 +25,7 @@ export interface StorageRepositories {
   inmetAlerts: InmetAlertSnapshotRepository
   issuedForecasts: IssuedForecastRepository
   cemadenReadings: CemadenReadingRepository
+  oohAssets: OohAssetRepository
 }
 
 export function createSqliteRepositories(db: DatabaseSync): StorageRepositories {
@@ -34,5 +37,6 @@ export function createSqliteRepositories(db: DatabaseSync): StorageRepositories 
     inmetAlerts: new SqliteInmetAlertSnapshotRepository(db),
     issuedForecasts: new SqliteIssuedForecastRepository(db),
     cemadenReadings: new SqliteCemadenReadingRepository(db),
+    oohAssets: new SqliteOohAssetRepository(db),
   }
 }
