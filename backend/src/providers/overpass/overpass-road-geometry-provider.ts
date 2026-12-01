@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { env } from '../../env.js'
 import { logger } from '../../lib/logger.js'
+import type { GeoBoundingBox } from '../flood-susceptibility-provider.js'
 import type { RoadGeometryProvider, RoadSegment } from '../road-geometry-provider.js'
 
 const DEFAULT_PRIMARY_RADIUS_METERS = 300
@@ -12,6 +13,17 @@ const METERS_PER_DEGREE_LAT = 111_320
 const PRIMARY_HIGHWAY_REGEX = '^(motorway|trunk|primary|secondary|tertiary)(_link)?$'
 const FALLBACK_HIGHWAY_REGEX =
   '^(motorway|trunk|primary|secondary|tertiary|residential|unclassified)(_link)?$'
+
+/**
+ * Conjunto avaliado (B-12, DEC-10): todas as vias carroçáveis com nome, inclusive residenciais.
+ * Fora: `service`, `track`, `pedestrian`, `footway`, `cycleway`, `path`, `steps`, `busway`,
+ * `construction`, `platform` e vias sem nome.
+ */
+export const EVALUATED_SET_HIGHWAY_REGEX =
+  '^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$'
+const DEFAULT_BBOX_BUDGET_MS = 25_000
+const DEFAULT_BBOX_QUERY_TIMEOUT_SECONDS = 20
+const UNNAMED_STREET = 'Via sem nome'
 
 const overpassNodeSchema = z.object({
   lat: z.number(),
@@ -34,7 +46,18 @@ const overpassResponseSchema = z.object({
   elements: z.array(overpassElementSchema),
 })
 
+/** Consulta das vias com nome num retângulo (B-12). */
+export function buildNamedRoadsBboxQuery(bbox: GeoBoundingBox, timeoutSeconds: number): string {
+  const south = bbox.minLat.toFixed(6)
+  const west = bbox.minLon.toFixed(6)
+  const north = bbox.maxLat.toFixed(6)
+  const east = bbox.maxLon.toFixed(6)
+  return `[out:json][timeout:${timeoutSeconds}];way(${south},${west},${north},${east})["highway"~"${EVALUATED_SET_HIGHWAY_REGEX}"]["name"];out tags geom;`
+}
+
 export interface OverpassRoadGeometryProviderOptions {
+  /** Orçamento total da consulta por bbox (padrão 25 s: a área avaliada tem alguns km²). */
+  bboxBudgetMs?: number
   fetchFn?: typeof fetch
   urls?: string[]
   userAgent?: string
@@ -77,6 +100,7 @@ export class OverpassRoadGeometryProvider implements RoadGeometryProvider {
   private readonly totalBudgetMs: number
   private readonly perMirrorTimeoutMs: number
   private readonly nowFn: () => number
+  private readonly bboxBudgetMs: number
 
   constructor(options: OverpassRoadGeometryProviderOptions = {}) {
     this.fetchFn = options.fetchFn ?? fetch
@@ -85,6 +109,21 @@ export class OverpassRoadGeometryProvider implements RoadGeometryProvider {
     this.totalBudgetMs = options.totalBudgetMs ?? DEFAULT_TOTAL_BUDGET_MS
     this.perMirrorTimeoutMs = options.perMirrorTimeoutMs ?? DEFAULT_PER_MIRROR_TIMEOUT_MS
     this.nowFn = options.nowFn ?? (() => Date.now())
+    this.bboxBudgetMs = options.bboxBudgetMs ?? DEFAULT_BBOX_BUDGET_MS
+  }
+
+  async getNamedRoadsInBbox(bbox: GeoBoundingBox): Promise<RoadSegment[]> {
+    const deadlineMs = this.nowFn() + this.bboxBudgetMs
+    const timeoutSeconds = Math.max(
+      5,
+      Math.min(DEFAULT_BBOX_QUERY_TIMEOUT_SECONDS, Math.floor(this.bboxBudgetMs / 1000) - 2),
+    )
+    const segments = await this.queryWithMirrors(
+      buildNamedRoadsBboxQuery(bbox, timeoutSeconds),
+      deadlineMs,
+      this.bboxBudgetMs,
+    )
+    return segments.filter((segment) => segment.streetName !== UNNAMED_STREET)
   }
 
   async getNearbyRoads(
@@ -115,7 +154,11 @@ export class OverpassRoadGeometryProvider implements RoadGeometryProvider {
     )
   }
 
-  private async queryWithMirrors(query: string, deadlineMs: number): Promise<RoadSegment[]> {
+  private async queryWithMirrors(
+    query: string,
+    deadlineMs: number,
+    perMirrorTimeoutMs: number = this.perMirrorTimeoutMs,
+  ): Promise<RoadSegment[]> {
     if (this.urls.length === 0) {
       throw new Error('Nenhum endpoint Overpass configurado em OVERPASS_URLS')
     }
@@ -125,7 +168,7 @@ export class OverpassRoadGeometryProvider implements RoadGeometryProvider {
       throw new Error('Orçamento de tempo esgotado ao consultar Overpass API')
     }
 
-    const requestTimeoutMs = Math.min(this.perMirrorTimeoutMs, remainingMs)
+    const requestTimeoutMs = Math.min(perMirrorTimeoutMs, remainingMs)
     const raceController = new AbortController()
     const timeoutId = setTimeout(() => {
       raceController.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
@@ -161,7 +204,7 @@ export class OverpassRoadGeometryProvider implements RoadGeometryProvider {
 
           segments.push({
             osmId: String(element.id),
-            streetName: element.tags?.name?.trim() || 'Via sem nome',
+            streetName: element.tags?.name?.trim() || UNNAMED_STREET,
             highway: element.tags?.highway?.trim() || 'road',
             coordinates: element.geometry.map((node) => [node.lon, node.lat]),
           })
