@@ -1,13 +1,26 @@
-import type { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { seedCuratedPointsV1 } from '../../storage/seeds/curated-points-seed.js'
+import { STORAGE_MIGRATIONS, applyMigrations } from '../../storage/migrations.js'
+import { seedCuratedPointsV1, seedCuratedPointsV2 } from '../../storage/seeds/curated-points-seed.js'
 import { openStorageDatabase } from '../../storage/sqlite-database.js'
-import { InMemoryOohAssetRepository } from '../in-memory/in-memory-ooh-asset-repository.js'
+import {
+  CURATED_ASSETS_V1,
+  InMemoryOohAssetRepository,
+} from '../in-memory/in-memory-ooh-asset-repository.js'
+import { readCuratedPointsV2 } from '../seed/curated-points-v2.js'
 import { SqliteOohAssetRepository } from './sqlite-ooh-asset-repository.js'
 
 const pointRowSchemaKeys = ['id', 'status', 'origin', 'campaign', 'current_revision'] as const
 
-describe('SqliteOohAssetRepository (B-37)', () => {
+function countRows(db: DatabaseSync) {
+  return db
+    .prepare(
+      'SELECT (SELECT COUNT(*) FROM ooh_points) AS points, (SELECT COUNT(*) FROM ooh_point_revisions) AS revisions',
+    )
+    .get()
+}
+
+describe('SqliteOohAssetRepository (B-37, B-32)', () => {
   let db: DatabaseSync
 
   beforeEach(() => {
@@ -26,7 +39,7 @@ describe('SqliteOohAssetRepository (B-37)', () => {
     expect(fromStorage).toEqual(fromCatalog)
   })
 
-  it('marca os pontos semeados como revisados, de origem curada, na revisão 1', () => {
+  it('guarda a revisão 1 (seed curado) e torna corrente a revisão 2 (serviço de preparação)', () => {
     const rows = db
       .prepare(`SELECT ${pointRowSchemaKeys.join(', ')} FROM ooh_points ORDER BY rowid`)
       .all()
@@ -37,12 +50,31 @@ describe('SqliteOohAssetRepository (B-37)', () => {
         status: 'revisado',
         origin: 'curado',
         campaign: null,
-        current_revision: 1,
+        current_revision: 2,
       })
     }
 
-    const methods = db.prepare('SELECT DISTINCT method FROM ooh_point_revisions').all()
-    expect(methods).toEqual([{ method: 'seed-curado-v1' }])
+    const methods = db
+      .prepare('SELECT revision, method, COUNT(*) AS total FROM ooh_point_revisions GROUP BY revision, method')
+      .all()
+    expect(methods).toEqual([
+      { revision: 1, method: 'seed-curado-v1', total: 7 },
+      { revision: 2, method: 'servico-preparacao-v1', total: 7 },
+    ])
+  })
+
+  it('a revisão 2 é o seed versionado e a revisão 1 segue intacta', async () => {
+    const repository = new SqliteOohAssetRepository(db)
+    expect(await repository.listAll()).toEqual(readCuratedPointsV2())
+
+    const revisionOne = db
+      .prepare('SELECT payload_json FROM ooh_point_revisions WHERE point_id = ? AND revision = 1')
+      .get('av-23-de-maio-jaceguai')
+    expect(revisionOne).toEqual({
+      payload_json: JSON.stringify(
+        CURATED_ASSETS_V1.find((asset) => asset.id === 'av-23-de-maio-jaceguai'),
+      ),
+    })
   })
 
   it('busca um ponto pelo id e devolve null para id inexistente', async () => {
@@ -53,18 +85,50 @@ describe('SqliteOohAssetRepository (B-37)', () => {
     expect(await repository.findById('nao-existe')).toBeNull()
   })
 
-  it('é idempotente: reaplicar o seed não duplica nem altera os pontos', async () => {
+  it('é idempotente: reaplicar os seeds não duplica nem altera os pontos', async () => {
     const before = await new SqliteOohAssetRepository(db).listAll()
 
     seedCuratedPointsV1(db)
+    seedCuratedPointsV2(db)
 
-    const counts = db
-      .prepare(
-        'SELECT (SELECT COUNT(*) FROM ooh_points) AS points, (SELECT COUNT(*) FROM ooh_point_revisions) AS revisions',
-      )
-      .get()
-    expect(counts).toEqual({ points: 7, revisions: 7 })
+    expect(countRows(db)).toEqual({ points: 7, revisions: 14 })
     expect(await new SqliteOohAssetRepository(db).listAll()).toEqual(before)
+  })
+
+  it('a migração v4 não sobrescreve um ponto revisado depois do seed', () => {
+    const fresh = new DatabaseSync(':memory:')
+    try {
+      applyMigrations(
+        fresh,
+        STORAGE_MIGRATIONS.filter((migration) => migration.version <= 3),
+      )
+      fresh
+        .prepare(
+          `INSERT INTO ooh_point_revisions (point_id, revision, method, payload_json, created_at)
+           SELECT point_id, 5, 'revisao-manual', payload_json, created_at FROM ooh_point_revisions
+           WHERE point_id = 'marginal-pinheiros'`,
+        )
+        .run()
+      fresh.prepare(`UPDATE ooh_points SET current_revision = 5 WHERE id = 'marginal-pinheiros'`).run()
+
+      applyMigrations(fresh)
+
+      expect(
+        fresh.prepare(`SELECT current_revision FROM ooh_points WHERE id = 'marginal-pinheiros'`).get(),
+      ).toEqual({ current_revision: 5 })
+      expect(
+        fresh
+          .prepare(
+            `SELECT COUNT(*) AS total FROM ooh_point_revisions WHERE point_id = 'marginal-pinheiros' AND revision = 2`,
+          )
+          .get(),
+      ).toEqual({ total: 0 })
+      expect(
+        fresh.prepare('SELECT COUNT(*) AS total FROM ooh_points WHERE current_revision = 2').get(),
+      ).toEqual({ total: 6 })
+    } finally {
+      fresh.close()
+    }
   })
 
   it('lê a revisão corrente do ponto', async () => {
@@ -76,13 +140,13 @@ describe('SqliteOohAssetRepository (B-37)', () => {
 
     db.prepare(
       `INSERT INTO ooh_point_revisions (point_id, revision, method, payload_json, created_at)
-       VALUES (?, 2, 'teste', ?, ?)`,
-    ).run('marginal-pinheiros', JSON.stringify({ ...original, name: 'Revisão 2' }), '2026-12-01T00:00:00.000Z')
+       VALUES (?, 3, 'teste', ?, ?)`,
+    ).run('marginal-pinheiros', JSON.stringify({ ...original, name: 'Revisão 3' }), '2026-12-01T00:00:00.000Z')
 
     expect((await repository.findById('marginal-pinheiros'))?.name).toBe(original.name)
 
-    db.prepare('UPDATE ooh_points SET current_revision = 2 WHERE id = ?').run('marginal-pinheiros')
+    db.prepare('UPDATE ooh_points SET current_revision = 3 WHERE id = ?').run('marginal-pinheiros')
 
-    expect((await repository.findById('marginal-pinheiros'))?.name).toBe('Revisão 2')
+    expect((await repository.findById('marginal-pinheiros'))?.name).toBe('Revisão 3')
   })
 })
