@@ -16,6 +16,7 @@ describe('expandStreetAliases', () => {
     expect(expandStreetAliases('Av. Jornalista Roberto Marinho')).toContain(
       'AVENIDA AGUAS ESPRAIADAS',
     )
+    expect(expandStreetAliases('AV AGUA ESPRAIADA')).toContain('AVENIDA ROBERTO MARINHO')
   })
 
   it('devolve só o nome normalizado quando não há grupo, e nada para nome vazio', () => {

@@ -10,7 +10,8 @@ import { normalizeStreetName, streetsMatch } from './street-name.js'
  * resolvidos por `normalizeStreetName`, então não precisam de entrada aqui.
  */
 export const GLOBAL_STREET_ALIASES: ReadonlyArray<readonly string[]> = [
-  ['AVENIDA ROBERTO MARINHO', 'AVENIDA AGUAS ESPRAIADAS'],
+  // O singular não casa com o plural por contenção (o S fica no meio do nome).
+  ['AVENIDA ROBERTO MARINHO', 'AVENIDA AGUAS ESPRAIADAS', 'AVENIDA AGUA ESPRAIADA'],
   ['MARGINAL PINHEIROS', 'AVENIDA DAS NACOES UNIDAS', 'AVENIDA MAGALHAES DE CASTRO'],
   [
     'MARGINAL TIETE',
