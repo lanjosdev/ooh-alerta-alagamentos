@@ -210,4 +210,72 @@ describe('match-road-risk', () => {
     })
     expect(result.features[0].properties).toMatchObject({ matchedCge: false, riskIntensity: 0 })
   })
+
+  it('acende a via alvo do clique livre que casa só pela tabela global de apelidos (B-09)', () => {
+    const result = matchRoadRisk({
+      roads: [
+        {
+          osmId: '1',
+          streetName: 'Avenida das Nações Unidas',
+          highway: 'trunk',
+          isPrimaryCorridor: true,
+          coordinates: [
+            [-46.693, -23.589],
+            [-46.692, -23.59],
+          ],
+        },
+      ],
+      floodingPoints: [makeCgePoint('MARGINAL PINHEIROS', true)],
+      geoSampaZones: [],
+      severityLevel: 2,
+    })
+    expect(result.features[0].properties).toMatchObject({ matchedCge: true, riskIntensity: 0.8 })
+  })
+
+  it('acende a via vizinha que casa só pela tabela global, sem usar os aliases do ponto', () => {
+    const result = matchRoadRisk({
+      roads: [
+        {
+          osmId: '1',
+          streetName: 'Avenida Jornalista Roberto Marinho',
+          highway: 'primary',
+          isPrimaryCorridor: true,
+          coordinates: [
+            [-46.6875, -23.6217],
+            [-46.6865, -23.6217],
+          ],
+        },
+        {
+          osmId: '2',
+          streetName: 'Avenida Otaviano Alves de Lima',
+          highway: 'trunk',
+          isPrimaryCorridor: false,
+          coordinates: [
+            [-46.6875, -23.623],
+            [-46.6865, -23.623],
+          ],
+        },
+        {
+          osmId: '3',
+          streetName: 'Rua Sem Relação',
+          highway: 'residential',
+          isPrimaryCorridor: false,
+          coordinates: [
+            [-46.6875, -23.624],
+            [-46.6865, -23.624],
+          ],
+        },
+      ],
+      floodingPoints: [makeCgePoint('MARGINAL TIETE ASCB CENTRAL', false)],
+      geoSampaZones: [],
+      severityLevel: 3,
+      corridorAliases: ['AVENIDA AGUAS ESPRAIADAS'],
+    })
+    const byId = Object.fromEntries(
+      result.features.map((feature) => [feature.properties.osmId, feature.properties]),
+    )
+    expect(byId['1']).toMatchObject({ matchedCge: false })
+    expect(byId['2']).toMatchObject({ matchedCge: true, matchedCgeImpassable: true })
+    expect(byId['3']).toMatchObject({ matchedCge: false })
+  })
 })

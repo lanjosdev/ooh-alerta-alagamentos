@@ -4,6 +4,7 @@ import { lineString, multiPolygon, polygon } from '@turf/helpers'
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { FloodSusceptibilityPolygon } from '../../providers/flood-susceptibility-provider.js'
 import type { SeverityLevel } from '../alerts/alert-types.js'
+import { expandStreetAliases } from '../../utils/street-aliases.js'
 import { normalizeStreetName, streetsMatch } from '../../utils/street-name.js'
 import type { RoadFloodFeature, RoadFloodFeatureCollection } from './player-types.js'
 
@@ -109,10 +110,13 @@ export function matchRoadRisk(input: MatchRoadRiskInput): RoadFloodFeatureCollec
   const features: RoadFloodFeature[] = input.roads
     .filter((road) => road.coordinates.length >= 2)
     .map((road) => {
-      const normalizedRoadStreet = normalizeStreetName(road.streetName)
+      // Mesma expansão da tabela global usada no nível da cena (`collectSceneStreetNames`), para
+      // que toda ocorrência que eleva a cena também acenda a via que ela casou. Os `aliases` do
+      // ponto curado seguem valendo só para a via alvo.
+      const expandedRoadStreets = expandStreetAliases(road.streetName)
       const candidatesForRoad = road.isPrimaryCorridor
-        ? [normalizedRoadStreet, ...normalizedAliases]
-        : [normalizedRoadStreet]
+        ? [...expandedRoadStreets, ...normalizedAliases]
+        : expandedRoadStreets
 
       let matchedCge = false
       let matchedCgeImpassable = false
