@@ -356,8 +356,18 @@ export function TechnicalInspectorTab({
                         Trechos viários: {scene.roads.features.length}
                       </Badge>
                       <Badge variant="outline">
-                        Manchas GeoSampa: {scene.geoSampaZonesCount}
+                        {scene.preparation?.status === 'pronta'
+                          ? `Trechos em mancha GeoSampa: ${scene.geoSampaZonesCount}`
+                          : `Manchas GeoSampa: ${scene.geoSampaZonesCount}`}
                       </Badge>
+                      {scene.preparation?.status === 'pronta' ? (
+                        <Badge variant="outline">
+                          Trechos avaliados: {scene.preparation.evaluatedSegmentsCount}
+                        </Badge>
+                      ) : null}
+                      {scene.preparation?.status === 'em_andamento' ? (
+                        <Badge variant="outline">Preparando trechos…</Badge>
+                      ) : null}
                     </div>
                     <Button
                       type="button"
