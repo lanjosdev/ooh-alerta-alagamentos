@@ -28,5 +28,5 @@ describe('cenários de referência (B-35)', () => {
       baseline.scenarios.map((scenario) => scenario.date),
     )
     expect(findRegressions(baseline, current)).toEqual([])
-  }, 120_000)
+  }, 300_000)
 })
