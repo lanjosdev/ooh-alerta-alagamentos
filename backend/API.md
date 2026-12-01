@@ -300,10 +300,21 @@ Orquestra a cena completa pronta para o Player Criativo DOOH (`PlayerSceneData`)
 
 - **Mancha de água só com evidência local (B-07, DEC-12):** `riskIntensity > 0` só em via com `matchedCge: true`, ou seja, casada com uma **ocorrência próxima** ativa (`decision.flooding.nearbyPoints`). Corredor principal e trechos em mancha GeoSampa sem ocorrência ficam com `riskIntensity: 0`; `inGeoSampaZone` continua no payload para o contorno ou hachura do risco (B-27). As vias da cena (curadas ou OSM, mais os apelidos do ponto) definem quais ocorrências são próximas. A mesma tabela global de apelidos (B-09) que amplia os nomes da cena vale para cada via no `matchedCge`, para que toda ocorrência que eleva a cena acenda a via que ela casou; os `aliases` do ponto curado continuam valendo só para a via alvo (`isPrimaryCorridor`).
 
+- **Trechos e parte fixa (etapa 2, B-12, B-21, B-22, B-32):** catálogo e clique livre passam pelo mesmo serviço de preparação.
+  - Cada item de `roads.features` é um **trecho** de até 250 m com `segmentId`, `role` (`alvo`/`vizinho`), `distanceMeters` (do ponto até a linha), `inFrame` e `susceptibility` (`null` fora de mancha; senão `grade` `alto`/`moderado`, `returnPeriods`, `maxDepthMeters` e `lowStretches`, o recorte do trecho baixo). `inGeoSampaZone` = `susceptibility !== null`. Os campos novos são opcionais no schema (retrocompatível).
+  - Saem só os trechos do quadro fixo, do corredor alvo, com mancha modelada ou com mancha de água; os da margem de 500 m ficam na preparação. `geoSampaZonesCount` passa a contar os trechos em mancha modelada.
+  - O conjunto avaliado (DEC-10) é a união dos quadros 16:9 e 9:16 da câmera, cada um ampliado em 500 m, com todas as vias com nome (inclusive residenciais).
+  - **O grau nunca muda o nível da cena** (`decision.severityLevel` é o mesmo com ou sem mancha).
+  - `preparation` resume a parte fixa: `status` (`pronta`, `em_andamento`, `indisponivel`), `frameRings` e `evaluatedAreaRings` (anéis `[lon, lat]`), `targetCorridor` (`corridorName`, `corridorKeys`, `distanceMeters`, `confidence`, `selection` `automatico`/`manual`, `candidates`), `evaluatedSegmentsCount` e `preparedAt`.
+  - **Ponto do catálogo:** lê a preparação guardada (revisão corrente), sem Overpass nem GeoSampa ao vivo; `sources.roadGeometry.provider = "ponto-preparado"` e `sources.floodSusceptibility.provider = "geosampa-snapshot"`.
+  - **Clique livre:** a preparação completa (Overpass da área, de 10 a 50 s, e manchas paginadas) fica em cache. A resposta espera até 12 s; se ainda não terminou, sai com a consulta rápida antiga (raio de 300 m) e `preparation.status = "em_andamento"`, e o próximo refetch traz os trechos.
+  - **Ocorrência próxima (provisório, DEC-22):** casa pelo nome com o corredor alvo, com uma via que tem trecho a até 300 m do ponto ou com um apelido do ponto, na mesma zona do CGE. Só esses trechos acendem a mancha de água.
+  - Tamanho: a cena de um ponto curado tem de 730 a 940 KB (80 a 100 KB com gzip).
+
 - **Query params:**
   - **Alvo (XOR obrigatório):** informe `assetId` (ex.: `av-roberto-marinho`) **ou** o par completo `lat` + `lon`. Informar ambos ou omitir ambos retorna **`400 Bad Request`**. Se `assetId` não existir no catálogo, retorna **`404 Not Found`**.
   - **Temporais / Simulação (opcionais):** `date` (`YYYY-MM-DD`), `time` (`HH:MM`), `cgeDate` (`DD/MM/AAAA`), `simulate`.
-- **Via alvo do clique livre (B-08) e degradação graciosa:** em consultas por coordenadas (`lat`/`lon`), a via alvo é o corredor com nome mais próximo **pela distância até a linha** (não até o vértice), ignorando vias sem nome, `"Via sem nome"`, `highway=service` e alças sem nome. Todas as pistas desse corredor (mesmo nome normalizado, sem sufixos como `Central`/`Expressa`/`Local`, ou do mesmo grupo de apelidos) saem com `isPrimaryCorridor: true`, e `editorial.corridorName` usa o nome do trecho mais próximo. Acima de `150 m` não há via alvo: nenhuma pista é marcada e o título cai em `decision.location.name`. A tabela global de apelidos (B-09) também amplia os nomes usados para casar ocorrências do CGE (ex.: `Avenida Vinte e Três de Maio` × `AV 23 DE MAIO`). Os mirrors do Overpass são consultados em paralelo com orçamento máximo de `8 s` e cooldown negativo de `30 s`; caso falhem (ou o GeoSampa WFS falhe), o endpoint ainda responde **`200 OK`** com `roads.features: []` (ou `geoSampaZonesCount: 0`) e `sources.roadGeometry.status = "error"` (`sources.floodSusceptibility.status = "error"`). Fora da Capital SP (`ibgeCode !== "3550308"`), `sources.floodSusceptibility.status` é `"skipped"`.
+- **Via alvo do clique livre (B-08) e degradação graciosa:** em consultas por coordenadas (`lat`/`lon`) e na preparação de pontos, a via alvo é o corredor com nome mais próximo **pela distância até a linha** (não até o vértice), ignorando vias sem nome, `"Via sem nome"`, `highway=service` e alças sem nome. Todas as pistas desse corredor (mesmo nome normalizado, sem sufixos como `Central`/`Expressa`/`Local`, ou do mesmo grupo de apelidos) saem com `isPrimaryCorridor: true`, e `editorial.corridorName` usa o nome do trecho mais próximo. Acima de `150 m` não há via alvo: nenhuma pista é marcada e o título cai em `decision.location.name`. A tabela global de apelidos (B-09) também amplia os nomes usados para casar ocorrências do CGE (ex.: `Avenida Vinte e Três de Maio` × `AV 23 DE MAIO`). Os mirrors do Overpass são consultados em paralelo com orçamento máximo de `8 s` e cooldown negativo de `30 s`; caso falhem (ou o GeoSampa WFS falhe), o endpoint ainda responde **`200 OK`** com `roads.features: []` (ou `geoSampaZonesCount: 0`) e `sources.roadGeometry.status = "error"` (`sources.floodSusceptibility.status = "error"`). Fora da Capital SP (`ibgeCode !== "3550308"`), `sources.floodSusceptibility.status` é `"skipped"`.
 - **Exemplo resumido de Resposta `200 OK`:**
   ```json
   {
@@ -359,18 +370,47 @@ Orquestra a cena completa pronta para o Player Criativo DOOH (`PlayerSceneData`)
               "matchedCge": true,
               "matchedCgeImpassable": true,
               "inGeoSampaZone": true,
-              "riskIntensity": 1
+              "riskIntensity": 1,
+              "segmentId": "123456:2",
+              "role": "alvo",
+              "distanceMeters": 12.4,
+              "inFrame": true,
+              "susceptibility": {
+                "grade": "moderado",
+                "returnPeriods": [
+                  { "returnPeriodYears": 25, "extentMeters": 85, "fraction": 0.41, "maxDepthMeters": 0.6, "coarse": false },
+                  { "returnPeriodYears": 100, "extentMeters": 140, "fraction": 0.67, "maxDepthMeters": 0.9, "coarse": false }
+                ],
+                "maxDepthMeters": 0.9,
+                "lowStretches": { "type": "MultiLineString", "coordinates": [[[-46.6893, -23.6212], [-46.6871, -23.6216]]] },
+                "lowStretchesReturnPeriodYears": 100
+              }
             }
           }
         ]
       },
       "geoSampaZonesCount": 2,
+      "preparation": {
+        "status": "pronta",
+        "frameRings": [[[-46.70, -23.63], [-46.67, -23.63], [-46.67, -23.61], [-46.70, -23.61], [-46.70, -23.63]]],
+        "evaluatedAreaRings": [[[-46.71, -23.64], [-46.66, -23.64], [-46.66, -23.60], [-46.71, -23.60], [-46.71, -23.64]]],
+        "targetCorridor": {
+          "corridorName": "Avenida Jornalista Roberto Marinho",
+          "corridorKeys": ["AVENIDA ROBERTO MARINHO"],
+          "distanceMeters": 3.2,
+          "confidence": "ok",
+          "selection": "manual",
+          "candidates": [{ "corridorName": "Avenida Jornalista Roberto Marinho", "corridorKey": "AVENIDA ROBERTO MARINHO", "distanceMeters": 3.2 }]
+        },
+        "evaluatedSegmentsCount": 2509,
+        "preparedAt": "2026-12-01T17:15:00.000Z"
+      },
       "sources": {
         "forecast": { "provider": "open-meteo-historical", "status": "ok", "cached": false, "stale": false, "fetchedAt": "2025-01-24T20:30:00.000Z", "error": null },
         "officialAlerts": { "provider": "inmet", "status": "skipped", "cached": false, "stale": false, "fetchedAt": null, "error": null },
         "floodingMonitor": { "provider": "cge-sp", "status": "ok", "cached": false, "stale": false, "fetchedAt": "2025-01-24T20:30:00.000Z", "error": null },
-        "roadGeometry": { "provider": "osm-curated-snapshot", "status": "ok", "cached": true, "stale": false, "fetchedAt": null, "error": null },
-        "floodSusceptibility": { "provider": "geosampa-wfs", "status": "ok", "cached": false, "stale": false, "fetchedAt": "2025-01-24T20:30:00.000Z", "error": null }
+        "roadGeometry": { "provider": "ponto-preparado", "status": "ok", "cached": true, "stale": false, "fetchedAt": "2026-12-01T17:15:00.000Z", "error": null },
+        "floodSusceptibility": { "provider": "geosampa-snapshot", "status": "ok", "cached": true, "stale": false, "fetchedAt": "2026-12-01T17:15:00.000Z", "error": null }
       }
     }
   }
