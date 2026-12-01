@@ -13,11 +13,15 @@ import type {
 import type { RoadGeometryProvider, RoadSegment } from '../../providers/road-geometry-provider.js'
 import type { OohAsset, OohAssetRepository } from '../../repositories/ooh-asset-repository.js'
 import { NotFoundError } from '../../utils/application-error.js'
-import { getDistanceInMeters } from '../../utils/location.js'
 import type { SimulationMode, SourceExecutionStatus } from '../alerts/alert-types.js'
 import type { GetLocationAlertService } from '../alerts/get-location-alert-service.js'
 import { buildPlayerEditorial } from './build-player-editorial.js'
-import { collectSceneStreetNames, normalizeStreetName } from '../../utils/street-name.js'
+import { collectSceneStreetNames } from '../../utils/street-name.js'
+import {
+  type TargetCorridorAnchor,
+  anchorTargetCorridor,
+  markTargetCorridor,
+} from '../points/anchor-target-corridor.js'
 import { type RoadSegmentForMatching, matchRoadRisk } from './match-road-risk.js'
 import type { PlayerCamera, PlayerSceneData } from './player-types.js'
 
@@ -54,8 +58,6 @@ export interface GetPlayerSceneDependencies {
 
 const DEFAULT_OVERPASS_COOLDOWN_MS = 30_000
 const CURATED_SNAPSHOT_PROVIDER = 'osm-curated-snapshot'
-const NAMED_STREET_MAX_DISTANCE_METERS = 150
-const METERS_PER_DEGREE_LAT = 111_320
 
 function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -63,123 +65,6 @@ function toErrorMessage(error: unknown): string {
 
 function roundCoord(value: number): number {
   return Math.round(value * 1_000_000) / 1_000_000
-}
-
-function pointToSegmentDistanceMeters(
-  lat: number,
-  lon: number,
-  start: readonly [number, number],
-  end: readonly [number, number],
-): number {
-  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180))
-  const ax = (start[0] - lon) * METERS_PER_DEGREE_LAT * cosLat
-  const ay = (start[1] - lat) * METERS_PER_DEGREE_LAT
-  const bx = (end[0] - lon) * METERS_PER_DEGREE_LAT * cosLat
-  const by = (end[1] - lat) * METERS_PER_DEGREE_LAT
-
-  const dx = bx - ax
-  const dy = by - ay
-  const lenSq = dx * dx + dy * dy
-
-  if (lenSq === 0) {
-    return Math.hypot(ax, ay)
-  }
-
-  const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq))
-  const projX = ax + t * dx
-  const projY = ay + t * dy
-  return Math.hypot(projX, projY)
-}
-
-function resolveNearestNamedStreet(
-  roads: readonly RoadSegmentForMatching[],
-  lat: number,
-  lon: number,
-  maxDistanceMeters: number = NAMED_STREET_MAX_DISTANCE_METERS,
-): string | undefined {
-  let closestPrimaryName: string | undefined
-  let closestPrimaryDistance = Number.POSITIVE_INFINITY
-  let closestAnyName: string | undefined
-  let closestAnyDistance = Number.POSITIVE_INFINITY
-
-  for (const segment of roads) {
-    const trimmedName = segment.streetName.trim()
-    if (trimmedName.length === 0 || /^via sem nome$/i.test(trimmedName)) {
-      continue
-    }
-
-    let segmentMinDistance = Number.POSITIVE_INFINITY
-    const coords = segment.coordinates
-    if (coords.length < 2) {
-      for (const [segLon, segLat] of coords) {
-        const d = getDistanceInMeters(lat, lon, segLat, segLon)
-        if (d < segmentMinDistance) {
-          segmentMinDistance = d
-        }
-      }
-    } else {
-      for (let i = 0; i < coords.length - 1; i++) {
-        const d = pointToSegmentDistanceMeters(lat, lon, coords[i], coords[i + 1])
-        if (d < segmentMinDistance) {
-          segmentMinDistance = d
-        }
-      }
-    }
-
-    if (segmentMinDistance > maxDistanceMeters) {
-      continue
-    }
-
-    if (segment.isPrimaryCorridor && segmentMinDistance < closestPrimaryDistance) {
-      closestPrimaryDistance = segmentMinDistance
-      closestPrimaryName = trimmedName
-    }
-
-    if (segmentMinDistance < closestAnyDistance) {
-      closestAnyDistance = segmentMinDistance
-      closestAnyName = trimmedName
-    }
-  }
-
-  return closestPrimaryName ?? closestAnyName
-}
-
-function markNearestStreetAsPrimary(
-  segments: readonly RoadSegment[],
-  lat: number,
-  lon: number,
-): RoadSegmentForMatching[] {
-  if (segments.length === 0) {
-    return []
-  }
-
-  let closestStreetNormalized: string | null = null
-  let minDistanceMeters = Number.POSITIVE_INFINITY
-
-  for (const segment of segments) {
-    for (const [segLon, segLat] of segment.coordinates) {
-      const distance = getDistanceInMeters(lat, lon, segLat, segLon)
-      if (distance < minDistanceMeters) {
-        minDistanceMeters = distance
-        closestStreetNormalized = normalizeStreetName(segment.streetName)
-      }
-    }
-  }
-
-  return segments.map((segment) => {
-    const isPrimary =
-      closestStreetNormalized !== null &&
-      closestStreetNormalized.length > 0 &&
-      normalizeStreetName(segment.streetName) === closestStreetNormalized
-
-    return {
-      osmId: segment.osmId,
-      streetName: segment.streetName,
-      highway: segment.highway,
-      isPrimaryCorridor: isPrimary,
-      coordinates: segment.coordinates,
-    }
-  })
 }
 
 function buildCoordinatesCamera(
@@ -266,6 +151,7 @@ export class GetPlayerSceneService {
     const roadsPromise: Promise<{
       roads: RoadSegmentForMatching[]
       status: SourceExecutionStatus
+      anchor?: TargetCorridorAnchor
     }> = curatedAsset
       ? Promise.resolve({
           roads: curatedAsset.roads,
@@ -345,9 +231,10 @@ export class GetPlayerSceneService {
       floodSusceptibility: geoSampaResult.status,
     }
 
+    // Clique livre: o título usa a mesma via alvo que acende as pistas (B-08); sem via com nome a
+    // até 150 m, cai no nome da região.
     const corridorNameOverride =
-      curatedAsset?.corridorName ??
-      resolveNearestNamedStreet(roadsResult.roads, targetLat, targetLon)
+      curatedAsset?.corridorName ?? roadsResult.anchor?.corridorName ?? undefined
 
     const editorial = buildPlayerEditorial({
       decision,
@@ -372,7 +259,11 @@ export class GetPlayerSceneService {
   private async fetchOverpassRoads(
     lat: number,
     lon: number,
-  ): Promise<{ roads: RoadSegmentForMatching[]; status: SourceExecutionStatus }> {
+  ): Promise<{
+    roads: RoadSegmentForMatching[]
+    status: SourceExecutionStatus
+    anchor: TargetCorridorAnchor
+  }> {
     const { roadGeometryProvider, cache } = this.deps
     try {
       const lookup: CacheLookupResult<RoadSegment[]> = await cache.getOrFetch({
@@ -399,8 +290,10 @@ export class GetPlayerSceneService {
         },
       })
 
+      const anchor = anchorTargetCorridor(lookup.value, lat, lon)
       return {
-        roads: markNearestStreetAsPrimary(lookup.value, lat, lon),
+        roads: markTargetCorridor(lookup.value, anchor),
+        anchor,
         status: {
           provider: roadGeometryProvider.providerName,
           status: lookup.stale ? 'stale' : 'ok',
@@ -414,6 +307,7 @@ export class GetPlayerSceneService {
       logger.warn({ err: error, lat, lon }, 'Falha ao buscar geometria viária via Overpass')
       return {
         roads: [],
+        anchor: anchorTargetCorridor([], lat, lon),
         status: {
           provider: roadGeometryProvider.providerName,
           status: 'error',
