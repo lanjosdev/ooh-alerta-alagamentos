@@ -54,3 +54,12 @@ export const PROVISIONAL_EVIDENCE_THRESHOLDS = {
   /** Leitura mais velha que N ciclos não vale como observação. */
   maxReadingAgeCycles: 3,
 } as const
+
+/**
+ * Raio de proximidade PROVISÓRIO (etapa 2, família DEC-22): uma ocorrência do CGE é "próxima" do
+ * ponto quando casa pelo nome com o **corredor alvo** ou com uma via que tem algum trecho a até
+ * este raio do ponto, na mesma zona do CGE. Vale igual para catálogo, clique livre e pontos salvos,
+ * e também é o Y provisório das métricas dos cenários (docs/11 §8.1). Calibrado no replay como o
+ * menor valor que não piora falso alarme, alerta perdido nem cansaço.
+ */
+export const PROVISIONAL_PROXIMITY_RADIUS_METERS = 300

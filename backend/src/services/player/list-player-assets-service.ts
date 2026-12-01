@@ -1,5 +1,5 @@
 import type { OohAssetRepository } from '../../repositories/ooh-asset-repository.js'
-import { collectSceneStreetNames } from '../../utils/street-name.js'
+import { collectProximityStreetNames } from '../points/proximity-street-names.js'
 import type { SimulationMode } from '../alerts/alert-types.js'
 import type { GetLocationAlertService } from '../alerts/get-location-alert-service.js'
 import type { PlayerAssetSummary } from './player-types.js'
@@ -37,7 +37,7 @@ export class ListPlayerAssetsService {
           time: input.time,
           cgeDate: input.cgeDate,
           simulate: input.simulate,
-          scene: { streetNames: collectSceneStreetNames(asset), zone: asset.zone },
+          scene: { streetNames: collectProximityStreetNames(asset), zone: asset.zone },
         })
 
         return {

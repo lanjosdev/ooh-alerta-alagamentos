@@ -42,17 +42,27 @@ function findAliasGroup(normalizedName: string): readonly string[] | undefined {
   )
 }
 
+// Memória da expansão por nome bruto: com o conjunto da DEC-10 a cena tem milhares de trechos e
+// centenas de nomes, e o replay normaliza os mesmos nomes a cada passo.
+const EXPANSION_MEMO_LIMIT = 20_000
+const expandedByRawName = new Map<string, readonly string[]>()
+
 /**
  * Expande um nome de via para todos os nomes equivalentes da tabela global (normalizados, sem
  * repetição). O próprio nome normalizado vem sempre primeiro; nome vazio devolve lista vazia.
  */
 export function expandStreetAliases(name: string): string[] {
-  const normalized = normalizeStreetName(name)
-  if (!normalized) {
-    return []
+  const memoized = expandedByRawName.get(name)
+  if (memoized) {
+    return [...memoized]
   }
-  const group = findAliasGroup(normalized)
-  return [...new Set([normalized, ...(group ?? [])])]
+  const normalized = normalizeStreetName(name)
+  const expanded = normalized ? [...new Set([normalized, ...(findAliasGroup(normalized) ?? [])])] : []
+  if (expandedByRawName.size >= EXPANSION_MEMO_LIMIT) {
+    expandedByRawName.clear()
+  }
+  expandedByRawName.set(name, expanded)
+  return [...expanded]
 }
 
 /**
