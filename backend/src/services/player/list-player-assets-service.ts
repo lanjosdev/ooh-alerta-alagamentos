@@ -1,4 +1,8 @@
-import type { OohAssetRepository } from '../../repositories/ooh-asset-repository.js'
+import type {
+  OohAssetRepository,
+  OohPointRecord,
+  OohPointRepository,
+} from '../../repositories/ooh-asset-repository.js'
 import { collectProximityStreetNames } from '../points/proximity-street-names.js'
 import type { SimulationMode } from '../alerts/alert-types.js'
 import type { GetLocationAlertService } from '../alerts/get-location-alert-service.js'
@@ -15,6 +19,8 @@ export class ListPlayerAssetsService {
   constructor(
     private readonly oohAssetRepository: OohAssetRepository,
     private readonly getLocationAlertService: GetLocationAlertService,
+    /** Cadastro dos pontos (status, origem, campanha); sem ele, todos contam como curados. */
+    private readonly pointRepository?: OohPointRepository,
   ) {}
 
   async execute(input: ListPlayerAssetsInput = {}): Promise<PlayerAssetSummary[]> {
@@ -26,6 +32,9 @@ export class ListPlayerAssetsService {
     })
 
     const assets = await this.oohAssetRepository.listAll()
+    const records = new Map<string, OohPointRecord>(
+      (await this.pointRepository?.listRecords())?.map((record) => [record.id, record]) ?? [],
+    )
 
     return Promise.all(
       assets.map(async (asset) => {
@@ -55,6 +64,11 @@ export class ListPlayerAssetsService {
           triggerOverride: decision.triggerOverride,
           activeInZoneCount: decision.flooding.activeInZoneCount,
           nearbyActiveCount: decision.flooding.nearbyActiveCount,
+          status: records.get(asset.id)?.status ?? 'revisado',
+          origin: records.get(asset.id)?.origin ?? 'curado',
+          campaign: records.get(asset.id)?.campaign ?? null,
+          // Edição e arquivamento pela tela só para pontos salvos pela tela (B-38).
+          editable: records.get(asset.id)?.origin === 'tela',
         }
       }),
     )

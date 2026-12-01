@@ -1,4 +1,6 @@
 import type {
+  OohPointOrigin,
+  OohPointStatus,
   PreparedTargetCorridor,
   RoadSegmentRole,
   SegmentSusceptibility,
@@ -32,6 +34,12 @@ export interface PlayerAssetSummary {
   triggerOverride: boolean
   activeInZoneCount: number
   nearbyActiveCount: number
+  /** Cadastro do ponto (B-37, B-38). */
+  status: OohPointStatus
+  origin: OohPointOrigin
+  campaign: string | null
+  /** `true` só para pontos salvos pela tela (editar e arquivar). */
+  editable: boolean
 }
 
 export interface RoadFloodFeatureProperties {
