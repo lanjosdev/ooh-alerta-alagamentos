@@ -7,6 +7,11 @@ export interface BuildPlayerEditorialInput {
   decision: OohAlertDecision
   corridorNameOverride?: string
   hasGeoSampaData: boolean
+  /**
+   * As vias do local não carregaram (Overpass fora do ar e sem preparação). Sem vias não há como
+   * casar ocorrências pelo nome, então a peça não pode afirmar "sem alagamentos" (B-10).
+   */
+  roadDataUnavailable?: boolean
   sources: {
     forecast: SourceExecutionStatus
     officialAlerts: SourceExecutionStatus
@@ -146,6 +151,17 @@ export function buildPlayerEditorial(input: BuildPlayerEditorialInput): PlayerEd
       riskWindowLabel = 'Sem risco no momento'
       statusNote = 'Via sem risco no momento • Monitoramento ativo'
       break
+  }
+
+  if (input.roadDataUnavailable) {
+    if (decision.severityLevel === 0) {
+      headline = 'VIAS INDISPONÍVEIS NO MOMENTO'
+      riskWindowLabel = 'Alagamentos nas vias não verificados'
+      statusNote =
+        'Não foi possível carregar as vias deste local: alagamentos nas vias não foram verificados. Tentando novamente.'
+    } else {
+      statusNote = `${statusNote} Vias do local indisponíveis: alagamentos nas vias não verificados.`
+    }
   }
 
   return {

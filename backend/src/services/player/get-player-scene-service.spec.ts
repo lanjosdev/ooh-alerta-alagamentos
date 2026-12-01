@@ -357,6 +357,28 @@ describe('GetPlayerSceneService', () => {
     expect(scene.sources.roadGeometry.error).toContain('Overpass timeout')
     expect(scene.sources.floodSusceptibility.status).toBe('error')
     expect(scene.sources.floodSusceptibility.error).toContain('GeoSampa WFS offline')
+    // B-10: sem vias não há como casar ocorrências; a peça não afirma "sem alagamentos".
+    expect(scene.editorial.headline).toBe('VIAS INDISPONÍVEIS NO MOMENTO')
+    expect(scene.editorial.headline).not.toContain('SEM ALAGAMENTOS')
+    expect(scene.editorial.statusNote).toContain('não foram verificados')
+  })
+
+  it('acende só os trechos a até 300 m do ponto, inclusive na via alvo', async () => {
+    const { service } = createDeps()
+    const scene = await service.execute({ assetId: 'av-radial-leste', date: '2026-01-16', time: '18:15' })
+    const lit = scene.roads.features.filter((feature) => feature.properties.riskIntensity > 0)
+
+    expect(lit.length).toBeGreaterThan(0)
+    expect(lit.every((feature) => (feature.properties.distanceMeters ?? Infinity) <= 300)).toBe(true)
+    // A via alvo continua no payload além do raio, só sem a mancha de água.
+    expect(
+      scene.roads.features.some(
+        (feature) =>
+          feature.properties.role === 'alvo' &&
+          (feature.properties.distanceMeters ?? 0) > 300 &&
+          feature.properties.riskIntensity === 0,
+      ),
+    ).toBe(true)
   })
 
   it('ignora via sem nome ou via distante (> 150 m) mantendo o fallback regional', async () => {

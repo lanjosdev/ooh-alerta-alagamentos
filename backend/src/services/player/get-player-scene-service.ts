@@ -343,6 +343,8 @@ export class GetPlayerSceneService {
       decision,
       corridorNameOverride,
       hasGeoSampaData: geoSampaZonesCount > 0,
+      roadDataUnavailable:
+        roadsResult.roads.length === 0 && roadsResult.roadGeometry.status === 'error',
       sources,
     })
 
