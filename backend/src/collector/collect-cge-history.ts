@@ -6,8 +6,10 @@ import {
 } from '../providers/cge-sp/cge-sp-parser.js'
 import type { CgeHistoryDay, CgeHistoryRepository } from '../repositories/cge-history-repository.js'
 import {
+  addDaysIso,
   getSaoPauloTodayIso,
   isoDateToCgeDate,
+  listDatesIso,
   resolveSaoPauloOffset,
 } from '../utils/temporal.js'
 import { toCgeFloodingObservations } from './collect-cge-floodings.js'
@@ -23,24 +25,10 @@ export const CGE_HISTORY_LOOKBACK_DAYS = 7
  */
 export const CGE_HISTORY_FINAL_AFTER_HOUR = 6
 
-const DAY_MS = 86_400_000
+export { addDaysIso, listDatesIso }
 
 function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-/** Soma `days` a uma data YYYY-MM-DD (sem fuso: aritmética de calendário). */
-export function addDaysIso(dateIso: string, days: number): string {
-  return new Date(Date.parse(`${dateIso}T12:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
-}
-
-/** Lista as datas de `fromIso` a `toIso`, inclusive. */
-export function listDatesIso(fromIso: string, toIso: string): string[] {
-  const dates: string[] = []
-  for (let date = fromIso; date <= toIso; date = addDaysIso(date, 1)) {
-    dates.push(date)
-  }
-  return dates
 }
 
 /** Instante a partir do qual a cópia de `dateIso` é final (dia seguinte, 06:00 em São Paulo). */
@@ -142,6 +130,11 @@ export class CollectCgeHistoryService {
 export interface CollectCgeHistoryTaskDependencies extends CollectCgeHistoryDependencies {
   delayMs?: number
   sleepFn?: (ms: number) => Promise<void>
+  /**
+   * Passo seguinte sobre os dias coletados com sucesso (ex.: localizar as ocorrências, B-14).
+   * Uma falha aqui fica registrada na mensagem, sem perder a coleta.
+   */
+  afterCollect?: (range: { from: string; to: string }) => Promise<string | null>
 }
 
 /** Tarefa do coletor da temporada: mantém D-1 e os dias recentes em dia (B-13). */
@@ -185,12 +178,23 @@ export class CollectCgeHistoryTask implements CollectorTask {
     }
 
     const collected = dates.length - failures.length
+    let followUp: string | null = null
+    const firstDate = dates[0]
+    const lastDate = dates[dates.length - 1]
+    if (collected > 0 && firstDate && lastDate && this.deps.afterCollect) {
+      try {
+        followUp = await this.deps.afterCollect({ from: firstDate, to: lastDate })
+      } catch (error) {
+        followUp = `falha no passo seguinte: ${toErrorMessage(error)}`
+      }
+    }
+
     return {
       itemsCount: occurrences,
       message:
         dates.length === 0
           ? 'Histórico do CGE: dias recentes já com cópia final'
-          : `Histórico do CGE: ${collected} dia(s) coletado(s) (${dates.join(', ')}), ${occurrences} ocorrências${failures.length > 0 ? `; falhas: ${failures.join('; ')}` : ''}`,
+          : `Histórico do CGE: ${collected} dia(s) coletado(s) (${dates.join(', ')}), ${occurrences} ocorrências${failures.length > 0 ? `; falhas: ${failures.join('; ')}` : ''}${followUp ? `; ${followUp}` : ''}`,
     }
   }
 }

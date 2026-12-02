@@ -429,6 +429,71 @@ Salvar, editar e arquivar pontos pelo Painel. Os 7 pontos curados são **protegi
 
 ---
 
+### Base Histórica de Alagamentos (`/v1/history/*`)
+
+Uso interno (B-15): base para a camada histórica do Explorador (B-16), os pontos crônicos (B-17) e o nível "provável" (B-23). Não entra no Player nem nos feeds. Só existe quando a API roda com o armazenamento (`STORAGE_PATH`); sem ele, `503`.
+
+#### `GET /v1/history/flooding?period=&pointId=`
+
+- **Query:**
+  - `period`: `6m`, `1y` (padrão), `2y`, `3y` ou `5y`. É acumulado até a data de referência, ontem na última agregação (o dia de hoje ainda está aberto no CGE).
+  - `pointId` (opcional): um ponto preparado.
+  - `400` para período inválido; `404` para ponto inexistente ou sem preparação.
+- **Unidade: dia com alagamento no trecho.** Um trecho conta um dia quando houve, naquela data, ao menos uma ocorrência do CGE localizada nele (DEC-19) ou um ponto da Defesa Civil (SIGRC) a até 30 m dele. Vários registros no mesmo dia e trecho (sentidos, referências, CGE e SIGRC juntos) contam **uma vez**.
+- **Origem dos dados:** agregados pré-calculados por `npm run history:aggregate`, que roda também na tarefa diária `cge-history` do coletor.
+- **Resposta (`ApiResponse`):**
+
+  ```jsonc
+  {
+    "success": true,
+    "message": null,
+    "data": {
+      "period": "5y",
+      "referenceDate": "2026-12-01",            // último dia contado
+      "generatedAt": "2026-12-02T09:00:00.000Z", // null antes da primeira agregação
+      "stale": false,                            // true: os pontos foram preparados de novo depois da agregação
+      "coverage": { "from": "2021-12-01", "to": "2026-12-01", "missingDays": 0 }, // dias sem cópia do CGE
+      "quality": { "trecho": 812, "aproximada": 301, "notLocatedRate": 0.27 },    // ocorrências na área dos pontos
+      "notice": "Ausência de registro não significa que a via nunca alagou: ...",
+      "attribution": "Dados de alagamentos: CGE — ... licença CC BY-SA 4.0.",
+      "points": [
+        {
+          "pointId": "av-do-estado",
+          "name": "Av. do Estado",
+          "quality": { "trecho": 120, "aproximada": 10, "notLocatedRate": 0.077 },
+          "segments": [
+            {
+              "segmentId": "128190711:0",
+              "streetName": "Rua Presidente Batista Pereira",
+              "role": "vizinho",
+              "distanceMeters": 12.1,
+              "inFrame": true,
+              "coordinates": [[-46.6078, -23.5687], [-46.6071, -23.5689]],
+              "floodDays": 11,
+              "impassableDays": 9,
+              "cgeDays": 11,
+              "sigrcDays": 0,
+              "lastDate": "2026-01-27"
+            }
+          ],
+          "approximateStreets": [
+            { "street": "AV DO ESTADO", "floodDays": 2, "impassableDays": 1, "lastDate": "2025-02-14" }
+          ]
+        }
+      ]
+    }
+  }
+  ```
+
+- **Campos:**
+  - `segments` traz só os trechos com pelo menos um dia no período, com a geometria e o papel da preparação do ponto.
+  - `approximateStreets` traz as ocorrências sem posição (localização aproximada), por via.
+  - `quality.notLocatedRate` = aproximadas ÷ (trecho + aproximadas).
+  - Ocorrências de outra parte da via (`fora_do_piloto`) não entram.
+- **Ressalva:** `notice` vem sempre na resposta. A ausência de registro não significa que a via nunca alagou (docs/08 §5.1).
+
+---
+
 ## Documentação Interativa e Validação Ao Vivo
 
 - **Swagger UI:** `GET /docs`

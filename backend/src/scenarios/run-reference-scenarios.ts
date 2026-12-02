@@ -21,7 +21,8 @@ import {
 } from './provisional-thresholds.js'
 import type { ReferenceScenario } from './reference-scenarios.js'
 import { readScenarioDayFixture, SCENARIO_FIXTURES_DIR } from './scenario-fixtures.js'
-import { findNearbyOccurrences } from './scenario-ground-truth.js'
+import { PilotRoadIndex } from '../services/history/locate-cge-occurrence.js'
+import { findNearbyOccurrences, findPositionedNearbyOccurrences } from './scenario-ground-truth.js'
 import {
   computeScenarioAssetMetrics,
   type ScenarioAssetMetrics,
@@ -31,6 +32,11 @@ import {
 export interface ScenarioRunResult {
   scenario: ReferenceScenario
   metrics: ScenarioAssetMetrics[]
+  /**
+   * Mesmas cenas medidas com o "Y por posição" (ocorrência localizada no trecho a até o raio de
+   * proximidade, B-14). Só informativo: a regressão segue no Y atual até a etapa 4 (docs/11 §8.1).
+   */
+  positionedMetrics: ScenarioAssetMetrics[]
 }
 
 export interface RunReferenceScenarioOptions {
@@ -163,7 +169,9 @@ export async function runReferenceScenario(
     options.fixturesDir ?? SCENARIO_FIXTURES_DIR,
   )
   const points = parseCgeFloodingPointsHtml(fixture.cgeHtml)
+  const roadIndex = new PilotRoadIndex(assets)
   const metrics: ScenarioAssetMetrics[] = []
+  const positionedMetrics: ScenarioAssetMetrics[] = []
 
   for (const asset of assets) {
     const sceneService = buildReplaySceneService(
@@ -193,9 +201,23 @@ export async function runReferenceScenario(
         thresholds,
       }),
     )
+    positionedMetrics.push(
+      computeScenarioAssetMetrics({
+        assetId: asset.id,
+        cgeMonitored: CGE_MONITORED_ASSET_IDS.has(asset.id),
+        steps,
+        occurrences: findPositionedNearbyOccurrences(
+          asset,
+          points,
+          roadIndex,
+          options.proximityRadiusMeters,
+        ),
+        thresholds,
+      }),
+    )
   }
 
-  return { scenario, metrics }
+  return { scenario, metrics, positionedMetrics }
 }
 
 export async function runReferenceScenarios(

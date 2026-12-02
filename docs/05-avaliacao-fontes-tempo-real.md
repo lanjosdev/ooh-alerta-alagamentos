@@ -24,7 +24,7 @@ Este documento avalia se o projeto consegue **detectar ocorrências reais de ala
 | Ativo | Uso atual | Potencial |
 | :--- | :--- | :--- |
 | **Estações pluviométricas CGE** (`stationRainfall`) | Só a estação mais próxima, com limiares fixos de `20 mm` / `40 mm` em `EvaluateRiskService`. | Dado quase em tempo real. Pode ser cruzado com pontos crônicos (abaixo) e considerar taxa de chuva recente (`recentDeltaMm`) e estações vizinhas. |
-| **Histórico de ocorrências CGE** (`dataBusca`) | Só para replay. | Base para a **tabela de pontos crônicos** (~300 pontos recorrentes, já sugerida em docs/02), vinculada a `way_id` OSM, e para **calibrar limiares por ponto**: "com X mm em Y min na estação próxima, este ponto costuma alagar". |
+| **Histórico de ocorrências CGE** (`dataBusca`) | Base histórica de 5 anos com coleta diária D-1 (B-13). As ocorrências ficam posicionadas no trecho pelo cruzamento da via com a referência na geometria dos pontos preparados (DEC-19, B-14, [docs/08 §4.1.1](./08-escopo-base-historica-alagamentos.md)). | Base para a **tabela de pontos crônicos** (~300 pontos recorrentes, já sugerida em docs/02), vinculada a `way_id` OSM, e para **calibrar limiares por ponto**: "com X mm em Y min na estação próxima, este ponto costuma alagar". |
 | **GeoSampa** (manchas de inundação) | Bônus de intensidade por interseção. | Combinado com chuva observada, reforça o sinal "provável" (ver [docs/07](./07-avaliacao-geosampa-suscetibilidade.md)). |
 
 Com isso surge uma camada intermediária de evidência: **"alagamento provável agora"**, inferida a partir de dados ao vivo sem esperar o registro da CGE.

@@ -246,6 +246,75 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
       CREATE INDEX idx_cge_history_occurrences_date ON cge_history_occurrences (reference_date);
     `,
   },
+  {
+    // B-14 / DEC-19: posição de cada ocorrência histórica nas áreas dos pontos preparados.
+    version: 7,
+    name: 'localizacao-ocorrencias',
+    sql: `
+      CREATE TABLE cge_occurrence_locations (
+        occurrence_key TEXT PRIMARY KEY
+          REFERENCES cge_history_occurrences (occurrence_key) ON DELETE CASCADE,
+        quality TEXT NOT NULL CHECK (quality IN ('trecho', 'aproximada', 'fora_do_piloto')),
+        method TEXT CHECK (method IN ('cruzamento', 'meio-tunel', 'tabela-curada')),
+        latitude REAL,
+        longitude REAL,
+        reason TEXT,
+        point_ids_json TEXT NOT NULL,
+        locator_version INTEGER NOT NULL,
+        points_fingerprint TEXT NOT NULL,
+        located_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_cge_occurrence_locations_quality ON cge_occurrence_locations (quality);
+    `,
+  },
+  {
+    // B-15: agregados por trecho, recalculados por inteiro a cada agregação (são poucos KB).
+    // Os trechos dependem da preparação do ponto; a impressão dos pontos diz se ficaram velhos.
+    version: 8,
+    name: 'historico-por-trecho',
+    sql: `
+      CREATE TABLE history_aggregations (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        computed_at TEXT NOT NULL,
+        reference_date TEXT NOT NULL,
+        coverage_from TEXT,
+        coverage_to TEXT,
+        missing_days INTEGER NOT NULL,
+        locator_version INTEGER NOT NULL,
+        points_fingerprint TEXT NOT NULL
+      );
+
+      CREATE TABLE segment_flood_history (
+        point_id TEXT NOT NULL,
+        segment_id TEXT NOT NULL,
+        period TEXT NOT NULL CHECK (period IN ('6m', '1y', '2y', '3y', '5y')),
+        flood_days INTEGER NOT NULL,
+        impassable_days INTEGER NOT NULL,
+        cge_days INTEGER NOT NULL,
+        sigrc_days INTEGER NOT NULL,
+        last_date TEXT NOT NULL,
+        PRIMARY KEY (point_id, segment_id, period)
+      );
+
+      CREATE TABLE street_flood_history (
+        point_id TEXT NOT NULL,
+        street TEXT NOT NULL,
+        period TEXT NOT NULL CHECK (period IN ('6m', '1y', '2y', '3y', '5y')),
+        flood_days INTEGER NOT NULL,
+        impassable_days INTEGER NOT NULL,
+        last_date TEXT NOT NULL,
+        PRIMARY KEY (point_id, street, period)
+      );
+
+      CREATE TABLE point_history_quality (
+        point_id TEXT NOT NULL,
+        period TEXT NOT NULL CHECK (period IN ('6m', '1y', '2y', '3y', '5y')),
+        trecho INTEGER NOT NULL,
+        aproximada INTEGER NOT NULL,
+        PRIMARY KEY (point_id, period)
+      );
+    `,
+  },
 ]
 
 const appliedVersionRowSchema = z.object({ version: z.number().int() })

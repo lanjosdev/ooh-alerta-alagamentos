@@ -6,6 +6,8 @@ import { OpenMeteoForecastProvider } from '../providers/open-meteo/open-meteo-fo
 import type { CollectorSource } from '../repositories/collector-run-repository.js'
 import { InMemoryOohAssetRepository } from '../repositories/in-memory/in-memory-ooh-asset-repository.js'
 import type { StorageRepositories } from '../repositories/sqlite/sqlite-repositories.js'
+import { AggregateFloodHistoryService } from '../services/history/aggregate-flood-history-service.js'
+import { LocateHistoricalOccurrencesService } from '../services/history/locate-historical-occurrences-service.js'
 import { CollectCemadenStationsService } from './collect-cemaden-stations.js'
 import { CollectCgeFloodingsService } from './collect-cge-floodings.js'
 import { CollectCgeHistoryTask } from './collect-cge-history.js'
@@ -20,6 +22,20 @@ export function createSeasonCollectorTasks(
   repositories: StorageRepositories,
 ): Record<CollectorSource, CollectorTask> {
   const cgePages = new CgeSpPagesClient()
+  // Localiza as ocorrências dos dias recém-coletados nas áreas dos pontos salvos (B-14).
+  const locator = new LocateHistoricalOccurrencesService({
+    historyRepository: repositories.cgeHistory,
+    locationRepository: repositories.cgeOccurrenceLocations,
+    oohAssetRepository: repositories.oohAssets,
+  })
+  // E refaz os agregados por trecho (B-15).
+  const aggregator = new AggregateFloodHistoryService({
+    historyRepository: repositories.cgeHistory,
+    locationRepository: repositories.cgeOccurrenceLocations,
+    sigrcRepository: repositories.sigrcOccurrences,
+    floodHistoryRepository: repositories.floodHistory,
+    oohAssetRepository: repositories.oohAssets,
+  })
 
   return {
     'cge-floodings': new CollectCgeFloodingsService({
@@ -50,6 +66,11 @@ export function createSeasonCollectorTasks(
     'cge-history': new CollectCgeHistoryTask({
       pages: cgePages,
       repository: repositories.cgeHistory,
+      afterCollect: async (range) => {
+        const located = await locator.execute(range)
+        const aggregated = await aggregator.execute()
+        return `localização: ${located.byQuality.trecho} no trecho, ${located.byQuality.aproximada} aproximadas; agregação até ${aggregated.aggregation.referenceDate}`
+      },
     }),
   }
 }

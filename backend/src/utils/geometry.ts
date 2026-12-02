@@ -167,6 +167,105 @@ export function polylineLengthMeters(points: readonly PlanarXY[]): number {
   return total
 }
 
+/** Ponto mais próximo de `point` sobre a polilinha, com a distância (plano local, metros). */
+export function closestPointOnPolyline(
+  point: PlanarXY,
+  line: readonly PlanarXY[],
+): { distance: number; point: PlanarXY } | null {
+  let best: { distance: number; point: PlanarXY } | null = null
+  for (let i = 1; i < line.length; i += 1) {
+    const a = line[i - 1]
+    const b = line[i]
+    if (!a || !b) {
+      continue
+    }
+    const candidate = closestPointOnSegment(point, a, b)
+    if (!best || candidate.distance < best.distance) {
+      best = candidate
+    }
+  }
+  if (!best && line.length === 1 && line[0]) {
+    const only = line[0]
+    best = { distance: Math.hypot(point.x - only.x, point.y - only.y), point: { ...only } }
+  }
+  return best
+}
+
+function closestPointOnSegment(
+  point: PlanarXY,
+  a: PlanarXY,
+  b: PlanarXY,
+): { distance: number; point: PlanarXY } {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const lengthSq = dx * dx + dy * dy
+  const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq))
+  const closest = { x: a.x + t * dx, y: a.y + t * dy }
+  return { distance: Math.hypot(point.x - closest.x, point.y - closest.y), point: closest }
+}
+
+function segmentIntersection(a: PlanarXY, b: PlanarXY, c: PlanarXY, d: PlanarXY): PlanarXY | null {
+  const rx = b.x - a.x
+  const ry = b.y - a.y
+  const sx = d.x - c.x
+  const sy = d.y - c.y
+  const denominator = rx * sy - ry * sx
+  if (denominator === 0) {
+    return null
+  }
+  const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / denominator
+  const u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / denominator
+  if (t < 0 || t > 1 || u < 0 || u > 1) {
+    return null
+  }
+  return { x: a.x + t * rx, y: a.y + t * ry }
+}
+
+/**
+ * Menor distância entre duas polilinhas e o ponto que as aproxima: o cruzamento, quando elas se
+ * cortam (distância 0), ou o ponto médio entre os dois pontos mais próximos.
+ */
+export function closestApproachBetweenPolylines(
+  first: readonly PlanarXY[],
+  second: readonly PlanarXY[],
+): { distance: number; point: PlanarXY } | null {
+  let best: { distance: number; point: PlanarXY } | null = null
+  for (let i = 1; i < first.length; i += 1) {
+    const a = first[i - 1]
+    const b = first[i]
+    if (!a || !b) {
+      continue
+    }
+    for (let j = 1; j < second.length; j += 1) {
+      const c = second[j - 1]
+      const d = second[j]
+      if (!c || !d) {
+        continue
+      }
+      const crossing = segmentIntersection(a, b, c, d)
+      if (crossing) {
+        return { distance: 0, point: crossing }
+      }
+      const pairs: Array<[PlanarXY, PlanarXY, PlanarXY]> = [
+        [a, c, d],
+        [b, c, d],
+        [c, a, b],
+        [d, a, b],
+      ]
+      for (const [from, start, end] of pairs) {
+        const closest = closestPointOnSegment(from, start, end)
+        if (!best || closest.distance < best.distance) {
+          best = {
+            distance: closest.distance,
+            point: { x: (from.x + closest.point.x) / 2, y: (from.y + closest.point.y) / 2 },
+          }
+        }
+      }
+    }
+  }
+  return best
+}
+
 /**
  * Divide uma polilinha em `n` partes de comprimento igual, com `n = ceil(comprimento / maxLength)`
  * (cada parte fica entre `maxLength / 2` e `maxLength`, salvo linhas curtas, que ficam inteiras).

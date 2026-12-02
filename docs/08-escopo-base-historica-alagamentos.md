@@ -75,12 +75,46 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 
 **Recomendado:** por trecho, com fallback por via marcado como **"localização aproximada"**, apoio dos pontos SIGRC e uma **tabela curada** para pontos recorrentes que não casarem (a mesma dos pontos crônicos). Registrar a **taxa de ocorrências não localizadas** como métrica de qualidade.
 
+#### 4.1.1 Medição e decisão (DEC-19, 02/12/2026)
+
+**Amostra:**
+- duas temporadas de chuva do CGE (dez–mar de 2024/25 e 2025/26): 242 dias de `dataBusca`, 88 com ocorrência, 962 ocorrências;
+- nenhuma data devolvida errada (V-03);
+- entram as ocorrências cuja via casa com uma via da área avaliada de algum dos 7 pontos, na mesma zona do CGE: 307 ocorrências (345 pares ocorrência × ponto), nos bairros CGE Sé, Mooca, Santo Amaro, Ipiranga, Pinheiros, Lapa, Butantã, Penha e Itaquera.
+
+**Formato da referência:** ~87% é outra via (cruzamento), ~7% "altura do nº", o resto é texto livre ("MEIO DO MESMO" nos túneis, "PROX. METRO TATUAPÉ").
+
+**Resultado por opção** (pares na área de um ponto, n = 172):
+
+| Opção | No trecho | Observações |
+| :--- | ---: | :--- |
+| **Cruzamento na geometria guardada** (via × via de referência, ≤ 40 m, sem rede) | **116 (67%)**: 111 cruzamentos + 5 "meio do túnel" | 56 aproximadas: 27 "altura do nº", 21 referência na área sem cruzar a via, 8 texto livre. Exigiu casamento tolerante de nomes ("JOELMIR BETING" × OSM "Bething", "PTE ENG ARY TORRES") |
+| Geocodificação "via + referência + bairro" (Nominatim) | ~1% | 106 de 120 pares sem resultado, 14 só com a via inteira |
+| "Altura do nº" pelo Nominatim | 1 de 27 | 23 devolvem só a via |
+| Apoio SIGRC (mesmo dia, ≤ 100 m da via) | 0 de 108 (2026) | Só 29 pontos SIGRC em 2026 a ≤ 2 km dos 7 pontos; o SIGRC se concentra na periferia |
+| Tabela curada (pares recorrentes não resolvidos) | +12 de 56 | Levaria a ~74% |
+
+**Fora da área:** 173 pares (139 ocorrências) casam a via, mas a referência não está na área do ponto: a ocorrência é em outra parte da mesma via (ex.: Av. do Estado × R. Guaporé, vista do ponto da 23 de Maio). Na checagem pelo Nominatim, 62 de 65 verificáveis ficam a mais de 1,8 km do ponto; 1 é erro de nome ("PC NICOLAU DAVID", praça a 347 m), caso para a tabela curada.
+
+**Proximidade real:** das 116 no trecho, só 18 ficam a ≤ 300 m do ponto, 21 entre 300 m e 1 km e 77 a mais de 1 km. Isso confirma o D4: o casamento por nome conta ocorrências a quilômetros na mesma via.
+
+**Decisão:**
+- **Método:** cruzamento na geometria dos pontos preparados + "meio do túnel" + tabela curada versionada (`src/services/history/curated-occurrence-locations.ts`, que troca a referência por uma via do OSM ou fixa uma coordenada conferida).
+- **O resto** fica `aproximada` (sem posição) ou `fora_do_piloto`.
+- **Nominatim:** não entra em lote.
+- **SIGRC:** é fonte própria da base histórica, não apoio de localização.
+- **Implementação:** `locateCgeOccurrence` (`src/services/history/`), posições na tabela `cge_occurrence_locations` e relatório `npm run history:locate-report`. Na mesma amostra, o método implementado deixa no trecho 116 de 168 ocorrências na área (69%).
+
 ### 4.2 Armazenamento e API
 
 - **Camada de armazenamento única (DEC-18, decidida em 30/11/2026):** SQLite nativo (`node:sqlite`) em `backend/data/`, a mesma usada pelo coletor da temporada. As ocorrências e os agregados por trecho (total, intransitáveis, data da última ocorrência) entram como novas tabelas por migração.
 - **Agregados pré-calculados** para 6 meses, 1, 2, 3 e 5 anos, para que a troca de filtro não exija nova consulta.
 - **Novo endpoint**, por exemplo `GET /v1/history/flooding?period=1y`, documentado em `backend/API.md`.
 - **Volume estimado:** alguns milhares a dezenas de milhares de registros em 5 anos **(a confirmar com a coleta)**; agregado por trecho, poucos MB.
+- **Entregue na etapa 3 (B-15, 02/12/2026):**
+  - migração v8 com `segment_flood_history` (por ponto, trecho e período: dias com alagamento, intransitáveis, dias por fonte e último dia), `street_flood_history` (ocorrências aproximadas, por via), `point_history_quality` (trecho × aproximada) e `history_aggregations` (referência, cobertura e dias sem cópia do CGE);
+  - os agregados são recalculados por inteiro com `npm run history:aggregate` e na tarefa diária do coletor; os períodos terminam ontem, a partir de hoje (DEC-17 afeta só o B-16);
+  - `GET /v1/history/flooding?period=&pointId=` em [`backend/API.md`](../backend/API.md), sempre com a ressalva de subnotificação e a atribuição das fontes.
 
 ---
 
@@ -120,7 +154,7 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 | Referência temporal | No modo Histórico do cabeçalho, o período conta a partir de hoje ou da data de replay selecionada? |
 | ~~Persistência~~ | **Decidida (DEC-18, 30/11/2026):** SQLite nativo na camada de armazenamento única; PostGIS só como evolução futura (F-04). |
 | ~~Retenção das fontes~~ | **Respondida (V-03, seção 7.1).** |
-| Peso entre fontes | Como somar CGE e SIGRC sem contar duas vezes a mesma ocorrência? |
+| ~~Peso entre fontes~~ | **Decidido em 02/12/2026 (B-15):** a unidade é o **dia com alagamento no trecho**. Um trecho conta um dia quando houver, naquela data, ao menos uma ocorrência do CGE localizada nele ou um ponto SIGRC a até 30 m. Vários registros no mesmo dia e trecho (sentidos, referências, CGE e SIGRC juntos) contam uma vez. Os dias por fonte (`cgeDays`, `sigrcDays`) e os intransitáveis (só CGE) ficam à parte. O SIGRC não tem horário nem via, então a coincidência no mesmo dia e trecho é a única forma segura de não contar duas vezes. Nos 7 pontos, as duas fontes quase não se sobrepõem (§4.1.1). |
 | ~~Termos de uso~~ | **Respondida em parte (V-07, seção 7.1):** GeoSampa sob CC BY-SA 4.0; CGE sem licença publicada (pendência de autorização formal). |
 
 ### 7.1 Resultados das validações (30/11/2026)
