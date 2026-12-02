@@ -63,6 +63,14 @@ describe('locateCgeOccurrence (DEC-19, geometria real dos 7 pontos)', () => {
     expect(location).toMatchObject({ quality: 'fora_do_piloto', reason: 'referencia-fora-da-area', pointIds: [] })
   })
 
+  it('marca como fora do piloto o cruzamento que fica fora da área, mesmo com as duas vias nela', () => {
+    const location = locateCgeOccurrence(
+      { zone: 'Centro', street: 'R DA CONSOLACAO', reference: 'AV PAULISTA' },
+      index,
+    )
+    expect(location).toMatchObject({ quality: 'fora_do_piloto', reason: 'cruzamento-fora-da-area' })
+  })
+
   it('marca como fora do piloto a via que não está em nenhuma área', () => {
     const location = locateCgeOccurrence(
       { zone: 'Zona Leste', street: 'R INEXISTENTE DO TESTE', reference: 'R OUTRA' },

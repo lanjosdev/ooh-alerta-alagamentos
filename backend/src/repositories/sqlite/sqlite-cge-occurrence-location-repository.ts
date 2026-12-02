@@ -17,6 +17,7 @@ const locationRowSchema = z.object({
     .enum([
       'via-fora-das-areas',
       'referencia-fora-da-area',
+      'cruzamento-fora-da-area',
       'referencia-sem-cruzamento',
       'referencia-numero',
       'referencia-texto',
