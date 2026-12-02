@@ -15,6 +15,7 @@ import { GetCityOverviewController } from './controllers/alerts/get-city-overvie
 import { GetCoordinatesAlertController } from './controllers/alerts/get-coordinates-alert-controller.js'
 import { GetRegionAlertController } from './controllers/alerts/get-region-alert-controller.js'
 import { GetSourcesStatusController } from './controllers/health/get-sources-status-controller.js'
+import { GetFloodingHistoryController } from './controllers/history/get-flooding-history-controller.js'
 import { ArchivePointController } from './controllers/player/archive-point-controller.js'
 import { GetPlayerSceneController } from './controllers/player/get-player-scene-controller.js'
 import { ListPlayerAssetsController } from './controllers/player/list-player-assets-controller.js'
@@ -45,9 +46,11 @@ import { InMemoryOohAssetRepository } from './repositories/in-memory/in-memory-o
 import { InMemoryRegionRepository } from './repositories/in-memory/in-memory-region-repository.js'
 import type { OohAssetRepository } from './repositories/ooh-asset-repository.js'
 import type { RegionRepository } from './repositories/region-repository.js'
+import { SqliteFloodHistoryRepository } from './repositories/sqlite/sqlite-flood-history-repository.js'
 import { SqliteOohAssetRepository } from './repositories/sqlite/sqlite-ooh-asset-repository.js'
 import { alertRoutes } from './routes/alerts.js'
 import { healthRoutes } from './routes/health.js'
+import { historyRoutes } from './routes/history.js'
 import { playerRoutes } from './routes/player.js'
 import { regionRoutes } from './routes/regions.js'
 import { GetCityOverviewService } from './services/alerts/get-city-overview-service.js'
@@ -55,6 +58,7 @@ import { GetLocationAlertService } from './services/alerts/get-location-alert-se
 import { CityEvidenceRoutine } from './services/evidence/city-evidence-routine.js'
 import { EvidenceStabilityTracker } from './services/evidence/evidence-stability-tracker.js'
 import { GetSourcesStatusService } from './services/health/get-sources-status-service.js'
+import { GetFloodingHistoryService } from './services/history/get-flooding-history-service.js'
 import { ArchiveScreenPointService } from './services/points/archive-screen-point-service.js'
 import { PreparePointService } from './services/points/prepare-point-service.js'
 import { SavePointService } from './services/points/save-point-service.js'
@@ -189,6 +193,11 @@ export async function buildApp(dependencies: AppDependencies = {}) {
   const preparePointService =
     dependencies.preparePointService ??
     new PreparePointService({ roadGeometryProvider, floodCellsProvider })
+  // Base histórica (B-15): só existe com a camada de armazenamento.
+  const getFloodingHistoryService = new GetFloodingHistoryService({
+    floodHistoryRepository: storage ? new SqliteFloodHistoryRepository(storage) : null,
+    oohAssetRepository,
+  })
   const getPlayerSceneService = new GetPlayerSceneService({
     oohAssetRepository,
     getLocationAlertService,
@@ -206,6 +215,7 @@ export async function buildApp(dependencies: AppDependencies = {}) {
   const listPlayerAssetsController = new ListPlayerAssetsController(listPlayerAssetsService)
   const searchAddressController = new SearchAddressController(searchAddressService)
   const getPlayerSceneController = new GetPlayerSceneController(getPlayerSceneService)
+  const getFloodingHistoryController = new GetFloodingHistoryController(getFloodingHistoryService)
   const pointServiceDeps = pointRepository
     ? {
         pointRepository,
@@ -270,6 +280,10 @@ export async function buildApp(dependencies: AppDependencies = {}) {
           name: 'Player DOOH',
           description: 'Catálogo de ativos OOH, geocodificação e cenas geoespaciais do Player DOOH',
         },
+        {
+          name: 'Histórico',
+          description: 'Base histórica de alagamentos por trecho (CGE e Defesa Civil/SIGRC, uso interno)',
+        },
       ],
     },
     transform: jsonSchemaTransform,
@@ -312,6 +326,10 @@ export async function buildApp(dependencies: AppDependencies = {}) {
     searchAddressController,
     getPlayerSceneController,
     pointControllers,
+  })
+  await app.register(historyRoutes, {
+    prefix: API_PREFIX,
+    getFloodingHistoryController,
   })
 
   return app
