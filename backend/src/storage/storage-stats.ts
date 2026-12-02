@@ -18,6 +18,8 @@ export const STORAGE_DATA_TABLES = [
   'cge_history_days',
   'cge_history_occurrences',
   'cge_occurrence_locations',
+  'segment_flood_history',
+  'street_flood_history',
 ] as const
 
 export type StorageDataTable = (typeof STORAGE_DATA_TABLES)[number]
