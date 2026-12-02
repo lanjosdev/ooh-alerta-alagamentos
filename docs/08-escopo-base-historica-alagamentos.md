@@ -57,7 +57,11 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 
 ## 4. Composição Proposta da Base
 
-1. **CGE-SP (5 anos):** coleta única dos ~1.830 dias, com intervalo educado entre chamadas (~2–3 s, cerca de 1–1,5 h), reaproveitando o parser atual. Depois, coleta diária do **dia anterior (D-1)**, que também contorna o atraso de registro.
+1. **CGE-SP (5 anos):** coleta única dos ~1.830 dias, com intervalo educado entre chamadas (~2–3 s, cerca de 1–1,5 h), reaproveitando o parser atual. Depois, coleta diária do **dia anterior (D-1)**, que também contorna o atraso de registro. **Entregue na etapa 3 (B-13, 02/12/2026):**
+   - tabelas `cge_history_days` e `cge_history_occurrences` (migração v6), com o HTML bruto comprimido para reprocessar;
+   - script retomável `npm run history:collect-cge`, com 2,5 s entre chamadas e conferência da data devolvida em todos os dias;
+   - fonte `cge-history` no coletor, que recoleta D-1 e os dias recentes até ter a cópia final (depois das 06:00 do dia seguinte).
+   - Detalhes em [`backend/docs/architecture.md` §3.1](../backend/docs/architecture.md) e operação no [docs/12 §5.1](./12-operacao-local-coletor.md).
 2. **Ocorrências da Defesa Civil publicadas no GeoSampa (SIGRC, de agora em diante):** cópias periódicas das camadas de ocorrência do WFS do GeoSampa, deduplicadas por camada e `cd_identificador` (em operação desde 30/11/2026, B-43). A série desde 2013 existe só como download de arquivo no GeoSampa (formato a verificar). Os pontos também ajudam a **localizar ocorrências do CGE** (mesma data, mesma subprefeitura, mesma via próxima).
 3. **Manchas de 5, 25 e 100 anos (GeoSampa):** camada estática graduada do "onde". Entra na base como contexto fixo, fora do filtro de período, por não ter data.
 4. **SP156 (a validar):** possível histórico longo de enchentes por endereço.

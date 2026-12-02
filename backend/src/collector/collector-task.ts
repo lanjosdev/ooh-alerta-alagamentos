@@ -24,6 +24,8 @@ export const DEFAULT_COLLECTOR_INTERVALS_MINUTES: Record<CollectorSource, number
   'sigrc-occurrences': 360,
   /** O CEMADEN publica uma leitura a cada 10 min. */
   'cemaden-stations': 10,
+  /** Histórico do CGE (B-13): recoleta D-1 e os dias recentes ainda sem cópia final. */
+  'cge-history': 360,
 }
 
 function toErrorMessage(error: unknown): string {

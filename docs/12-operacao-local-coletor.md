@@ -43,6 +43,7 @@ Deixe a janela aberta (pode ficar minimizada). O coletor faz uma passada imediat
 | Avisos INMET | 15 min |
 | Previsão emitida | 60 min |
 | Ocorrências da Defesa Civil | 6 h |
+| Histórico do CGE (D-1 e dias recentes sem cópia final, B-13) | 6 h |
 
 **Alguns minutos depois**, confira em outra janela:
 
@@ -99,6 +100,24 @@ Quando uma PR for mergeada (`git pull` na `main`):
 2. `git pull`. Se o `backend/package.json` mudou, rode `npm install` em `backend/`.
 3. Suba o coletor de novo. As migrações do armazenamento são aplicadas sozinhas ao abrir o arquivo.
 
+### 5.1 Base histórica do CGE (B-13, etapa 3)
+
+A coleta dos 5 anos do CGE é feita uma vez, à parte do coletor, e pode rodar com ele ligado (WAL):
+
+```powershell
+cd 'D:\Documentos\PROJETOS BIZSYS\ooh-alerta-alagamentos\backend'; npm run history:collect-cge
+```
+
+- **Padrão:** últimos 5 anos até ontem (~1.830 dias), 2,5 s entre chamadas, cerca de 2 a 2,5 h.
+- **Retomável:** Ctrl+C para depois do dia em andamento, e a próxima execução pula os dias já coletados e refaz os com erro. Para um intervalo: `-- --from=AAAA-MM-DD --to=AAAA-MM-DD`; para recoletar: `-- --refetch`.
+- **Antes da primeira execução** (que aplica a migração v6), faça uma cópia consistente do arquivo, mesmo com o coletor rodando:
+
+  ```powershell
+  cd 'D:\Documentos\PROJETOS BIZSYS\ooh-alerta-alagamentos\backend'; node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('data/ooh-alerta.sqlite').exec(\"VACUUM INTO 'data/backup-antes-v6.sqlite'\")"
+  ```
+
+- **Depois:** o coletor mantém D-1 em dia com a fonte `cge-history` (a cada 6 h). Ele revisa os últimos 7 dias e recoleta os que ainda não têm cópia final, feita depois das 06:00 do dia seguinte, quando o CGE já fechou as janelas. O coletor que já estava rodando só ganha essa fonte depois de reiniciado (seção 5).
+
 ---
 
 ## 6. Regras de ouro
@@ -119,4 +138,5 @@ Quando uma PR for mergeada (`git pull` na `main`):
 | Dia de chuva | Coletor ligado das 12h às 22h; no dia seguinte, `npm run report:cge-latency` |
 | Toda semana | `collect:status -- --hours=168` e backup do `ooh-alerta.sqlite` |
 | Ao atualizar o código | Ctrl+C, `git pull` (e `npm install` se preciso), subir de novo |
+| Uma vez (etapa 3) | Backup com `VACUUM INTO` e `npm run history:collect-cge` (seção 5.1) |
 | Sempre | Um coletor só; não mexer em `backend/data/` |

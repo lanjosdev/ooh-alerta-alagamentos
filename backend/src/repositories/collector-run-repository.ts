@@ -5,6 +5,7 @@ export const COLLECTOR_SOURCES = [
   'inmet-alerts',
   'issued-forecasts',
   'cemaden-stations',
+  'cge-history',
 ] as const
 
 export type CollectorSource = (typeof COLLECTOR_SOURCES)[number]
