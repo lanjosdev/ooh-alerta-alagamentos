@@ -107,7 +107,7 @@ Hoje a mancha **não diferencia** alerta de risco (presumido) de ocorrência rea
 
 ### 3.4 Visual
 - **R10 — Linguagem visual em dois eixos independentes** (resolve D18–D22), mantendo a estética editorial do template:
-  - **Eixo 1 — Tipo:** **risco presumido** (meteorologia, suscetibilidade GeoSampa, via alvo sem evidência) e **ocorrência real** (CGE-SP) com aparência inconfundível. Exemplo: risco em azul translúcido ou tracejado; ocorrência em cor sólida de contraste, com ícone. Como o CGE-SP registra ocorrências com atraso, a [avaliação de fontes em tempo real (docs/05)](./05-avaliacao-fontes-tempo-real.md) propõe um nível intermediário, **"provável"** (chuva observada agora sobre ponto crônico), que passaria a compor este eixo: **risco → provável → confirmado**.
+  - **Eixo 1 — Tipo:** **risco presumido** (meteorologia e suscetibilidade GeoSampa; a via alvo sem evidência deixou de ser presumida, DEC-12) e **ocorrência real** (CGE-SP) com aparência inconfundível. Exemplo: risco em azul translúcido ou tracejado; ocorrência em cor sólida de contraste, com ícone. Como o CGE-SP registra ocorrências com atraso, a [avaliação de fontes em tempo real (docs/05)](./05-avaliacao-fontes-tempo-real.md) propõe um nível intermediário, **"provável"** (chuva observada agora sobre ponto crônico), que passaria a compor este eixo: **risco → provável → confirmado**.
   - **Eixo 2 — Grau dentro de cada tipo:** risco em escala própria (baixo → alto, a partir da meteorologia e da suscetibilidade); ocorrência em **transitável** × **intransitável**, com contraste legível em DOOH, não só alguns metros de largura a mais.
   - O grau de uma via **não deve ser multiplicado pela severidade da cena inteira**. A severidade global continua valendo para texto e selo, mas não deve fazer um trecho presumido parecer mais grave que uma ocorrência real.
   - Os campos de evidência (`matchedCge`, `matchedCgeImpassable`, `inGeoSampaZone`, ou o estado por via de R4) passam a ser lidos diretamente na renderização, em vez de colapsados num único `riskIntensity`.
@@ -126,6 +126,8 @@ Hoje a mancha **não diferencia** alerta de risco (presumido) de ocorrência rea
 | **Risco** | azul claro | **sem mancha de água**: contorno ou hachura discreta sobre o trecho suscetível (C6 do docs/06) | nenhum | respiração lenta | no máximo **2 graus** (moderado / alto), com estilos bem distintos (ex.: contorno simples × hachura) |
 | **Provável** | azul intenso | mancha de água sólida com borda tracejada | gota | pulso moderado | um grau só |
 | **Confirmado** | vermelho | mancha sólida | marcador no ponto da ocorrência | fixo, sem pulso | **intransitável** ganha ícone de bloqueio e rótulo |
+
+**Visual por trecho, sem distinção de papel (decidido em 02/12/2026, [docs/11 §4.1](./11-matriz-decisao-motor-risco.md)):** dentro da visão do mapa, a via alvo e as vizinhas são analisadas e desenhadas pelos mesmos critérios de tipo (risco, provável, confirmado) e grau (moderado/alto, transitável/intransitável). A via alvo não tem destaque visual próprio; o único marcador do ponto é o pin "você está aqui". O papel alvo/vizinho só influencia o nível da cena (DEC-11) e a ordem das vias no texto (B-24).
 
 O confirmado fica parado de propósito: o que é fato não "pisca"; o movimento fica para o que ainda é incerto. **A mancha de água só aparece em provável e confirmado**; o risco nunca imita água (corrigido em 30/11/2026 após auditoria, para alinhar ao C6). Ocorrência com **localização aproximada** (só pelo nome da via) aparece como rótulo/indicador, nunca como mancha na via inteira.
 

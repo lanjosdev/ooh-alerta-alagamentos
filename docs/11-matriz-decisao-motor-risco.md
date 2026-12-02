@@ -1,7 +1,7 @@
 # 11 — Proposta: Matriz de Decisão do Motor de Risco por Trecho
 
 > **Status:** Proposto (30/11/2026) — documento central da frente de inteligência. Consolida as regras que ligam **evidências → estado de cada trecho → nível da cena → texto e visual da peça**. Valores numéricos (limiares, prazos, raios) são **a calibrar** (DEC-22, B-35, B-42) e não estão decididos.
-> **Já decidido:** ausência de mancha de água sem evidência local (DEC-12, §4); conjunto avaliado (DEC-10, §5). **Etapa 1 entregue em 30/11/2026:** classes de evidência, intensidade recente, quarentena e estabilidade em memória sobre o motor por cena (§8.1). As demais seções são propostas para DEC-11, DEC-15 e DEC-22.
+> **Já decidido:** ausência de mancha de água sem evidência local (DEC-12, §4); conjunto avaliado (DEC-10, §5); visual por trecho sem destaque da via alvo (02/12/2026, §4.1). **Etapa 1 entregue em 30/11/2026:** classes de evidência, intensidade recente, quarentena e estabilidade em memória sobre o motor por cena (§8.1). As demais seções são propostas para DEC-11, DEC-15 e DEC-22.
 > **Origem:** auditoria da documentação do motor de risco (30/11/2026), revisada após a segunda e a terceira auditorias no mesmo dia.
 > **Relacionados:** [04 — Vias Vizinhas](./04-escopo-alertas-vias-vizinhas.md) · [05 — Fontes em Tempo Real](./05-avaliacao-fontes-tempo-real.md) · [06 — Antialarmismo](./06-criterios-horizonte-e-antialarmismo.md) · [07 — GeoSampa](./07-avaliacao-geosampa-suscetibilidade.md) · [08 — Base Histórica](./08-escopo-base-historica-alagamentos.md) · [10 — Roadmap](./10-roadmap-e-backlog.md)
 
@@ -114,6 +114,18 @@ O backend mantém os **4 níveis** (`NORMAL`, `ATENCAO`, `ALERTA`, `CRITICO`).
 | CRÍTICO | CRÍTICO — intransitável | "R. X intransitável: use a Av. Y" | Confirmado intransitável com ícone de bloqueio e rótulo |
 
 O selo sempre informa a **origem** (`evidenceOrigin`), atendendo ao C8. Quando houver mais de uma origem, prevalece a mais forte (confirmado → provável → observação → previsão).
+
+### 4.1 Visual por trecho, sem distinção de papel (decidido em 02/12/2026)
+
+Dentro da visão do mapa, a via alvo e as vizinhas são analisadas e desenhadas pelos **mesmos critérios**:
+- **tipo:** risco, provável ou confirmado;
+- **grau:** moderado/alto no risco, transitável/intransitável no confirmado.
+
+**A via alvo não tem destaque visual próprio** (nem cor, largura, contorno ou rótulo exclusivos). O único marcador do ponto é o pin "você está aqui". O papel alvo/vizinho (`role`, `isPrimaryCorridor`) só influencia:
+- o **nível da cena** (DEC-11, §3);
+- a **ordem das vias no texto** (B-24).
+
+Consequência: dois pontos vizinhos que mostram o mesmo trecho desenham esse trecho igual, qualquer que seja a via alvo de cada um.
 
 ---
 
@@ -284,3 +296,4 @@ Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). O raio de p
 - [ ] Clique livre e ponto salvo no mesmo local, no mesmo instante, mostram o mesmo estado.
 - [ ] O payload, os feeds e o frontend usam os estados canônicos da seção 2.3.
 - [ ] Cada situação da seção 4 tem selo, texto e visual definidos.
+- [ ] A via alvo e as vizinhas são desenhadas pelos mesmos critérios de tipo e grau, sem destaque visual próprio para a via alvo; o único marcador do ponto é o pin "você está aqui" (§4.1).
