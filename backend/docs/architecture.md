@@ -118,7 +118,15 @@ flowchart LR
   - **`cge_occurrence_locations`:** uma linha por ocorrência histórica (FK com cascata), com qualidade, método, lat/lon, motivo, pontos, `locator_version` e a impressão dos pontos usados (id + `preparedAt`). Muda a versão ou os pontos, a posição é refeita.
   - **Serviço e scripts:** `LocateHistoricalOccurrencesService`, `npm run history:locate` (`--force`) e `npm run history:locate-report` (taxa de não localizadas por ponto e bairro, pares recorrentes para a tabela curada). A tarefa `cge-history` do coletor localiza os dias que acabou de coletar.
   - **Cenários:** `scenarios:report` mostra também o "Y por posição", só informativo ([docs/11 §8.1](../../docs/11-matriz-decisao-motor-risco.md)).
-- **Próximas tabelas, por novas migrações:** estado da rotina de evidências (B-47 completa), agregados da base histórica (B-15) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
+- **Agregados por trecho (B-15, migração v8 `historico-por-trecho`):**
+  - **`aggregateFloodHistory`** (`src/services/history/aggregate-flood-history.ts`) usa a unidade **dia com alagamento no trecho**:
+    - a posição do CGE (`trecho`) é encaixada no trecho mais próximo da própria via da ocorrência, a até 30 m;
+    - o ponto SIGRC é encaixado em qualquer trecho a até 30 m;
+    - CGE e SIGRC no mesmo dia e trecho contam uma vez;
+    - as aproximadas são contadas por via.
+  - **`AggregateFloodHistoryService`** grava `segment_flood_history`, `street_flood_history`, `point_history_quality` e `history_aggregations` (uma linha: referência, cobertura, dias sem cópia, versão do localizador e impressão dos pontos). Ele recalcula tudo a cada execução (`npm run history:aggregate` e tarefa `cge-history`), com os períodos 6m/1a/2a/3a/5a terminando ontem.
+  - **`GET /v1/history/flooding`** (`GetFloodingHistoryService`): junta os agregados com a geometria e o papel dos trechos guardados no ponto. Marca `stale` quando os pontos foram preparados de novo depois da agregação. Sem armazenamento, responde `503`.
+- **Próximas tabelas, por novas migrações:** estado da rotina de evidências (B-47 completa) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
 
 ### 3.2 Coletor da temporada de chuvas (B-43 + B-01)
 

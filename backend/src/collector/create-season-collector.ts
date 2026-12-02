@@ -6,6 +6,7 @@ import { OpenMeteoForecastProvider } from '../providers/open-meteo/open-meteo-fo
 import type { CollectorSource } from '../repositories/collector-run-repository.js'
 import { InMemoryOohAssetRepository } from '../repositories/in-memory/in-memory-ooh-asset-repository.js'
 import type { StorageRepositories } from '../repositories/sqlite/sqlite-repositories.js'
+import { AggregateFloodHistoryService } from '../services/history/aggregate-flood-history-service.js'
 import { LocateHistoricalOccurrencesService } from '../services/history/locate-historical-occurrences-service.js'
 import { CollectCemadenStationsService } from './collect-cemaden-stations.js'
 import { CollectCgeFloodingsService } from './collect-cge-floodings.js'
@@ -25,6 +26,14 @@ export function createSeasonCollectorTasks(
   const locator = new LocateHistoricalOccurrencesService({
     historyRepository: repositories.cgeHistory,
     locationRepository: repositories.cgeOccurrenceLocations,
+    oohAssetRepository: repositories.oohAssets,
+  })
+  // E refaz os agregados por trecho (B-15).
+  const aggregator = new AggregateFloodHistoryService({
+    historyRepository: repositories.cgeHistory,
+    locationRepository: repositories.cgeOccurrenceLocations,
+    sigrcRepository: repositories.sigrcOccurrences,
+    floodHistoryRepository: repositories.floodHistory,
     oohAssetRepository: repositories.oohAssets,
   })
 
@@ -58,8 +67,9 @@ export function createSeasonCollectorTasks(
       pages: cgePages,
       repository: repositories.cgeHistory,
       afterCollect: async (range) => {
-        const result = await locator.execute(range)
-        return `localização: ${result.byQuality.trecho} no trecho, ${result.byQuality.aproximada} aproximadas`
+        const located = await locator.execute(range)
+        const aggregated = await aggregator.execute()
+        return `localização: ${located.byQuality.trecho} no trecho, ${located.byQuality.aproximada} aproximadas; agregação até ${aggregated.aggregation.referenceDate}`
       },
     }),
   }

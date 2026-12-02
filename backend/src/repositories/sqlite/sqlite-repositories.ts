@@ -4,6 +4,7 @@ import type { CgeFloodingSnapshotRepository } from '../cge-flooding-snapshot-rep
 import type { CgeHistoryRepository } from '../cge-history-repository.js'
 import type { CgeOccurrenceLocationRepository } from '../cge-occurrence-location-repository.js'
 import type { CollectorRunRepository } from '../collector-run-repository.js'
+import type { FloodHistoryRepository } from '../flood-history-repository.js'
 import type { InmetAlertSnapshotRepository } from '../inmet-alert-snapshot-repository.js'
 import type { IssuedForecastRepository } from '../issued-forecast-repository.js'
 import type { OohAssetRepository } from '../ooh-asset-repository.js'
@@ -14,6 +15,7 @@ import { SqliteCgeFloodingSnapshotRepository } from './sqlite-cge-flooding-snaps
 import { SqliteCgeHistoryRepository } from './sqlite-cge-history-repository.js'
 import { SqliteCgeOccurrenceLocationRepository } from './sqlite-cge-occurrence-location-repository.js'
 import { SqliteCollectorRunRepository } from './sqlite-collector-run-repository.js'
+import { SqliteFloodHistoryRepository } from './sqlite-flood-history-repository.js'
 import { SqliteInmetAlertSnapshotRepository } from './sqlite-inmet-alert-snapshot-repository.js'
 import { SqliteIssuedForecastRepository } from './sqlite-issued-forecast-repository.js'
 import { SqliteOohAssetRepository } from './sqlite-ooh-asset-repository.js'
@@ -27,6 +29,7 @@ export interface StorageRepositories {
   cgeFloodingSnapshots: CgeFloodingSnapshotRepository
   cgeHistory: CgeHistoryRepository
   cgeOccurrenceLocations: CgeOccurrenceLocationRepository
+  floodHistory: FloodHistoryRepository
   stationReadings: StationReadingRepository
   inmetAlerts: InmetAlertSnapshotRepository
   issuedForecasts: IssuedForecastRepository
@@ -41,6 +44,7 @@ export function createSqliteRepositories(db: DatabaseSync): StorageRepositories 
     cgeFloodingSnapshots: new SqliteCgeFloodingSnapshotRepository(db),
     cgeHistory: new SqliteCgeHistoryRepository(db),
     cgeOccurrenceLocations: new SqliteCgeOccurrenceLocationRepository(db),
+    floodHistory: new SqliteFloodHistoryRepository(db),
     stationReadings: new SqliteStationReadingRepository(db),
     inmetAlerts: new SqliteInmetAlertSnapshotRepository(db),
     issuedForecasts: new SqliteIssuedForecastRepository(db),
