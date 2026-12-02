@@ -109,7 +109,16 @@ flowchart LR
   - Recoletar um dia substitui as ocorrências dele numa transação. Uma recoleta que falha não apaga uma cópia `ok`.
   - Serviço `CollectCgeHistoryService` (`src/collector/collect-cge-history.ts`): confere a data devolvida e reaproveita o parser e `toCgeFloodingObservations`. Contrato em `CgeHistoryRepository`.
   - Script retomável `npm run history:collect-cge` (padrão: últimos 5 anos até ontem, 2,5 s entre chamadas, só `/v3/`); cada execução vira uma linha em `collector_runs` (fonte `cge-history`). Operação em [docs/12 §5.1](../../docs/12-operacao-local-coletor.md).
-- **Próximas tabelas, por novas migrações:** estado da rotina de evidências (B-47 completa), localização e agregados da base histórica (B-14, B-15) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
+- **Localização das ocorrências (B-14, DEC-19, migração v7 `localizacao-ocorrencias`):**
+  - **Função pura `locateCgeOccurrence`** (`src/services/history/locate-cge-occurrence.ts`), sobre o `PilotRoadIndex` das vias guardadas nos pontos preparados (sem rede, sem Overpass):
+    - a via do CGE casa (`src/utils/street-match.ts`: títulos, preposições, 1 letra de diferença, nomes alternativos com "-", siglas e tipos equivalentes) com as vias da área de cada ponto da mesma zona;
+    - a referência vira posição pelo cruzamento com a via de referência (≤ 40 m), pelo meio do túnel (≤ 1,5 km) ou pela tabela curada (`curated-occurrence-locations.ts`);
+    - número e texto livre ficam `aproximada`; referência fora da área, `fora_do_piloto`.
+  - **Separado do motor:** o casamento tolerante não muda o `streetsMatch` que o motor usa.
+  - **`cge_occurrence_locations`:** uma linha por ocorrência histórica (FK com cascata), com qualidade, método, lat/lon, motivo, pontos, `locator_version` e a impressão dos pontos usados (id + `preparedAt`). Muda a versão ou os pontos, a posição é refeita.
+  - **Serviço e scripts:** `LocateHistoricalOccurrencesService`, `npm run history:locate` (`--force`) e `npm run history:locate-report` (taxa de não localizadas por ponto e bairro, pares recorrentes para a tabela curada). A tarefa `cge-history` do coletor localiza os dias que acabou de coletar.
+  - **Cenários:** `scenarios:report` mostra também o "Y por posição", só informativo ([docs/11 §8.1](../../docs/11-matriz-decisao-motor-risco.md)).
+- **Próximas tabelas, por novas migrações:** estado da rotina de evidências (B-47 completa), agregados da base histórica (B-15) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
 
 ### 3.2 Coletor da temporada de chuvas (B-43 + B-01)
 

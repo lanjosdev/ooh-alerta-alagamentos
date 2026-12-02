@@ -142,6 +142,11 @@ export class CollectCgeHistoryService {
 export interface CollectCgeHistoryTaskDependencies extends CollectCgeHistoryDependencies {
   delayMs?: number
   sleepFn?: (ms: number) => Promise<void>
+  /**
+   * Passo seguinte sobre os dias coletados com sucesso (ex.: localizar as ocorrências, B-14).
+   * Uma falha aqui fica registrada na mensagem, sem perder a coleta.
+   */
+  afterCollect?: (range: { from: string; to: string }) => Promise<string | null>
 }
 
 /** Tarefa do coletor da temporada: mantém D-1 e os dias recentes em dia (B-13). */
@@ -185,12 +190,23 @@ export class CollectCgeHistoryTask implements CollectorTask {
     }
 
     const collected = dates.length - failures.length
+    let followUp: string | null = null
+    const firstDate = dates[0]
+    const lastDate = dates[dates.length - 1]
+    if (collected > 0 && firstDate && lastDate && this.deps.afterCollect) {
+      try {
+        followUp = await this.deps.afterCollect({ from: firstDate, to: lastDate })
+      } catch (error) {
+        followUp = `falha no passo seguinte: ${toErrorMessage(error)}`
+      }
+    }
+
     return {
       itemsCount: occurrences,
       message:
         dates.length === 0
           ? 'Histórico do CGE: dias recentes já com cópia final'
-          : `Histórico do CGE: ${collected} dia(s) coletado(s) (${dates.join(', ')}), ${occurrences} ocorrências${failures.length > 0 ? `; falhas: ${failures.join('; ')}` : ''}`,
+          : `Histórico do CGE: ${collected} dia(s) coletado(s) (${dates.join(', ')}), ${occurrences} ocorrências${failures.length > 0 ? `; falhas: ${failures.join('; ')}` : ''}${followUp ? `; ${followUp}` : ''}`,
     }
   }
 }
