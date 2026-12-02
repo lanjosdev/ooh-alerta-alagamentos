@@ -105,6 +105,44 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 - **SIGRC:** é fonte própria da base histórica, não apoio de localização.
 - **Implementação:** `locateCgeOccurrence` (`src/services/history/`), posições na tabela `cge_occurrence_locations` e relatório `npm run history:locate-report`. Na mesma amostra, o método implementado deixa no trecho 116 de 168 ocorrências na área (69%).
 
+#### 4.1.2 Resultado nos 5 anos (02/12/2026)
+
+**Coleta (B-13):**
+- 1.827 dias (01/12/2021 a 01/12/2026), nenhuma falha, nenhuma data devolvida errada;
+- 3.549 ocorrências, ~2,4 h com 2,5 s entre chamadas.
+
+**Calibração do cruzamento (localizador v2).** Na base real, os pares "sem cruzamento" mostraram dois casos:
+- entre 40 e 100 m, cruzamentos reais de avenidas largas ou com nós deslocados no OSM (ex.: Av. Mercúrio × R. da Cantareira a 95 m);
+- acima de ~150 m, as duas vias estão na área mas o cruzamento fica fora dela (ex.: Av. Paulista × R. da Consolação a 932 m, vista do ponto da 23 de Maio).
+
+O cruzamento passou a valer até **100 m**, e acima de **150 m** a ocorrência é `fora_do_piloto` (`cruzamento-fora-da-area`). "CD" (Conde) entrou na lista de títulos. Na amostra de duas temporadas, isso leva o trecho de 69% para **78%** (119 de 153 na área).
+
+**Localização nos 5 anos** (7 pontos curados e 1 ponto salvo pela tela):
+
+| | Na área | No trecho | Aproximadas | Não localizadas |
+| :--- | ---: | ---: | ---: | ---: |
+| **Total** | **630** | **527** | **103** | **16,3%** |
+| Av. 23 de Maio / Jaceguaí | 176 | 147 | 29 | 16,5% |
+| Av. Radial Leste | 125 | 101 | 24 | 19,2% |
+| Marginal Pinheiros | 105 | 81 | 24 | 22,9% |
+| Av. Roberto Marinho | 90 | 84 | 6 | 6,7% |
+| Marginal Tietê / Lapa | 59 | 48 | 11 | 18,6% |
+| Av. do Estado | 36 | 35 | 1 | 2,8% |
+| Av. Washington Luís | 23 | 17 | 6 | 26,1% |
+
+- **Fora do piloto:** 2.919 ocorrências (outras partes das mesmas vias ou vias fora das áreas).
+- **Aproximadas restantes:** quase todas por "altura do nº". Só 6 pares se repetem, 2 vezes cada (12 ocorrências, 1,9% da área), todos de número. Por isso **a tabela curada fica vazia por enquanto**. O mecanismo está pronto, e o relatório aponta os candidatos.
+
+**Agregação por trecho (B-15, 5 anos):**
+- 206 trechos com pelo menos um dia de alagamento e 528 dias-trecho;
+- 23 desses dias-trecho vêm do SIGRC, que só tem 2026 por enquanto (B-49);
+- nenhum dia sem cópia do CGE.
+- Distribuição de dias por trecho: 1 dia em 125 trechos, 2 em 34 e **3 ou mais em 47**.
+- Os mais recorrentes:
+  - Av. Santo Amaro, no ponto da Roberto Marinho: 35 dias, 18 intransitáveis, a ~970 m;
+  - Av. Alcântara Machado, no ponto da Radial Leste: 25 dias;
+  - R. Pres. Batista Pereira, no ponto da Av. do Estado: 19 dias, a 12 m.
+
 ### 4.2 Armazenamento e API
 
 - **Camada de armazenamento única (DEC-18, decidida em 30/11/2026):** SQLite nativo (`node:sqlite`) em `backend/data/`, a mesma usada pelo coletor da temporada. As ocorrências e os agregados por trecho (total, intransitáveis, data da última ocorrência) entram como novas tabelas por migração.

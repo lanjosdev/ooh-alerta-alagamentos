@@ -47,7 +47,10 @@ O SIGRC entra como **estático**: não tem horário, nome de via nem status de t
 | **Alto** | Trecho **crônico** (histórico CGE ou ocorrências SIGRC recorrentes no trecho, B-17) **ou** dentro da mancha de **5 anos** do GeoSampa |
 | **Moderado** | Trecho só dentro das manchas de **25 ou 100 anos**, sem histórico de ocorrências |
 
-**Trecho crônico (B-17, 02/12/2026, provisório da DEC-22):** pelo menos **3 dias com alagamento em 5 anos** no trecho. Conta o CGE localizado no trecho (DEC-19) e o SIGRC a até 30 m, com cada dia contado uma vez (docs/08 §7). O limiar está em `backend/src/services/history/provisional-history-thresholds.ts` e é revisto com a distribuição dos 5 anos (§8.1). Pela C11, a falta de registro nunca rebaixa um trecho: ele fica "sem registro", não "não crônico confirmado". O grau **alto** por cronicidade e o "provável" sobre trecho crônico entram no motor na etapa 4 (B-20, B-23).
+**Trecho crônico (B-17, 02/12/2026, provisório da DEC-22):** pelo menos **3 dias com alagamento em 5 anos** no trecho. Conta o CGE localizado no trecho (DEC-19) e o SIGRC a até 30 m, com cada dia contado uma vez (docs/08 §7). O limiar está em `backend/src/services/history/provisional-history-thresholds.ts`.
+- **Distribuição dos 5 anos:** dos 206 trechos com alagamento nos 7 pontos e no ponto salvo, 125 tiveram 1 dia, 34 tiveram 2 dias e **47 tiveram 3 ou mais** (crônicos), com até 35 dias num trecho.
+- **Por que 3 fica:** 3 dias separa os trechos recorrentes dos eventos isolados sem marcar quase tudo como crônico (23% dos trechos com registro).
+- **Revisão:** pela DEC-22, na calibração (B-42). Pela C11, a falta de registro nunca rebaixa um trecho: ele fica "sem registro", não "não crônico confirmado". O grau **alto** por cronicidade e o "provável" sobre trecho crônico entram no motor na etapa 4 (B-20, B-23).
 
 O grau muda o **estilo** do trecho e a ordem em que as vias aparecem no texto; **não muda o nível da cena** (C4). Enquanto a semântica das manchas não for confirmada (V-02) e a base histórica não existir (B-17), todo trecho suscetível conta como **moderado**. O mesmo critério de recorrência define os trechos crônicos onde o "provável" vale.
 
@@ -263,6 +266,17 @@ O que explica a mudança:
   - fórmula `0,75 + 0,25 × min(1, dias/K)`, com piso de 0,75 (C11).
 - **Efeito no motor:** o peso só desloca o `riskScore` dentro da faixa do nível (`evaluate-risk-service.ts`). Muda o texto "Nível X (score/100)", o `<ooh:riskScore>` do RSS e a ordem da visão da cidade, **nunca o nível**.
 - **Cenários:** as métricas usam só o nível, e a baseline não muda (10/10, 0 perdidos, 0 falsos alarmes, 4,3%). O replay usa as regiões em memória, que ficam na base de 0,75.
+- **Valores com os 5 anos:**
+  - **Pontos:**
+    - Av. do Estado: 1,00 (26 dias-trecho a ≤ 300 m);
+    - Roberto Marinho: 0,875 (5);
+    - Marginal Tietê: 0,825 (3);
+    - Marginal Pinheiros: 0,80 (2);
+    - 23 de Maio, Radial Leste e Washington Luís: 0,75 (nenhum registro a ≤ 300 m; os trechos crônicos dessas áreas ficam a mais de 300 m, o mesmo retrato do "Y por posição").
+  - **Regiões:**
+    - Sé/Centro: 1,00 (197 dias);
+    - Lapa, Santo Amaro, Pinheiros, Itaquera, Butantã, Mooca, Penha, Santana e Vila Mariana: de 0,87 a 0,92;
+    - Vila Prudente e Ipiranga: ~0,81.
 
 **Valores provisórios da etapa 1** (parte da DEC-22; em `backend/src/services/evidence/provisional-evidence-thresholds.ts` e `evaluate-risk-service.ts`):
 
