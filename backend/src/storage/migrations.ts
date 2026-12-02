@@ -246,6 +246,27 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
       CREATE INDEX idx_cge_history_occurrences_date ON cge_history_occurrences (reference_date);
     `,
   },
+  {
+    // B-14 / DEC-19: posição de cada ocorrência histórica nas áreas dos pontos preparados.
+    version: 7,
+    name: 'localizacao-ocorrencias',
+    sql: `
+      CREATE TABLE cge_occurrence_locations (
+        occurrence_key TEXT PRIMARY KEY
+          REFERENCES cge_history_occurrences (occurrence_key) ON DELETE CASCADE,
+        quality TEXT NOT NULL CHECK (quality IN ('trecho', 'aproximada', 'fora_do_piloto')),
+        method TEXT CHECK (method IN ('cruzamento', 'meio-tunel', 'tabela-curada')),
+        latitude REAL,
+        longitude REAL,
+        reason TEXT,
+        point_ids_json TEXT NOT NULL,
+        locator_version INTEGER NOT NULL,
+        points_fingerprint TEXT NOT NULL,
+        located_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_cge_occurrence_locations_quality ON cge_occurrence_locations (quality);
+    `,
+  },
 ]
 
 const appliedVersionRowSchema = z.object({ version: z.number().int() })

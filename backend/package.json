@@ -20,6 +20,8 @@
     "collect:status": "tsx scripts/collector-status.ts",
     "report:cge-latency": "tsx scripts/report-cge-latency.ts",
     "history:collect-cge": "tsx --use-system-ca scripts/collect-cge-history.ts",
+    "history:locate": "tsx scripts/locate-cge-history.ts",
+    "history:locate-report": "tsx scripts/locate-cge-history.ts --report-only",
     "scenarios:record": "tsx --use-system-ca scripts/record-scenarios.ts",
     "scenarios:report": "tsx scripts/report-scenarios.ts",
     "cemaden:stations": "tsx --use-system-ca scripts/fetch-cemaden-stations.ts",
