@@ -41,6 +41,12 @@ describe('casamento tolerante de nomes (B-14)', () => {
   it('não casa vias diferentes com uma palavra em comum', () => {
     expect(matches('R PIQUERI', 'Ponte do Piqueri - Joelmir Bething')).toBe(false)
     expect(matches('R GUAPORE', 'Rua Paula Sousa')).toBe(false)
+    expect(matches('R MATEUS MASCARENHAS', 'Rua Dom Mateus')).toBe(false)
+    expect(matches('R CEL MARIO DE AZEVEDO', 'Rua Tenente Azevedo')).toBe(false)
+    expect(matches('R CEL MARIO DE AZEVEDO', 'Rua Santa Maria')).toBe(false)
+    expect(matches('AV STO AMARO', 'Avenida Santo Amaro')).toBe(true)
+    expect(matches('AV S JOAO', 'Avenida São João')).toBe(true)
+    expect(matches('AV JOAO DIAS', 'Avenida São João')).toBe(false)
     expect(
       streetNamesMatchTolerant(parseStreetName('AVENIDA DO ESTADO'), parseStreetName('RUA DO ESTADO')),
     ).toBe(false)

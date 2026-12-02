@@ -63,7 +63,7 @@ const TITLES = new Set(
     'ENG ENGENHEIRO JORN JORNALISTA DR DOUTOR DRA PROF PROFESSOR PROFA PROFESSORA PRES PRESIDENTE ' +
     'BRIG BRIGADEIRO CEL CORONEL GAL GEN GENERAL MAL MARECHAL DEP DEPUTADO VER VEREADOR SEN SENADOR ' +
     'EMB EMBAIXADOR CD CDE CONDE MAJ MAJOR CAP CAPITAO TEN TENENTE PE PDE PADRE DONA STA STO SANTA ' +
-    'SANTO SAO MONS MONSENHOR ALM ALMIRANTE COM COMENDADOR DES DESEMBARGADOR GOV GOVERNADOR PREF ' +
+    'SANTO SAO S MONSMONSENHOR ALM ALMIRANTE COM COMENDADOR DES DESEMBARGADOR GOV GOVERNADOR PREF ' +
     'PREFEITO MIN MINISTRO BARAO VISC VISCONDE MARQ MARQUES IRMA FREI DOM REG REGENTE INF INFANTE ' +
     'ARQ ARQUITETO JUIZ SGT SARGENTO SOLD SOLDADO CMTE COMANDANTE'
   ).split(' '),
@@ -82,6 +82,8 @@ export interface ParsedStreetName {
   type: string | null
   /** Palavras significativas, sem tipo, títulos e preposições. */
   tokens: string[]
+  /** O nome tinha título (CEL, DOM, SANTA...), descartado em `tokens`. */
+  hasTitle: boolean
 }
 
 function expandCgeTypePrefix(raw: string): string {
@@ -104,7 +106,7 @@ export function parseStreetName(name: string): ParsedStreetName {
     type = words.shift() ?? null
   }
   const tokens = words.filter((word) => !CONNECTORS.has(word) && !TITLES.has(word))
-  return { normalized, type, tokens }
+  return { normalized, type, tokens, hasTitle: words.some((word) => TITLES.has(word)) }
 }
 
 /**
@@ -182,6 +184,9 @@ function typesCompatible(a: string | null, b: string | null): boolean {
  * longo (com tolerância de uma letra). Nome de uma palavra só exige o mesmo tipo e no máximo duas
  * palavras no outro, para "R PIQUERI" não casar com a "Ponte do Piqueri" nem com uma avenida de
  * nome longo; tipos diferentes e não equivalentes exigem pelo menos duas palavras em comum.
+ * Uma palavra contra duas exige a palavra idêntica e nenhum título nos dois nomes: sem isso,
+ * "R MATEUS MASCARENHAS" casava com "Rua Dom Mateus" e "R CEL MARIO DE AZEVEDO" com
+ * "Rua Tenente Azevedo" e "Rua Santa Maria" (achado ao tirar a exigência de zona, v3).
  */
 export function streetNamesMatchTolerant(a: ParsedStreetName, b: ParsedStreetName): boolean {
   if (a.normalized === b.normalized) {
@@ -198,10 +203,17 @@ export function streetNamesMatchTolerant(a: ParsedStreetName, b: ParsedStreetNam
     return false
   }
   if (shorter.tokens.length === 1) {
+    if (a.type !== b.type || (shorter.tokens[0]?.length ?? 0) < MIN_SINGLE_TOKEN_LENGTH) {
+      return false
+    }
+    if (longer.tokens.length === 1) {
+      return true
+    }
     return (
-      a.type === b.type &&
-      (shorter.tokens[0]?.length ?? 0) >= MIN_SINGLE_TOKEN_LENGTH &&
-      longer.tokens.length <= 2
+      longer.tokens.length === 2 &&
+      !a.hasTitle &&
+      !b.hasTitle &&
+      longer.tokens.includes(shorter.tokens[0] ?? '')
     )
   }
   return typesCompatible(a.type, b.type) || shorter.tokens.length >= 2

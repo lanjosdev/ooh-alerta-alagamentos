@@ -21,7 +21,7 @@ import {
  * Versão do método de localização (DEC-19). Mudar a regra, os limiares ou a tabela curada exige
  * subir a versão: a localização de todo o histórico é refeita.
  */
-export const LOCATOR_VERSION = 2
+export const LOCATOR_VERSION = 3
 /**
  * Distância máxima entre a via e a referência para valer como cruzamento. Calibrada com os 5 anos
  * do CGE (02/12/2026): de 40 a 100 m aparecem cruzamentos reais de avenidas largas e nós
@@ -160,11 +160,6 @@ export class PilotRoadIndex {
 
   findPoint(pointId: string): IndexedPoint | null {
     return this.points.find((point) => point.id === pointId) ?? null
-  }
-
-  pointsInZone(zone: string): IndexedPoint[] {
-    const key = normalizeZoneKey(zone)
-    return this.points.filter((point) => point.zoneKey === key)
   }
 
   /** Trechos do ponto cuja via casa com o nome (casamento tolerante, com cache por nome). */
@@ -307,7 +302,8 @@ const DEFAULT_CURATED_INDEX = buildCuratedLocationIndex()
 /**
  * Localiza uma ocorrência do CGE nas áreas dos pontos preparados (DEC-19), sem rede:
  * 1. a via da ocorrência casa (tolerante) com vias da área de cada ponto da mesma zona do CGE;
- * 2. a referência vira posição pelo cruzamento com a via de referência (≤ 40 m), pelo meio do
+ *    em ponto de outra zona, só vale o cruzamento resolvido na geometria (v3);
+ * 2. a referência vira posição pelo cruzamento com a via de referência (≤ 100 m), pelo meio do
  *    túnel ou pela tabela curada; número e texto livre ficam `aproximada`;
  * 3. referência que não está na área significa outra parte da mesma via (`fora_do_piloto`).
  */
@@ -318,10 +314,27 @@ export function locateCgeOccurrence(
 ): OccurrenceLocation {
   const curated = findCuratedLocation(curatedIndex, occurrence.street, occurrence.reference)
   const results: Array<{ point: IndexedPoint; result: PointResult }> = []
+  const zoneKey = normalizeZoneKey(occurrence.zone)
 
-  for (const point of index.pointsInZone(occurrence.zone)) {
+  for (const point of index.allPoints()) {
     const streetRoads = index.matchRoads(point, occurrence.street)
     if (streetRoads.length === 0) {
+      continue
+    }
+    if (point.zoneKey !== zoneKey) {
+      // Fora da zona do CGE, só vale o cruzamento resolvido na geometria (v3): a zona atribuída pelo
+      // CGE ao mesmo cruzamento mudou com o tempo (ex.: Batista Pereira × Av. do Estado em
+      // Centro/Sé até 2023 e em Zona Sudeste/Ipiranga depois). Sem cruzamento, a zona decide.
+      const resolvesByCrossing = curated
+        ? curated.resolution.kind === 'referencia'
+        : classifyCgeReference(occurrence.reference) === 'via'
+      if (!resolvesByCrossing) {
+        continue
+      }
+      const result = locateInPoint(occurrence, index, point, streetRoads, curated)
+      if (result.kind === 'trecho') {
+        results.push({ point, result })
+      }
       continue
     }
     if (curated?.resolution.kind === 'coordenada') {
