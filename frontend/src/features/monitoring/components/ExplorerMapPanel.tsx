@@ -12,6 +12,7 @@ import {
   type SeverityFilter,
   type ZoneFilter,
 } from '@/features/monitoring/utils/scenarios'
+import { parseCoordinatesInput } from '@/features/monitoring/utils/coordinates'
 import { useAddressSearch } from '@/features/player/hooks/useAddressSearch'
 import { EXPLORER_MAP_STYLE_URL } from '@/features/player/styles/mapStyles'
 import { cn } from '@/lib/utils'
@@ -452,6 +453,25 @@ export function ExplorerMapPanel({
   const handleSearchSubmit = (event: React.FormEvent) => {
     event.preventDefault()
     const trimmed = queryInput.trim()
+
+    // Coordenadas coladas ("lat, lon") vão direto ao ponto, sem Nominatim (B-38).
+    const coordinates = parseCoordinatesInput(trimmed)
+    if (coordinates.kind === 'invalid') {
+      setValidationError(coordinates.message)
+      setSubmittedQuery(null)
+      return
+    }
+    if (coordinates.kind === 'coordinates') {
+      setValidationError(null)
+      setSubmittedQuery(null)
+      onSelectCoordinates({ lat: coordinates.lat, lon: coordinates.lon })
+      mapRef.current?.flyTo({
+        center: [coordinates.lon, coordinates.lat],
+        zoom: 15,
+        duration: 600,
+      })
+      return
+    }
     if (trimmed.length < 3) {
       setValidationError('Digite pelo menos 3 caracteres para buscar um endereço em SP.')
       setSubmittedQuery(null)
@@ -511,7 +531,7 @@ export function ExplorerMapPanel({
                 <input
                   type="search"
                   aria-label="Buscar endereço ou avenida em SP"
-                  placeholder="Buscar avenida ou endereço em SP (Enter)..."
+                  placeholder="Buscar avenida, endereço ou coordenadas (lat, lon)..."
                   value={queryInput}
                   onChange={(event) => {
                     setQueryInput(event.target.value)

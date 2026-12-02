@@ -25,10 +25,8 @@ import {
 } from '../points/anchor-target-corridor.js'
 import {
   type PreparePointService,
-  type PreparationSources,
   type PreparedPoint,
-  buildAutoCamera,
-  preparationQueryBbox,
+  loadPointSources,
 } from '../points/prepare-point-service.js'
 import { collectProximityStreetNames } from '../points/proximity-street-names.js'
 import { buildPlayerEditorial } from './build-player-editorial.js'
@@ -77,8 +75,6 @@ export interface GetPlayerSceneDependencies {
 
 const DEFAULT_OVERPASS_COOLDOWN_MS = 30_000
 const DEFAULT_CLICK_PREPARATION_WAIT_MS = 12_000
-/** Folga do bbox das fontes do clique: as fontes são guardadas por coordenada arredondada (~110 m). */
-const CLICK_SOURCES_SLACK_METERS = 120
 const CURATED_SNAPSHOT_PROVIDER = 'osm-curated-snapshot'
 const PREPARED_POINT_PROVIDER = 'ponto-preparado'
 const SUSCEPTIBILITY_SNAPSHOT_PROVIDER = 'geosampa-snapshot'
@@ -444,24 +440,13 @@ export class GetPlayerSceneService {
       key: `prepared:${lat.toFixed(5)}:${lon.toFixed(5)}`,
       ttlSeconds: this.overpassTtlSeconds,
       fetcher: async () => {
-        const sourcesLat = Number(lat.toFixed(3))
-        const sourcesLon = Number(lon.toFixed(3))
-        const withinCapital =
-          findNearestCgeStation(lat, lon, DEFAULT_CGE_STATION_MAX_DISTANCE_METERS) !== null
-        const sources = await cache.getOrFetch<PreparationSources>({
-          provider,
-          key: `prepare-sources:${sourcesLat.toFixed(3)}:${sourcesLon.toFixed(3)}`,
-          ttlSeconds: this.overpassTtlSeconds,
-          fetcher: () =>
-            preparePointService.fetchSources(
-              preparationQueryBbox(
-                buildAutoCamera(sourcesLat, sourcesLon),
-                CLICK_SOURCES_SLACK_METERS,
-              ),
-              { withinCapital },
-            ),
-        })
-        return preparePointService.build({ lat, lon }, sources.value)
+        const sources = await loadPointSources(
+          preparePointService,
+          { cache, provider, ttlSeconds: this.overpassTtlSeconds },
+          lat,
+          lon,
+        )
+        return preparePointService.build({ lat, lon }, sources)
       },
     })
     // A preparação segue em segundo plano mesmo se a cena responder antes; falhas abrem o cooldown.

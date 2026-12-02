@@ -1,3 +1,4 @@
+import type { MemoryCache } from '../../lib/cache.js'
 import {
   DEFAULT_CGE_STATION_MAX_DISTANCE_METERS,
   findNearestCgeStation,
@@ -424,4 +425,43 @@ export class PreparePointService {
     const sources = await this.fetchSources(preparationQueryBbox(camera), { withinCapital })
     return this.build({ ...input, camera }, sources)
   }
+}
+
+/** Folga do bbox das fontes guardadas por coordenada arredondada (~110 m), em metros. */
+export const POINT_SOURCES_SLACK_METERS = 120
+
+export interface PointSourcesCacheOptions {
+  cache: MemoryCache
+  /** Provedor registrado no cache (saúde das fontes). */
+  provider: string
+  ttlSeconds: number
+}
+
+/**
+ * Fontes (vias e manchas) de um local, guardadas por coordenada arredondada em 3 casas: o clique
+ * livre, o Preview e o "salvar ponto" do mesmo lugar reaproveitam a mesma busca (o Overpass da área
+ * avaliada leva de 10 a 50 s). A câmera automática da busca é a da coordenada arredondada, com folga
+ * para cobrir qualquer ponto daquela célula.
+ */
+export async function loadPointSources(
+  service: PreparePointService,
+  options: PointSourcesCacheOptions,
+  lat: number,
+  lon: number,
+): Promise<PreparationSources> {
+  const sourcesLat = Number(lat.toFixed(3))
+  const sourcesLon = Number(lon.toFixed(3))
+  const withinCapital =
+    findNearestCgeStation(lat, lon, DEFAULT_CGE_STATION_MAX_DISTANCE_METERS) !== null
+  const lookup = await options.cache.getOrFetch<PreparationSources>({
+    provider: options.provider,
+    key: `prepare-sources:${sourcesLat.toFixed(3)}:${sourcesLon.toFixed(3)}`,
+    ttlSeconds: options.ttlSeconds,
+    fetcher: () =>
+      service.fetchSources(
+        preparationQueryBbox(buildAutoCamera(sourcesLat, sourcesLon), POINT_SOURCES_SLACK_METERS),
+        { withinCapital },
+      ),
+  })
+  return lookup.value
 }

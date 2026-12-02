@@ -128,6 +128,14 @@ A importação da planilha passa a ser **"salvar vários pontos de uma vez"**: e
 
 Clicar ou buscar um endereço, conferir o Preview, ajustar a via alvo se precisar, dar um nome e salvar. O ponto entra como **rascunho**, na mesma lista dos pontos curados e importados, com o campo de **origem/campanha**.
 
+**Entregue (B-38, etapa 2, 01/12/2026):**
+- **Salvar:** pelo clique, pela busca de endereço ou por **coordenadas coladas** na busca ("lat, lon", ex.: -23.5422, -46.5820), que vão direto ao ponto sem Nominatim. O frontend valida formato e faixa. No painel abaixo do Preview: nome, via alvo (entre os candidatos da preparação) e campanha. O ponto é preparado pelo serviço único (B-32) e entra como rascunho, origem `tela`.
+- **Editar (decisão de 01/12/2026, versão mínima):** só pontos salvos pela tela. Nome e campanha geram uma nova revisão **sem** nova preparação. Trocar as **coordenadas** prepara o ponto de novo (pode levar dezenas de segundos por causa do Overpass), gera nova revisão e pede de novo a via alvo entre os candidatos do novo local.
+- **Excluir vira arquivar:** exclusão lógica (status `arquivado`, migração v5 com a coluna `archived_at`). O ponto sai da lista e da cena, mas o histórico fica para o monitoramento e o relatório (B-39, B-41).
+- **Os 7 curados ficam protegidos:** não podem ser editados nem arquivados por essas rotas.
+- **Fica para o B-33:** editar via alvo e câmera sem mudar o local, revisão e publicação.
+- Contrato em [`backend/API.md`](../backend/API.md) ("Pontos salvos pela tela").
+
 ### 5.5 Monitoramento contínuo
 
 - **Rotina dentro do próprio backend**, ligada e configurada por variáveis de ambiente (ex.: `MONITORING_ENABLED`, intervalo). Sobe junto com o servidor.
@@ -202,7 +210,7 @@ Registrado apenas como possibilidade, caso os players da exibidora não aceitem 
 - [x] O clique livre usa o mesmo serviço de preparação, e um ponto importado e um clique livre no mesmo local produzem a mesma via alvo e as mesmas vizinhas (B-32, teste de paridade em `prepare-point-service.spec.ts`).
 - [ ] O Mapa Explorador suporta a quantidade de pontos (contador dinâmico, agrupamento e busca).
 - [x] Os 7 pontos curados estão no armazenamento com cena idêntica à de antes da migração, e o seed segue versionado no repositório (B-37; revisão 2 do serviço de preparação na migração v4).
-- [ ] Um ponto pode ser salvo pela tela a partir de um clique ou busca, entrando como rascunho com origem/campanha.
+- [x] Um ponto pode ser salvo pela tela a partir de um clique ou busca, entrando como rascunho com origem/campanha (B-38; também por coordenadas, com edição mínima e arquivamento).
 - [ ] O monitoramento contínuo avalia os pontos salvos a cada ciclo, registra mudanças de estado e períodos sem monitoramento, e retoma de forma conservadora após reinício.
 - [ ] Existe controle operacional para forçar um ponto ao estado normal, pausar alertas e corrigir textos sem nova versão.
 - [ ] O registro do monitoramento gera o relatório de fim de campanha.

@@ -200,6 +200,17 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
     sql: '',
     seed: seedCuratedPointsV2,
   },
+  {
+    // Arquivar pontos salvos pela tela (B-38): exclusão lógica, com o histórico preservado para o
+    // monitoramento e o relatório (B-39, B-41). Coluna própria, porque mudar o CHECK de status
+    // exigiria recriar ooh_points, e o DROP da tabela apagaria as revisões em cascata.
+    version: 5,
+    name: 'pontos-arquivados',
+    sql: `
+      ALTER TABLE ooh_points ADD COLUMN archived_at TEXT;
+      CREATE INDEX idx_ooh_points_archived ON ooh_points (archived_at);
+    `,
+  },
 ]
 
 const appliedVersionRowSchema = z.object({ version: z.number().int() })

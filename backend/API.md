@@ -288,6 +288,7 @@ Feed RSS 2.0 individual por coordenada geográfica (aceita `lat`, `lon`, `cgeDat
 Lista o catálogo curado dos **7 corredores OOH icônicos de São Paulo** com geometrias reais OSM em snapshot local, câmera sugerida (`center`, `zoom`, `bearing`, `bounds`) e resumo atual ou histórico de risco. O resumo usa as vias do próprio ativo para decidir as ocorrências próximas (mesmo critério da cena) e traz `nearbyActiveCount` (ocorrências próximas ativas) além de `activeInZoneCount`.
 
 - **Query params opcionais:** `date`, `time`, `cgeDate`, `simulate`.
+- **Cadastro (B-37, B-38):** cada item traz `status` (`rascunho`, `revisado`, `publicado`), `origin` (`curado`, `tela`, `importado`), `campaign` e `editable` (`true` só para pontos salvos pela tela). Pontos arquivados não aparecem; `total` conta só os ativos.
 
 #### `GET /v1/player/geocode?q=`
 Executa busca textual de endereços e avenidas restrita ao Estado de São Paulo (`BR-SP`, *viewbox* RMSP) via `NominatimGeocodingProvider`, respeitando fila serial (`>= 1100 ms` entre chamadas) e cache TTL.
@@ -416,6 +417,15 @@ Orquestra a cena completa pronta para o Player Criativo DOOH (`PlayerSceneData`)
     }
   }
   ```
+
+#### Pontos salvos pela tela (B-38)
+
+Salvar, editar e arquivar pontos pelo Painel. Os 7 pontos curados são **protegidos**: as rotas de edição e arquivamento respondem `403` para eles. As três rotas devolvem o mesmo resumo do ponto: `id`, `name`, `status` (`arquivado` depois de arquivar), `origin`, `campaign`, `currentRevision`, `createdAt`, `updatedAt`, `archivedAt`, `latitude`, `longitude`, `corridorName` e `targetCorridor` (os quatro últimos ficam `null` depois de arquivar). Só existem quando a API roda com o armazenamento (`STORAGE_PATH`).
+
+- **`POST /v1/player/points` → `201 Created`:** corpo `{ lat, lon, name (3 a 80), campaign?, targetCorridorKey? }`. Prepara o local pelo serviço único (B-32), com a via alvo escolhida entre os `preparation.targetCorridor.candidates` da cena (sem ela, a ancoragem automática), e grava como **rascunho**, origem `tela`, revisão 1. Reaproveita as fontes que o Preview do mesmo local já buscou; na primeira vez num local, pode levar dezenas de segundos (Overpass). `422` sem vias com nome na área; `503` com as vias indisponíveis.
+- **`PATCH /v1/player/points/:id` → `200 OK`:** corpo com pelo menos um de `name`, `campaign` (`null` remove), `lat` + `lon` e `targetCorridorKey`. Nome e campanha geram uma **nova revisão sem preparar de novo**. Novas coordenadas preparam o ponto de novo, com a via alvo escolhida de novo (`targetCorridorKey` só vale junto com `lat`/`lon`; sem ela, ancoragem automática). `404` para ponto inexistente ou arquivado.
+- **`DELETE /v1/player/points/:id` → `200 OK`:** **arquiva** (exclusão lógica). O ponto sai de `/assets` e da cena (`404`), mas as revisões ficam guardadas para o monitoramento e o relatório (B-39, B-41).
+- Ficam para o B-33: editar via alvo e câmera sem mudar o local, revisão e publicação.
 
 ---
 

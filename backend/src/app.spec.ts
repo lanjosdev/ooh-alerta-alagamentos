@@ -761,3 +761,150 @@ describe('Player DOOH (/v1/player/* — Integração Offline)', () => {
     }
   })
 })
+
+describe('Pontos salvos pela tela (/v1/player/points — B-38)', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>
+
+  beforeAll(async () => {
+    app = await buildApp({
+      ...createDeterministicProviders(),
+      cache: new MemoryCache(),
+      enableSimulationParams: true,
+    })
+    await app.ready()
+  })
+
+  afterAll(async () => {
+    await app.close()
+  })
+
+  it('salva, lista, edita, muda o local e arquiva um ponto da tela; os curados ficam protegidos', async () => {
+    const saved = await app.inject({
+      method: 'POST',
+      url: '/v1/player/points',
+      payload: {
+        lat: -23.5614,
+        lon: -46.6559,
+        name: 'Paulista — teste',
+        campaign: 'Verão 2027',
+        targetCorridorKey: 'AVENIDA PAULISTA',
+      },
+    })
+    expect(saved.statusCode).toBe(201)
+    const point = saved.json().data
+    expect(point).toMatchObject({
+      name: 'Paulista — teste',
+      status: 'rascunho',
+      origin: 'tela',
+      campaign: 'Verão 2027',
+      currentRevision: 1,
+      corridorName: 'Avenida Paulista',
+      targetCorridor: { corridorKeys: ['AVENIDA PAULISTA'], selection: 'manual' },
+    })
+    expect(point.id).toMatch(/^paulista-teste-[a-z0-9-]+$/)
+
+    const assets = await app.inject({ method: 'GET', url: '/v1/player/assets' })
+    expect(assets.json().data.total).toBe(8)
+    expect(
+      assets.json().data.assets.find((asset: { id: string }) => asset.id === point.id),
+    ).toMatchObject({ status: 'rascunho', origin: 'tela', campaign: 'Verão 2027', editable: true })
+    expect(
+      assets.json().data.assets.find((asset: { id: string }) => asset.id === 'av-roberto-marinho'),
+    ).toMatchObject({ status: 'revisado', origin: 'curado', editable: false })
+
+    const scene = await app.inject({ method: 'GET', url: `/v1/player/scene?assetId=${point.id}` })
+    expect(scene.statusCode).toBe(200)
+    expect(scene.json().data).toMatchObject({
+      assetId: point.id,
+      preparation: { status: 'pronta' },
+      editorial: { corridorName: 'Avenida Paulista' },
+    })
+
+    const renamed = await app.inject({
+      method: 'PATCH',
+      url: `/v1/player/points/${point.id}`,
+      payload: { name: 'Paulista — renomeado', campaign: null },
+    })
+    expect(renamed.statusCode).toBe(200)
+    expect(renamed.json().data).toMatchObject({
+      name: 'Paulista — renomeado',
+      campaign: null,
+      currentRevision: 2,
+      latitude: -23.5614,
+    })
+
+    const moved = await app.inject({
+      method: 'PATCH',
+      url: `/v1/player/points/${point.id}`,
+      payload: { lat: -23.5605, lon: -46.6555 },
+    })
+    expect(moved.statusCode).toBe(200)
+    expect(moved.json().data).toMatchObject({
+      currentRevision: 3,
+      latitude: -23.5605,
+      name: 'Paulista — renomeado',
+      targetCorridor: { selection: 'automatico' },
+    })
+
+    const keyWithoutMove = await app.inject({
+      method: 'PATCH',
+      url: `/v1/player/points/${point.id}`,
+      payload: { targetCorridorKey: 'AVENIDA PAULISTA' },
+    })
+    expect(keyWithoutMove.statusCode).toBe(400)
+
+    const curatedEdit = await app.inject({
+      method: 'PATCH',
+      url: '/v1/player/points/av-roberto-marinho',
+      payload: { name: 'Tentativa' },
+    })
+    expect(curatedEdit.statusCode).toBe(403)
+    const curatedArchive = await app.inject({
+      method: 'DELETE',
+      url: '/v1/player/points/av-roberto-marinho',
+    })
+    expect(curatedArchive.statusCode).toBe(403)
+
+    const archived = await app.inject({ method: 'DELETE', url: `/v1/player/points/${point.id}` })
+    expect(archived.statusCode).toBe(200)
+    expect(archived.json().data).toMatchObject({ status: 'arquivado', latitude: null })
+
+    const afterArchive = await app.inject({ method: 'GET', url: '/v1/player/assets' })
+    expect(afterArchive.json().data.total).toBe(7)
+    const archivedScene = await app.inject({
+      method: 'GET',
+      url: `/v1/player/scene?assetId=${point.id}`,
+    })
+    expect(archivedScene.statusCode).toBe(404)
+    const archivedAgain = await app.inject({ method: 'DELETE', url: `/v1/player/points/${point.id}` })
+    expect(archivedAgain.statusCode).toBe(404)
+  })
+
+  it('valida o corpo e responde 503 quando as vias não carregam', async () => {
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/v1/player/points',
+      payload: { lat: -123, lon: -46.6, name: 'ab' },
+    })
+    expect(invalid.statusCode).toBe(400)
+
+    const stubs = createDeterministicProviders()
+    vi.mocked(stubs.roadGeometryProvider.getNamedRoadsInBbox).mockRejectedValue(
+      new Error('Overpass respondeu HTTP 504'),
+    )
+    const offlineApp = await buildApp({ ...stubs, cache: new MemoryCache() })
+    await offlineApp.ready()
+    try {
+      const res = await offlineApp.inject({
+        method: 'POST',
+        url: '/v1/player/points',
+        payload: { lat: -23.5614, lon: -46.6559, name: 'Sem vias' },
+      })
+      expect(res.statusCode).toBe(503)
+      expect(res.json()).toMatchObject({ success: false, data: null })
+      expect(res.json().message).toContain('Não foi possível preparar o ponto')
+    } finally {
+      await offlineApp.close()
+    }
+  })
+})

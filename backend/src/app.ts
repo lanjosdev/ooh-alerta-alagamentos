@@ -15,9 +15,12 @@ import { GetCityOverviewController } from './controllers/alerts/get-city-overvie
 import { GetCoordinatesAlertController } from './controllers/alerts/get-coordinates-alert-controller.js'
 import { GetRegionAlertController } from './controllers/alerts/get-region-alert-controller.js'
 import { GetSourcesStatusController } from './controllers/health/get-sources-status-controller.js'
+import { ArchivePointController } from './controllers/player/archive-point-controller.js'
 import { GetPlayerSceneController } from './controllers/player/get-player-scene-controller.js'
 import { ListPlayerAssetsController } from './controllers/player/list-player-assets-controller.js'
+import { SavePointController } from './controllers/player/save-point-controller.js'
 import { SearchAddressController } from './controllers/player/search-address-controller.js'
+import { UpdatePointController } from './controllers/player/update-point-controller.js'
 import { ListRegionsController } from './controllers/regions/list-regions-controller.js'
 import { env } from './env.js'
 import { MemoryCache } from './lib/cache.js'
@@ -52,7 +55,10 @@ import { GetLocationAlertService } from './services/alerts/get-location-alert-se
 import { CityEvidenceRoutine } from './services/evidence/city-evidence-routine.js'
 import { EvidenceStabilityTracker } from './services/evidence/evidence-stability-tracker.js'
 import { GetSourcesStatusService } from './services/health/get-sources-status-service.js'
+import { ArchiveScreenPointService } from './services/points/archive-screen-point-service.js'
 import { PreparePointService } from './services/points/prepare-point-service.js'
+import { SavePointService } from './services/points/save-point-service.js'
+import { UpdateScreenPointService } from './services/points/update-screen-point-service.js'
 import { GetPlayerSceneService } from './services/player/get-player-scene-service.js'
 import { ListPlayerAssetsService } from './services/player/list-player-assets-service.js'
 import { SearchAddressService } from './services/player/search-address-service.js'
@@ -104,9 +110,13 @@ export async function buildApp(dependencies: AppDependencies = {}) {
       ? openStorageDatabase(env.STORAGE_PATH)
       : null
   const storage = dependencies.storage ?? ownedStorage
+  // Pontos no armazenamento (B-37) com escrita pela tela (B-38); sem armazenamento, só leitura.
+  const pointRepository =
+    dependencies.oohAssetRepository === undefined && storage
+      ? new SqliteOohAssetRepository(storage)
+      : null
   const oohAssetRepository =
-    dependencies.oohAssetRepository ??
-    (storage ? new SqliteOohAssetRepository(storage) : new InMemoryOohAssetRepository())
+    dependencies.oohAssetRepository ?? pointRepository ?? new InMemoryOohAssetRepository()
   const forecastProvider = dependencies.forecastProvider ?? createForecastProvider()
   const officialAlertsProvider = dependencies.officialAlertsProvider ?? new InmetAlertsProvider()
   const floodingMonitorProvider =
@@ -170,6 +180,7 @@ export async function buildApp(dependencies: AppDependencies = {}) {
   const listPlayerAssetsService = new ListPlayerAssetsService(
     oohAssetRepository,
     getLocationAlertService,
+    pointRepository ?? undefined,
   )
   const searchAddressService = new SearchAddressService({
     geocodingProvider,
@@ -195,6 +206,24 @@ export async function buildApp(dependencies: AppDependencies = {}) {
   const listPlayerAssetsController = new ListPlayerAssetsController(listPlayerAssetsService)
   const searchAddressController = new SearchAddressController(searchAddressService)
   const getPlayerSceneController = new GetPlayerSceneController(getPlayerSceneService)
+  const pointServiceDeps = pointRepository
+    ? {
+        pointRepository,
+        preparePointService,
+        cache,
+        sourcesProvider: roadGeometryProvider.providerName,
+        sourcesTtlSeconds: env.CACHE_TTL_OVERPASS_SECONDS,
+      }
+    : null
+  const pointControllers = pointServiceDeps
+    ? {
+        save: new SavePointController(new SavePointService(pointServiceDeps)),
+        update: new UpdatePointController(new UpdateScreenPointService(pointServiceDeps)),
+        archive: new ArchivePointController(
+          new ArchiveScreenPointService(pointServiceDeps.pointRepository),
+        ),
+      }
+    : undefined
 
   const app = fastify({ loggerInstance: logger }).withTypeProvider<ZodTypeProvider>()
 
@@ -282,6 +311,7 @@ export async function buildApp(dependencies: AppDependencies = {}) {
     listPlayerAssetsController,
     searchAddressController,
     getPlayerSceneController,
+    pointControllers,
   })
 
   return app

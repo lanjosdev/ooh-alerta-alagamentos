@@ -92,6 +92,10 @@ export const playerAssetSummarySchema = z.object({
   triggerOverride: z.boolean(),
   activeInZoneCount: z.number().int(),
   nearbyActiveCount: z.number().int(),
+  status: z.enum(['rascunho', 'revisado', 'publicado', 'arquivado']),
+  origin: z.enum(['curado', 'tela', 'importado']),
+  campaign: z.string().nullable(),
+  editable: z.boolean(),
 })
 
 export const playerAssetsResponseSchema = successResponseSchema(
@@ -223,3 +227,54 @@ export const playerSceneResponseSchema = successResponseSchema(
     }),
   }),
 )
+
+const pointNameSchema = z.string().trim().min(3).max(80)
+const pointCampaignSchema = z.string().trim().max(80).nullable()
+const pointLatSchema = z.number().min(-90).max(90)
+const pointLonSchema = z.number().min(-180).max(180)
+const corridorKeySchema = z.string().trim().min(1).max(160)
+
+/** Corpo de `POST /v1/player/points` (B-38): local do clique, da busca ou de coordenadas digitadas. */
+export const savePointBodySchema = z
+  .object({
+    lat: pointLatSchema,
+    lon: pointLonSchema,
+    name: pointNameSchema,
+    campaign: pointCampaignSchema.optional(),
+    targetCorridorKey: corridorKeySchema.optional(),
+  })
+  .strict()
+
+/** Corpo de `PATCH /v1/player/points/:id`: nome, campanha e, opcionalmente, novo local. */
+export const updatePointBodySchema = z
+  .object({
+    name: pointNameSchema.optional(),
+    campaign: pointCampaignSchema.optional(),
+    lat: pointLatSchema.optional(),
+    lon: pointLonSchema.optional(),
+    targetCorridorKey: corridorKeySchema.optional(),
+  })
+  .strict()
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    message: 'Informe ao menos um campo para editar',
+  })
+
+export const pointParamsSchema = z.object({ id: z.string().trim().min(1).max(80) })
+
+const playerPointSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.enum(['rascunho', 'revisado', 'publicado', 'arquivado']),
+  origin: z.enum(['curado', 'tela', 'importado']),
+  campaign: z.string().nullable(),
+  currentRevision: z.number().int(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  archivedAt: z.string().nullable(),
+  latitude: z.number().nullable(),
+  longitude: z.number().nullable(),
+  corridorName: z.string().nullable(),
+  targetCorridor: scenePreparationSchema.shape.targetCorridor,
+})
+
+export const playerPointResponseSchema = successResponseSchema(playerPointSchema)

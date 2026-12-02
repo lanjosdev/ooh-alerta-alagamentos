@@ -97,6 +97,29 @@ describe('ExplorerMapPanel', () => {
     })
   })
 
+  it('goes straight to pasted coordinates without Nominatim and rejects out-of-range values (B-38)', async () => {
+    const user = userEvent.setup()
+    const geocodeMock = vi.mocked(playerService.geocodeAddress)
+    const onSelectCoordinates = vi.fn()
+
+    renderExplorerPanel({ onSelectCoordinates })
+
+    const input = screen.getByLabelText(/Buscar endereço ou avenida em SP/i)
+    await user.type(input, '-23.5422, -46.5820')
+    await user.click(screen.getByRole('button', { name: 'Buscar' }))
+
+    expect(onSelectCoordinates).toHaveBeenCalledWith({ lat: -23.5422, lon: -46.582 })
+    expect(geocodeMock).not.toHaveBeenCalled()
+
+    await user.clear(input)
+    await user.type(input, '-123.5, -46.58')
+    await user.click(screen.getByRole('button', { name: 'Buscar' }))
+
+    expect(await screen.findByText(/Coordenadas fora da faixa/i)).toBeInTheDocument()
+    expect(onSelectCoordinates).toHaveBeenCalledTimes(1)
+    expect(geocodeMock).not.toHaveBeenCalled()
+  })
+
   it('toggles between Pontos OOH (7) and Regiões SP (12) and handles pin and free map clicks', async () => {
     const user = userEvent.setup()
     const onChangeLayer = vi.fn()
