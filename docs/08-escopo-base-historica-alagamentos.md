@@ -111,6 +111,10 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 - **Agregados pré-calculados** para 6 meses, 1, 2, 3 e 5 anos, para que a troca de filtro não exija nova consulta.
 - **Novo endpoint**, por exemplo `GET /v1/history/flooding?period=1y`, documentado em `backend/API.md`.
 - **Volume estimado:** alguns milhares a dezenas de milhares de registros em 5 anos **(a confirmar com a coleta)**; agregado por trecho, poucos MB.
+- **Entregue na etapa 3 (B-15, 02/12/2026):**
+  - migração v8 com `segment_flood_history` (por ponto, trecho e período: dias com alagamento, intransitáveis, dias por fonte e último dia), `street_flood_history` (ocorrências aproximadas, por via), `point_history_quality` (trecho × aproximada) e `history_aggregations` (referência, cobertura e dias sem cópia do CGE);
+  - os agregados são recalculados por inteiro com `npm run history:aggregate` e na tarefa diária do coletor; os períodos terminam ontem, a partir de hoje (DEC-17 afeta só o B-16);
+  - `GET /v1/history/flooding?period=&pointId=` em [`backend/API.md`](../backend/API.md), sempre com a ressalva de subnotificação e a atribuição das fontes.
 
 ---
 
@@ -150,7 +154,7 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 | Referência temporal | No modo Histórico do cabeçalho, o período conta a partir de hoje ou da data de replay selecionada? |
 | ~~Persistência~~ | **Decidida (DEC-18, 30/11/2026):** SQLite nativo na camada de armazenamento única; PostGIS só como evolução futura (F-04). |
 | ~~Retenção das fontes~~ | **Respondida (V-03, seção 7.1).** |
-| Peso entre fontes | Como somar CGE e SIGRC sem contar duas vezes a mesma ocorrência? |
+| ~~Peso entre fontes~~ | **Decidido em 02/12/2026 (B-15):** a unidade é o **dia com alagamento no trecho**. Um trecho conta um dia quando houver, naquela data, ao menos uma ocorrência do CGE localizada nele ou um ponto SIGRC a até 30 m. Vários registros no mesmo dia e trecho (sentidos, referências, CGE e SIGRC juntos) contam uma vez. Os dias por fonte (`cgeDays`, `sigrcDays`) e os intransitáveis (só CGE) ficam à parte. O SIGRC não tem horário nem via, então a coincidência no mesmo dia e trecho é a única forma segura de não contar duas vezes. Nos 7 pontos, as duas fontes quase não se sobrepõem (§4.1.1). |
 | ~~Termos de uso~~ | **Respondida em parte (V-07, seção 7.1):** GeoSampa sob CC BY-SA 4.0; CGE sem licença publicada (pendência de autorização formal). |
 
 ### 7.1 Resultados das validações (30/11/2026)

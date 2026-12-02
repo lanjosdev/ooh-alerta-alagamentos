@@ -63,6 +63,22 @@ export function cgeDateToIsoDate(cgeDate: string): string {
   return `${year}-${month}-${day}`
 }
 
+const DAY_MS = 86_400_000
+
+/** Soma `days` a uma data YYYY-MM-DD (aritmética de calendário, sem fuso). */
+export function addDaysIso(dateIso: string, days: number): string {
+  return new Date(Date.parse(`${dateIso}T12:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
+}
+
+/** Lista as datas de `fromIso` a `toIso`, inclusive. */
+export function listDatesIso(fromIso: string, toIso: string): string[] {
+  const dates: string[] = []
+  for (let date = fromIso; date <= toIso; date = addDaysIso(date, 1)) {
+    dates.push(date)
+  }
+  return dates
+}
+
 /** Resolve o offset real do fuso America/Sao_Paulo (ex.: -03:00) via Intl para uma data/hora. */
 export function resolveSaoPauloOffset(date: Date): string {
   const parts = new Intl.DateTimeFormat('en-US', {

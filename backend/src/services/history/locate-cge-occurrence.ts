@@ -62,8 +62,10 @@ export interface OccurrenceLocation {
   reason: OccurrenceLocationReason | null
 }
 
-interface IndexedRoad {
+/** Trecho de um ponto preparado no plano local do ponto. */
+export interface IndexedRoad {
   osmId: string
+  segmentId: string | null
   pieceIndex: number
   planar: PlanarXY[]
 }
@@ -73,11 +75,13 @@ interface IndexedStreet {
   roads: IndexedRoad[]
 }
 
-interface IndexedPoint {
+/** Ponto preparado indexado: zona, projeção local e trechos agrupados por nome de via. */
+export interface IndexedPoint {
   id: string
   zoneKey: string
   projection: LocalProjection
   streets: IndexedStreet[]
+  roads: IndexedRoad[]
   matchCache: Map<string, IndexedRoad[]>
 }
 
@@ -108,23 +112,28 @@ export class PilotRoadIndex {
       .map((asset) => {
         const projection = createLocalProjection(asset.latitude)
         const byName = new Map<string, IndexedStreet>()
+        const roads: IndexedRoad[] = []
         for (const road of asset.roads) {
           let street = byName.get(road.streetName)
           if (!street) {
             street = { variants: streetNameVariants(road.streetName), roads: [] }
             byName.set(road.streetName, street)
           }
-          street.roads.push({
+          const indexed: IndexedRoad = {
             osmId: road.osmId,
+            segmentId: road.segmentId ?? null,
             pieceIndex: pieceIndexOf(road.segmentId),
             planar: road.coordinates.map((coordinate) => projection.toPlanar(coordinate)),
-          })
+          }
+          street.roads.push(indexed)
+          roads.push(indexed)
         }
         return {
           id: asset.id,
           zoneKey: normalizeZoneKey(asset.zone),
           projection,
           streets: [...byName.values()],
+          roads,
           matchCache: new Map<string, IndexedRoad[]>(),
         }
       })
@@ -132,6 +141,14 @@ export class PilotRoadIndex {
 
   get pointIds(): string[] {
     return this.points.map((point) => point.id)
+  }
+
+  allPoints(): readonly IndexedPoint[] {
+    return this.points
+  }
+
+  findPoint(pointId: string): IndexedPoint | null {
+    return this.points.find((point) => point.id === pointId) ?? null
   }
 
   pointsInZone(zone: string): IndexedPoint[] {
