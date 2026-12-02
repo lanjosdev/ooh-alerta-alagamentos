@@ -211,6 +211,41 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
       CREATE INDEX idx_ooh_points_archived ON ooh_points (archived_at);
     `,
   },
+  {
+    // B-13: base histórica do CGE (dataBusca), separada do acompanhamento ao vivo do coletor
+    // (cge_flooding_*), cujas colunas de primeira/última aparição medem o atraso do V-01.
+    version: 6,
+    name: 'base-historica-cge',
+    sql: `
+      CREATE TABLE cge_history_days (
+        reference_date TEXT PRIMARY KEY,
+        fetched_at TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('ok', 'erro')),
+        returned_date TEXT,
+        points_count INTEGER NOT NULL DEFAULT 0,
+        content_hash TEXT,
+        raw_html_gz BLOB,
+        error_message TEXT
+      );
+
+      CREATE TABLE cge_history_occurrences (
+        occurrence_key TEXT PRIMARY KEY,
+        reference_date TEXT NOT NULL REFERENCES cge_history_days (reference_date) ON DELETE CASCADE,
+        zone TEXT NOT NULL,
+        neighborhood TEXT NOT NULL,
+        street TEXT NOT NULL,
+        direction TEXT,
+        reference TEXT,
+        time_window TEXT,
+        window_start TEXT,
+        window_end TEXT,
+        status TEXT NOT NULL,
+        passable INTEGER NOT NULL,
+        fetched_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_cge_history_occurrences_date ON cge_history_occurrences (reference_date);
+    `,
+  },
 ]
 
 const appliedVersionRowSchema = z.object({ version: z.number().int() })

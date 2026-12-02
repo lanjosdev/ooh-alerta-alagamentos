@@ -15,6 +15,8 @@ export const STORAGE_DATA_TABLES = [
   'cemaden_readings',
   'ooh_points',
   'ooh_point_revisions',
+  'cge_history_days',
+  'cge_history_occurrences',
 ] as const
 
 export type StorageDataTable = (typeof STORAGE_DATA_TABLES)[number]
