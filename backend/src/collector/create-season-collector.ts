@@ -8,6 +8,7 @@ import { InMemoryOohAssetRepository } from '../repositories/in-memory/in-memory-
 import type { StorageRepositories } from '../repositories/sqlite/sqlite-repositories.js'
 import { CollectCemadenStationsService } from './collect-cemaden-stations.js'
 import { CollectCgeFloodingsService } from './collect-cge-floodings.js'
+import { CollectCgeHistoryTask } from './collect-cge-history.js'
 import { CollectCgeStationsService } from './collect-cge-stations.js'
 import { CollectInmetAlertsService } from './collect-inmet-alerts.js'
 import { CollectIssuedForecastsService } from './collect-issued-forecasts.js'
@@ -45,6 +46,10 @@ export function createSeasonCollectorTasks(
     'cemaden-stations': new CollectCemadenStationsService({
       client: new CemadenClient(),
       repository: repositories.cemadenReadings,
+    }),
+    'cge-history': new CollectCgeHistoryTask({
+      pages: cgePages,
+      repository: repositories.cgeHistory,
     }),
   }
 }
