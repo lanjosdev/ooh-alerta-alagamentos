@@ -126,6 +126,14 @@ flowchart LR
     - as aproximadas são contadas por via.
   - **`AggregateFloodHistoryService`** grava `segment_flood_history`, `street_flood_history`, `point_history_quality` e `history_aggregations` (uma linha: referência, cobertura, dias sem cópia, versão do localizador e impressão dos pontos). Ele recalcula tudo a cada execução (`npm run history:aggregate` e tarefa `cge-history`), com os períodos 6m/1a/2a/3a/5a terminando ontem.
   - **`GET /v1/history/flooding`** (`GetFloodingHistoryService`): junta os agregados com a geometria e o papel dos trechos guardados no ponto. Marca `stale` quando os pontos foram preparados de novo depois da agregação. Sem armazenamento, responde `503`.
+- **Pontos crônicos e peso histórico (B-17, migração v9 `pesos-historicos`):**
+  - Valores provisórios em `src/services/history/provisional-history-thresholds.ts`: crônico com ≥ 3 dias em 5 anos; peso de 0,75 a 1.
+  - `historical-weight.ts` calcula os pesos dos pontos (dias-trecho a ≤ 300 m) e das regiões (dias com ocorrência no bairro do CGE).
+  - A agregação grava `historical_weights`.
+  - Na API:
+    - `HistoricalWeightRegionRepository` aplica o peso das regiões sobre o catálogo em memória, que agora traz só a base de 0,75;
+    - `GetLocationAlertService` recebe `pointHistoricalWeight` para o ponto preparado a até 30 m da coordenada.
+  - O peso só entra no `riskScore`. O `GET /v1/history/flooding` marca `chronic` por trecho e traz o peso e os crônicos por ponto.
 - **Próximas tabelas, por novas migrações:** estado da rotina de evidências (B-47 completa) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
 
 ### 3.2 Coletor da temporada de chuvas (B-43 + B-01)

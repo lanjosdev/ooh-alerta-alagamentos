@@ -37,7 +37,7 @@ Motor por **classes de evidência** (etapa 1 do antialarmismo, [docs/06](../docs
 | **Modelo** | Previsão com chance nas próximas 2h ≥ `60%` e pico ≥ `5 mm/h`, **ou** aviso INMET **vigente** (`inicio`–`fim`), **de chuva** e `severityRank >= 2` | Sozinho, no máximo `ATENCAO`. Previsão + INMET contam como **um** modelo. "Perigo Potencial" (rank 1) só reforça o texto |
 | **Observação local** | Intensidade recente **estável** da estação CGE mais próxima **dentro de 4 km** (`flooding.stationObservation`), com efetiva ≥ `15 mm/h` e fora de quarentena. Só em tempo real (rotina de evidências) | Sozinha, `ATENCAO`; **com o modelo, `ALERTA`** |
 | **Ocorrência próxima** | Alagamento ativo do CGE na **mesma zona** cuja via casa com uma via da cena (alvo, vizinhas, apelidos) ou, nos feeds de região, cujo bairro casa com a região (`flooding.nearbyPoints`) | Transitável: `ALERTA`; intransitável: `CRITICO` |
-| **Estática** | Peso histórico da região | Só no `riskScore`, nunca no nível |
+| **Estática** | Peso histórico **calculado** (`location.historicalRiskWeight`, B-17): o do ponto preparado a até 30 m da coordenada, senão o da região mais próxima, senão a base de `0.75`. Vai de `0.75` (sem registro, C11) a `1`, pelos dias com alagamento em 5 anos ([docs/11 §8.1](../docs/11-matriz-decisao-motor-risco.md)) | Só no `riskScore`, nunca no nível |
 
 | Nível | `severityLabel` | `triggerOverride` | `evidenceOrigin` |
 | :---: | :--- | :---: | :--- |
@@ -461,6 +461,8 @@ Uso interno (B-15): base para a camada histórica do Explorador (B-16), os ponto
           "pointId": "av-do-estado",
           "name": "Av. do Estado",
           "quality": { "trecho": 120, "aproximada": 10, "notLocatedRate": 0.077 },
+          "historicalRiskWeight": 1,   // peso calculado do ponto (B-17); null antes da 1ª agregação
+          "chronicSegments": 3,         // trechos crônicos do ponto (≥ 3 dias em 5 anos)
           "segments": [
             {
               "segmentId": "128190711:0",
@@ -473,7 +475,8 @@ Uso interno (B-15): base para a camada histórica do Explorador (B-16), os ponto
               "impassableDays": 9,
               "cgeDays": 11,
               "sigrcDays": 0,
-              "lastDate": "2026-01-27"
+              "lastDate": "2026-01-27",
+              "chronic": true            // ≥ 3 dias em 5 anos, qualquer que seja o período pedido
             }
           ],
           "approximateStreets": [

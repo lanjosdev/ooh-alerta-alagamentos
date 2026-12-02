@@ -47,6 +47,8 @@ O SIGRC entra como **estático**: não tem horário, nome de via nem status de t
 | **Alto** | Trecho **crônico** (histórico CGE ou ocorrências SIGRC recorrentes no trecho, B-17) **ou** dentro da mancha de **5 anos** do GeoSampa |
 | **Moderado** | Trecho só dentro das manchas de **25 ou 100 anos**, sem histórico de ocorrências |
 
+**Trecho crônico (B-17, 02/12/2026, provisório da DEC-22):** pelo menos **3 dias com alagamento em 5 anos** no trecho. Conta o CGE localizado no trecho (DEC-19) e o SIGRC a até 30 m, com cada dia contado uma vez (docs/08 §7). O limiar está em `backend/src/services/history/provisional-history-thresholds.ts` e é revisto com a distribuição dos 5 anos (§8.1). Pela C11, a falta de registro nunca rebaixa um trecho: ele fica "sem registro", não "não crônico confirmado". O grau **alto** por cronicidade e o "provável" sobre trecho crônico entram no motor na etapa 4 (B-20, B-23).
+
 O grau muda o **estilo** do trecho e a ordem em que as vias aparecem no texto; **não muda o nível da cena** (C4). Enquanto a semântica das manchas não for confirmada (V-02) e a base histórica não existir (B-17), todo trecho suscetível conta como **moderado**. O mesmo critério de recorrência define os trechos crônicos onde o "provável" vale.
 
 ### 2.2 Qualidade da localização das ocorrências
@@ -254,6 +256,14 @@ O que explica a mudança:
 - Os 6 falsos alarmes são o D4 que o motor por nome ainda comete. A régua muda; o motor, não.
 - **Decisão de 02/12/2026:** a régua da regressão e a baseline continuam no Y atual, e o Y por posição é só informativo. Ele vira régua na etapa 4, junto com o motor por trecho (B-18/B-20/B-44), para não gravar uma baseline "pior" causada só pela troca da régua. A etapa 4 deve zerar esses falsos alarmes.
 
+**Etapa 3 — peso histórico calculado (B-17, 02/12/2026).**
+- **O que mudou:** o `historicalRiskWeight` manual das regiões (0,70 a 0,90) deu lugar ao peso calculado pela base histórica:
+  - ponto preparado: dias-trecho em 5 anos a até 300 m do ponto;
+  - região: dias com ocorrência do CGE no bairro, em relação à região com mais dias;
+  - fórmula `0,75 + 0,25 × min(1, dias/K)`, com piso de 0,75 (C11).
+- **Efeito no motor:** o peso só desloca o `riskScore` dentro da faixa do nível (`evaluate-risk-service.ts`). Muda o texto "Nível X (score/100)", o `<ooh:riskScore>` do RSS e a ordem da visão da cidade, **nunca o nível**.
+- **Cenários:** as métricas usam só o nível, e a baseline não muda (10/10, 0 perdidos, 0 falsos alarmes, 4,3%). O replay usa as regiões em memória, que ficam na base de 0,75.
+
 **Valores provisórios da etapa 1** (parte da DEC-22; em `backend/src/services/evidence/provisional-evidence-thresholds.ts` e `evaluate-risk-service.ts`):
 
 | Parâmetro | Valor provisório |
@@ -297,7 +307,7 @@ Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). O raio de p
 - [x] No nível ATENÇÃO, e no ALERTA por modelo + observação, a peça não desenha mancha de água (etapa 1, B-07).
 - [ ] O provável expira sem renovação da observação; o confirmado tem prazo máximo.
 - [x] A chuva observada usa intensidade recente, não o acumulado do período (etapa 1, B-46).
-- [ ] Ausência de histórico nunca reduz o peso de um trecho; o grau do risco segue a seção 2.1.
+- [ ] Ausência de histórico nunca reduz o peso de um trecho; o grau do risco segue a seção 2.1. (Etapa 3: o peso calculado nunca fica abaixo da base de 0,75; falta o grau por cronicidade no motor, etapa 4.)
 - [x] Todo trecho visível na câmera fixa é avaliado (etapa 2, B-12/B-32: união dos quadros 16:9 e 9:16 + 500 m).
 - [x] Trechos em risco nunca elevam a cena acima de ATENÇÃO (etapa 1: a suscetibilidade ainda não entra no nível).
 - [ ] Clique livre e ponto salvo no mesmo local, no mesmo instante, mostram o mesmo estado.
