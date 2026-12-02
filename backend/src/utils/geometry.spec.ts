@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   clipPolylineToRect,
+  closestApproachBetweenPolylines,
+  closestPointOnPolyline,
   pointToLineDistanceMeters,
   pointToSegmentDistanceMeters,
   polylineLengthMeters,
@@ -10,6 +12,46 @@ import { getDistanceInMeters } from './location.js'
 
 const LAT = -23.56
 const LON = -46.65
+
+describe('closestApproachBetweenPolylines e closestPointOnPolyline (B-14)', () => {
+  it('devolve o cruzamento quando as polilinhas se cortam', () => {
+    const approach = closestApproachBetweenPolylines(
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      [
+        { x: 40, y: -50 },
+        { x: 40, y: 50 },
+      ],
+    )
+    expect(approach).toEqual({ distance: 0, point: { x: 40, y: 0 } })
+  })
+
+  it('devolve a menor distância e o ponto médio quando não se cortam', () => {
+    const approach = closestApproachBetweenPolylines(
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      [
+        { x: 50, y: 30 },
+        { x: 50, y: 80 },
+      ],
+    )
+    expect(approach?.distance).toBeCloseTo(30)
+    expect(approach?.point).toEqual({ x: 50, y: 15 })
+    expect(closestApproachBetweenPolylines([{ x: 0, y: 0 }], [{ x: 1, y: 1 }])).toBeNull()
+  })
+
+  it('projeta um ponto na polilinha', () => {
+    const closest = closestPointOnPolyline({ x: 30, y: 10 }, [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+    ])
+    expect(closest).toEqual({ distance: 10, point: { x: 30, y: 0 } })
+  })
+})
 
 describe('pointToSegmentDistanceMeters', () => {
   it('mede até o meio do segmento, não até o vértice', () => {
