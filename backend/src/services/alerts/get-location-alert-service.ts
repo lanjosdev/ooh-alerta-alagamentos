@@ -50,6 +50,7 @@ import { BuildOohMessageService } from './build-ooh-message-service.js'
 import { EvaluateRiskService } from './evaluate-risk-service.js'
 import { selectNearbyOccurrences } from './occurrence-proximity.js'
 import { evaluateOfficialAlerts } from './official-alert-relevance.js'
+import { HISTORICAL_WEIGHT_BASE } from '../history/provisional-history-thresholds.js'
 
 const HISTORICAL_FORECAST_PROVIDER_NAME = 'open-meteo-historical'
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
@@ -117,6 +118,11 @@ export interface GetLocationAlertDependencies {
   historicalStability?: boolean
   /** Observação local da rotina de evidências (B-47); sem ela, não há observação local. */
   cityEvidence?: CityEvidenceReader
+  /**
+   * Peso histórico calculado do ponto preparado na coordenada (B-17). Sem ele, ou sem ponto na
+   * coordenada, vale o peso da região mais próxima ou a base (C11).
+   */
+  pointHistoricalWeight?: (lat: number, lon: number) => Promise<number | null>
   nowFn?: () => Date
   cacheTtls?: {
     forecastSeconds?: number
@@ -731,7 +737,10 @@ export class GetLocationAlertService {
     const coordId = `coord:${input.lat.toFixed(4)},${input.lon.toFixed(4)}`
 
     if (nearestStation) {
-      const nearestRegion = await this.deps.regionRepository.findNearest(input.lat, input.lon, 5_000)
+      const [nearestRegion, pointWeight] = await Promise.all([
+        this.deps.regionRepository.findNearest(input.lat, input.lon, 5_000),
+        this.deps.pointHistoricalWeight?.(input.lat, input.lon) ?? Promise.resolve(null),
+      ])
       return {
         id: coordId,
         name: `São Paulo — próximo a ${nearestStation.name}`,
@@ -743,7 +752,8 @@ export class GetLocationAlertService {
         longitude: input.lon,
         cgeStationId: nearestStation.id,
         cgeStationName: nearestStation.name,
-        historicalRiskWeight: nearestRegion?.historicalRiskWeight ?? 0.75,
+        historicalRiskWeight:
+          pointWeight ?? nearestRegion?.historicalRiskWeight ?? HISTORICAL_WEIGHT_BASE,
       }
     }
 

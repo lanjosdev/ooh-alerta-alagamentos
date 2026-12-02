@@ -5,10 +5,14 @@ import {
   type FloodHistoryRepository,
   type HistoryAggregation,
 } from '../../repositories/flood-history-repository.js'
+import type { HistoricalWeightRepository } from '../../repositories/historical-weight-repository.js'
+import { SAO_PAULO_INITIAL_REGIONS } from '../../repositories/in-memory/in-memory-region-repository.js'
 import type { OohAssetRepository } from '../../repositories/ooh-asset-repository.js'
+import type { MonitoringRegion } from '../../repositories/region-repository.js'
 import type { SigrcOccurrenceRepository } from '../../repositories/sigrc-occurrence-repository.js'
 import { addDaysIso, getSaoPauloTodayIso, listDatesIso } from '../../utils/temporal.js'
 import { aggregateFloodHistory } from './aggregate-flood-history.js'
+import { computePointWeights, computeRegionWeights, isChronicSegment } from './historical-weight.js'
 import { LOCATOR_VERSION, PilotRoadIndex } from './locate-cge-occurrence.js'
 import { buildPointsFingerprint } from './locate-historical-occurrences-service.js'
 
@@ -18,12 +22,18 @@ export interface AggregateFloodHistoryDependencies {
   sigrcRepository: SigrcOccurrenceRepository
   floodHistoryRepository: FloodHistoryRepository
   oohAssetRepository: OohAssetRepository
+  /** Pesos históricos calculados (B-17); sem valor, não recalcula os pesos. */
+  historicalWeightRepository?: HistoricalWeightRepository
+  /** Regiões monitoradas cujo peso é calculado pelo bairro do CGE (padrão: catálogo atual). */
+  regions?: readonly MonitoringRegion[]
   nowFn?: () => Date
 }
 
 export interface AggregateFloodHistoryResult {
   aggregation: HistoryAggregation
   segments: number
+  /** Trechos crônicos (≥ 3 dias em 5 anos, provisório). */
+  chronicSegments: number
   streets: number
 }
 
@@ -72,9 +82,19 @@ export class AggregateFloodHistoryService {
     })
     await this.deps.floodHistoryRepository.replaceAll({ aggregation, ...aggregated })
 
+    const segments5y = aggregated.segments.filter((row) => row.period === '5y')
+    if (this.deps.historicalWeightRepository) {
+      const computedAt = aggregation.computedAt
+      await this.deps.historicalWeightRepository.replaceAll([
+        ...computePointWeights(assets, segments5y, computedAt),
+        ...computeRegionWeights(this.deps.regions ?? SAO_PAULO_INITIAL_REGIONS, occurrences, computedAt),
+      ])
+    }
+
     return {
       aggregation,
-      segments: aggregated.segments.filter((row) => row.period === '5y').length,
+      segments: segments5y.length,
+      chronicSegments: segments5y.filter((row) => isChronicSegment(row.floodDays)).length,
       streets: aggregated.streets.filter((row) => row.period === '5y').length,
     }
   }

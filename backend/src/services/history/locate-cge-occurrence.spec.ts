@@ -63,6 +63,14 @@ describe('locateCgeOccurrence (DEC-19, geometria real dos 7 pontos)', () => {
     expect(location).toMatchObject({ quality: 'fora_do_piloto', reason: 'referencia-fora-da-area', pointIds: [] })
   })
 
+  it('marca como fora do piloto o cruzamento que fica fora da área, mesmo com as duas vias nela', () => {
+    const location = locateCgeOccurrence(
+      { zone: 'Centro', street: 'R DA CONSOLACAO', reference: 'AV PAULISTA' },
+      index,
+    )
+    expect(location).toMatchObject({ quality: 'fora_do_piloto', reason: 'cruzamento-fora-da-area' })
+  })
+
   it('marca como fora do piloto a via que não está em nenhuma área', () => {
     const location = locateCgeOccurrence(
       { zone: 'Zona Leste', street: 'R INEXISTENTE DO TESTE', reference: 'R OUTRA' },
@@ -85,12 +93,27 @@ describe('locateCgeOccurrence (DEC-19, geometria real dos 7 pontos)', () => {
     expect(location.pointIds).toContain('av-do-estado')
   })
 
-  it('exige a mesma zona do CGE', () => {
+  it('aceita o cruzamento resolvido na geometria mesmo com outra zona do CGE (v3)', () => {
     const location = locateCgeOccurrence(
-      { zone: 'Zona Norte', street: 'AV DO ESTADO', reference: 'R PRES BATISTA PEREIRA' },
+      { zone: 'Centro', street: 'R PRES BATISTA PEREIRA', reference: 'AV DO ESTADO' },
       index,
     )
-    expect(location.quality).toBe('fora_do_piloto')
+    expect(location).toMatchObject({ quality: 'trecho', method: 'cruzamento' })
+    expect(location.pointIds).toEqual(['av-do-estado'])
+    expect(distanceToAsset('av-do-estado', location.latitude, location.longitude)).toBeLessThan(30)
+  })
+
+  it('fora da zona do CGE, sem cruzamento, a ocorrência não entra no ponto', () => {
+    const byNumber = locateCgeOccurrence(
+      { zone: 'Zona Norte', street: 'AV DO ESTADO', reference: 'ALTURA DO N. 5000' },
+      index,
+    )
+    expect(byNumber).toMatchObject({ quality: 'fora_do_piloto', pointIds: [] })
+    const elsewhere = locateCgeOccurrence(
+      { zone: 'Zona Norte', street: 'AV DO ESTADO', reference: 'R GUAPORE' },
+      index,
+    )
+    expect(elsewhere.quality).toBe('fora_do_piloto')
   })
 
   it('aplica a tabela curada (troca de referência)', () => {

@@ -21,9 +21,19 @@ import {
  * Versão do método de localização (DEC-19). Mudar a regra, os limiares ou a tabela curada exige
  * subir a versão: a localização de todo o histórico é refeita.
  */
-export const LOCATOR_VERSION = 1
-/** Distância máxima entre a via e a referência para valer como cruzamento. */
-export const CROSSING_MAX_DISTANCE_METERS = 40
+export const LOCATOR_VERSION = 3
+/**
+ * Distância máxima entre a via e a referência para valer como cruzamento. Calibrada com os 5 anos
+ * do CGE (02/12/2026): de 40 a 100 m aparecem cruzamentos reais de avenidas largas e nós
+ * deslocados no OSM (ex.: Av. Mercúrio × R. da Cantareira a 95 m).
+ */
+export const CROSSING_MAX_DISTANCE_METERS = 100
+/**
+ * Acima disto, a referência está na área mas o cruzamento não (ex.: Av. Paulista × R. da
+ * Consolação a 932 m, vista do ponto da 23 de Maio): a ocorrência é fora do piloto. Entre os dois
+ * limites, fica aproximada.
+ */
+export const CROSSING_OUTSIDE_AREA_METERS = 150
 /** Túnel mais longo que isto não é localizado pelo "meio do mesmo". */
 export const TUNNEL_MAX_LENGTH_METERS = 1_500
 
@@ -39,6 +49,7 @@ export type OccurrenceLocationMethod = 'cruzamento' | 'meio-tunel' | 'tabela-cur
 export type OccurrenceLocationReason =
   | 'via-fora-das-areas'
   | 'referencia-fora-da-area'
+  | 'cruzamento-fora-da-area'
   | 'referencia-sem-cruzamento'
   | 'referencia-numero'
   | 'referencia-texto'
@@ -151,11 +162,6 @@ export class PilotRoadIndex {
     return this.points.find((point) => point.id === pointId) ?? null
   }
 
-  pointsInZone(zone: string): IndexedPoint[] {
-    const key = normalizeZoneKey(zone)
-    return this.points.filter((point) => point.zoneKey === key)
-  }
-
   /** Trechos do ponto cuja via casa com o nome (casamento tolerante, com cache por nome). */
   matchRoads(point: IndexedPoint, rawName: string): IndexedRoad[] {
     const cached = point.matchCache.get(rawName)
@@ -200,7 +206,10 @@ function locateCrossing(
       }
     }
   }
-  if (!best || best.distance > CROSSING_MAX_DISTANCE_METERS) {
+  if (!best || best.distance > CROSSING_OUTSIDE_AREA_METERS) {
+    return { kind: 'fora', reason: 'cruzamento-fora-da-area' }
+  }
+  if (best.distance > CROSSING_MAX_DISTANCE_METERS) {
     return { kind: 'aproximada', reason: 'referencia-sem-cruzamento' }
   }
   return { kind: 'trecho', method, position: best.point }
@@ -274,6 +283,16 @@ function locateInPoint(
   }
 }
 
+/** Motivo do primeiro ponto que viu a via mas não a posição (referência ou cruzamento fora). */
+function foraReason(results: ReadonlyArray<{ result: PointResult }>): OccurrenceLocationReason {
+  for (const { result } of results) {
+    if (result.kind === 'fora') {
+      return result.reason
+    }
+  }
+  return 'via-fora-das-areas'
+}
+
 function roundCoordinate(value: number): number {
   return Math.round(value * 1e6) / 1e6
 }
@@ -283,7 +302,8 @@ const DEFAULT_CURATED_INDEX = buildCuratedLocationIndex()
 /**
  * Localiza uma ocorrência do CGE nas áreas dos pontos preparados (DEC-19), sem rede:
  * 1. a via da ocorrência casa (tolerante) com vias da área de cada ponto da mesma zona do CGE;
- * 2. a referência vira posição pelo cruzamento com a via de referência (≤ 40 m), pelo meio do
+ *    em ponto de outra zona, só vale o cruzamento resolvido na geometria (v3);
+ * 2. a referência vira posição pelo cruzamento com a via de referência (≤ 100 m), pelo meio do
  *    túnel ou pela tabela curada; número e texto livre ficam `aproximada`;
  * 3. referência que não está na área significa outra parte da mesma via (`fora_do_piloto`).
  */
@@ -294,10 +314,27 @@ export function locateCgeOccurrence(
 ): OccurrenceLocation {
   const curated = findCuratedLocation(curatedIndex, occurrence.street, occurrence.reference)
   const results: Array<{ point: IndexedPoint; result: PointResult }> = []
+  const zoneKey = normalizeZoneKey(occurrence.zone)
 
-  for (const point of index.pointsInZone(occurrence.zone)) {
+  for (const point of index.allPoints()) {
     const streetRoads = index.matchRoads(point, occurrence.street)
     if (streetRoads.length === 0) {
+      continue
+    }
+    if (point.zoneKey !== zoneKey) {
+      // Fora da zona do CGE, só vale o cruzamento resolvido na geometria (v3): a zona atribuída pelo
+      // CGE ao mesmo cruzamento mudou com o tempo (ex.: Batista Pereira × Av. do Estado em
+      // Centro/Sé até 2023 e em Zona Sudeste/Ipiranga depois). Sem cruzamento, a zona decide.
+      const resolvesByCrossing = curated
+        ? curated.resolution.kind === 'referencia'
+        : classifyCgeReference(occurrence.reference) === 'via'
+      if (!resolvesByCrossing) {
+        continue
+      }
+      const result = locateInPoint(occurrence, index, point, streetRoads, curated)
+      if (result.kind === 'trecho') {
+        results.push({ point, result })
+      }
       continue
     }
     if (curated?.resolution.kind === 'coordenada') {
@@ -346,6 +383,6 @@ export function locateCgeOccurrence(
     latitude: null,
     longitude: null,
     pointIds: [],
-    reason: results.length > 0 ? 'referencia-fora-da-area' : 'via-fora-das-areas',
+    reason: results.length > 0 ? foraReason(results) : 'via-fora-das-areas',
   }
 }

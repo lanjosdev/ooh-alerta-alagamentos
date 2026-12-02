@@ -105,6 +105,48 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 - **SIGRC:** é fonte própria da base histórica, não apoio de localização.
 - **Implementação:** `locateCgeOccurrence` (`src/services/history/`), posições na tabela `cge_occurrence_locations` e relatório `npm run history:locate-report`. Na mesma amostra, o método implementado deixa no trecho 116 de 168 ocorrências na área (69%).
 
+#### 4.1.2 Resultado nos 5 anos (02/12/2026)
+
+**Coleta (B-13):**
+- 1.827 dias (01/12/2021 a 01/12/2026), nenhuma falha, nenhuma data devolvida errada;
+- 3.549 ocorrências, ~2,4 h com 2,5 s entre chamadas.
+
+**Calibração do cruzamento (localizador v2).** Na base real, os pares "sem cruzamento" mostraram dois casos:
+- entre 40 e 100 m, cruzamentos reais de avenidas largas ou com nós deslocados no OSM (ex.: Av. Mercúrio × R. da Cantareira a 95 m);
+- acima de ~150 m, as duas vias estão na área mas o cruzamento fica fora dela (ex.: Av. Paulista × R. da Consolação a 932 m, vista do ponto da 23 de Maio).
+
+O cruzamento passou a valer até **100 m**, e acima de **150 m** a ocorrência é `fora_do_piloto` (`cruzamento-fora-da-area`). "CD" (Conde) entrou na lista de títulos. Na amostra de duas temporadas, isso leva o trecho de 69% para **78%** (119 de 153 na área).
+
+**Zona do CGE e casamento de nomes (localizador v3).** A consulta ao endpoint mostrou o mesmo cruzamento ora no trecho, ora fora do piloto. A causa é a zona: o CGE mudou a zona atribuída aos mesmos cruzamentos ao longo do tempo. Batista Pereira × Av. do Estado, por exemplo, aparece em Centro/Sé ou Zona Leste/Mooca até 2023 e em Zona Sudeste/Ipiranga depois. Também há bairros trocados, como Al. Santos × R. Peixoto Gomide em "Zona Oeste/Pinheiros". Com a exigência de zona, 62 ocorrências de 20 pares já localizados em outras datas ficavam fora. Mudanças:
+- **Em ponto de outra zona, vale só o cruzamento resolvido na geometria** (via e referência casam e se cruzam a até 100 m dentro da área). Sem cruzamento (número, texto, "meio do túnel"), a zona continua decidindo.
+- **Casamento de uma palavra contra duas ficou mais rígido:** a palavra precisa ser idêntica e nenhum dos nomes pode ter título. Sem a zona, apareceram casamentos falsos que ela escondia, como "R MATEUS MASCARENHAS" × "Rua Dom Mateus" e "R CEL MARIO DE AZEVEDO" × "Rua Tenente Azevedo". Os casamentos perdidos foram conferidos: eram falsos, exceto a sigla "S" de São ("AV S JOAO" × "Avenida São João"), que entrou nos títulos.
+
+**Localização nos 5 anos** (localizador v3; 7 pontos curados e 1 ponto salvo pela tela; antes, com o v2, eram 630 na área, 527 no trecho e 16,3% não localizadas):
+
+| | Na área | No trecho | Aproximadas | Não localizadas |
+| :--- | ---: | ---: | ---: | ---: |
+| **Total** | **755** | **659** | **96** | **12,7%** |
+| Av. 23 de Maio / Jaceguaí | 195 | 166 | 29 | 14,9% |
+| Av. Roberto Marinho | 148 | 142 | 6 | 4,1% |
+| Av. Radial Leste | 130 | 108 | 22 | 16,9% |
+| Marginal Pinheiros | 114 | 90 | 24 | 21,1% |
+| Marginal Tietê / Lapa | 80 | 71 | 9 | 11,3% |
+| Av. do Estado | 75 | 74 | 1 | 1,3% |
+| Av. Washington Luís | 47 | 41 | 6 | 12,8% |
+
+- **Fora do piloto:** 2.793 ocorrências no total (outras partes das mesmas vias ou vias fora das áreas), contando também os dois pontos salvos depois pela tela (R. Padre Adelino e Av. Álvaro Ramos, na região da Radial Leste).
+- **Aproximadas restantes:** quase todas por "altura do nº". Só 6 pares se repetem, 2 vezes cada (12 ocorrências, 1,9% da área), todos de número. Por isso **a tabela curada fica vazia por enquanto**. O mecanismo está pronto, e o relatório aponta os candidatos.
+
+**Agregação por trecho (B-15, 5 anos, localizador v3; mesmos 8 pontos):**
+- 254 trechos com pelo menos um dia de alagamento e 694 dias-trecho (com o v2: 206 e 528);
+- 23 dias-trecho vêm do SIGRC, que só tem 2026 por enquanto (B-49);
+- nenhum dia sem cópia do CGE.
+- Distribuição de dias por trecho: 1 dia em 148 trechos, 2 em 43 e **3 ou mais em 63**.
+- Os mais recorrentes:
+  - Av. Santo Amaro, no ponto da Roberto Marinho: 47 dias, 26 intransitáveis, a ~970 m;
+  - R. Pres. Batista Pereira, no ponto da Av. do Estado: 33 dias, 24 intransitáveis, a 12 m;
+  - Av. Alcântara Machado, no ponto da Radial Leste: 25 dias.
+
 ### 4.2 Armazenamento e API
 
 - **Camada de armazenamento única (DEC-18, decidida em 30/11/2026):** SQLite nativo (`node:sqlite`) em `backend/data/`, a mesma usada pelo coletor da temporada. As ocorrências e os agregados por trecho (total, intransitáveis, data da última ocorrência) entram como novas tabelas por migração.

@@ -1,3 +1,4 @@
+import { HISTORICAL_WEIGHT_BASE } from '../../services/history/provisional-history-thresholds.js'
 import { getDistanceInMeters } from '../../utils/location.js'
 import {
   normalizeRegionText,
@@ -6,6 +7,10 @@ import {
   type RegionRepository,
 } from '../region-repository.js'
 
+/**
+ * Regiões monitoradas. O peso histórico manual foi substituído pela base (C11) em 02/12/2026:
+ * o valor calculado pela base histórica (B-17) é aplicado por `HistoricalWeightRegionRepository`.
+ */
 export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
   {
     id: 'centro-se',
@@ -17,7 +22,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.5505,
     longitude: -46.6333,
     cgeStationId: '503',
-    historicalRiskWeight: 0.85,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
   {
     id: 'zona-oeste-pinheiros',
@@ -29,7 +34,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.5614,
     longitude: -46.6915,
     cgeStationId: '1000635',
-    historicalRiskWeight: 0.8,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
   {
     id: 'zona-oeste-butanta',
@@ -41,7 +46,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.5672,
     longitude: -46.729,
     cgeStationId: '1000842',
-    historicalRiskWeight: 0.75,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
   {
     id: 'zona-oeste-lapa',
@@ -53,7 +58,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.5228,
     longitude: -46.7019,
     cgeStationId: '1000848',
-    historicalRiskWeight: 0.9,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
   {
     id: 'zona-leste-itaquera',
@@ -65,7 +70,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.5405,
     longitude: -46.4565,
     cgeStationId: '1000864',
-    historicalRiskWeight: 0.85,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
   {
     id: 'zona-leste-mooca',
@@ -77,7 +82,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.5542,
     longitude: -46.5988,
     cgeStationId: '1000860',
-    historicalRiskWeight: 0.85,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
   {
     id: 'zona-leste-vila-prudente',
@@ -89,7 +94,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.5847,
     longitude: -46.582,
     cgeStationId: '524',
-    historicalRiskWeight: 0.9,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
   {
     id: 'zona-leste-penha',
@@ -101,7 +106,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.5236,
     longitude: -46.5406,
     cgeStationId: '1000887',
-    historicalRiskWeight: 0.8,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
   {
     id: 'zona-norte-santana',
@@ -113,7 +118,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.4958,
     longitude: -46.6251,
     cgeStationId: '510',
-    historicalRiskWeight: 0.85,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
   {
     id: 'zona-sul-santo-amaro',
@@ -125,7 +130,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.6528,
     longitude: -46.7098,
     cgeStationId: '1000852',
-    historicalRiskWeight: 0.85,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
   {
     id: 'zona-sul-ipiranga',
@@ -137,7 +142,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.5919,
     longitude: -46.6061,
     cgeStationId: '1000840',
-    historicalRiskWeight: 0.9,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
   {
     id: 'zona-sul-vila-mariana',
@@ -149,7 +154,7 @@ export const SAO_PAULO_INITIAL_REGIONS: readonly MonitoringRegion[] = [
     latitude: -23.5895,
     longitude: -46.6347,
     cgeStationId: '495',
-    historicalRiskWeight: 0.7,
+    historicalRiskWeight: HISTORICAL_WEIGHT_BASE,
   },
 ]
 

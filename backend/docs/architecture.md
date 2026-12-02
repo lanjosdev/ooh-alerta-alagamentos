@@ -111,8 +111,8 @@ flowchart LR
   - Script retomável `npm run history:collect-cge` (padrão: últimos 5 anos até ontem, 2,5 s entre chamadas, só `/v3/`); cada execução vira uma linha em `collector_runs` (fonte `cge-history`). Operação em [docs/12 §5.1](../../docs/12-operacao-local-coletor.md).
 - **Localização das ocorrências (B-14, DEC-19, migração v7 `localizacao-ocorrencias`):**
   - **Função pura `locateCgeOccurrence`** (`src/services/history/locate-cge-occurrence.ts`), sobre o `PilotRoadIndex` das vias guardadas nos pontos preparados (sem rede, sem Overpass):
-    - a via do CGE casa (`src/utils/street-match.ts`: títulos, preposições, 1 letra de diferença, nomes alternativos com "-", siglas e tipos equivalentes) com as vias da área de cada ponto da mesma zona;
-    - a referência vira posição pelo cruzamento com a via de referência (≤ 40 m), pelo meio do túnel (≤ 1,5 km) ou pela tabela curada (`curated-occurrence-locations.ts`);
+    - a via do CGE casa (`src/utils/street-match.ts`: títulos, preposições, 1 letra de diferença, nomes alternativos com "-", siglas e tipos equivalentes; uma palavra contra duas só idêntica e sem título) com as vias da área de cada ponto da mesma zona do CGE; em ponto de outra zona, só vale o cruzamento resolvido na geometria (v3, porque o CGE muda a zona do mesmo cruzamento ao longo do tempo);
+    - a referência vira posição pelo cruzamento com a via de referência (≤ 100 m; acima de 150 m, `fora_do_piloto`), pelo meio do túnel (≤ 1,5 km) ou pela tabela curada (`curated-occurrence-locations.ts`);
     - número e texto livre ficam `aproximada`; referência fora da área, `fora_do_piloto`.
   - **Separado do motor:** o casamento tolerante não muda o `streetsMatch` que o motor usa.
   - **`cge_occurrence_locations`:** uma linha por ocorrência histórica (FK com cascata), com qualidade, método, lat/lon, motivo, pontos, `locator_version` e a impressão dos pontos usados (id + `preparedAt`). Muda a versão ou os pontos, a posição é refeita.
@@ -126,6 +126,14 @@ flowchart LR
     - as aproximadas são contadas por via.
   - **`AggregateFloodHistoryService`** grava `segment_flood_history`, `street_flood_history`, `point_history_quality` e `history_aggregations` (uma linha: referência, cobertura, dias sem cópia, versão do localizador e impressão dos pontos). Ele recalcula tudo a cada execução (`npm run history:aggregate` e tarefa `cge-history`), com os períodos 6m/1a/2a/3a/5a terminando ontem.
   - **`GET /v1/history/flooding`** (`GetFloodingHistoryService`): junta os agregados com a geometria e o papel dos trechos guardados no ponto. Marca `stale` quando os pontos foram preparados de novo depois da agregação. Sem armazenamento, responde `503`.
+- **Pontos crônicos e peso histórico (B-17, migração v9 `pesos-historicos`):**
+  - Valores provisórios em `src/services/history/provisional-history-thresholds.ts`: crônico com ≥ 3 dias em 5 anos; peso de 0,75 a 1.
+  - `historical-weight.ts` calcula os pesos dos pontos (dias-trecho a ≤ 300 m) e das regiões (dias com ocorrência no bairro do CGE).
+  - A agregação grava `historical_weights`.
+  - Na API:
+    - `HistoricalWeightRegionRepository` aplica o peso das regiões sobre o catálogo em memória, que agora traz só a base de 0,75;
+    - `GetLocationAlertService` recebe `pointHistoricalWeight` para o ponto preparado a até 30 m da coordenada.
+  - O peso só entra no `riskScore`. O `GET /v1/history/flooding` marca `chronic` por trecho e traz o peso e os crônicos por ponto.
 - **Próximas tabelas, por novas migrações:** estado da rotina de evidências (B-47 completa) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
 
 ### 3.2 Coletor da temporada de chuvas (B-43 + B-01)
