@@ -15,7 +15,7 @@ import {
 } from '../src/scenarios/reference-baseline.js'
 import { REFERENCE_SCENARIOS } from '../src/scenarios/reference-scenarios.js'
 import { runReferenceScenarios } from '../src/scenarios/run-reference-scenarios.js'
-import type { ScenarioTotals } from '../src/scenarios/scenario-metrics.js'
+import { sumScenarioMetrics, type ScenarioTotals } from '../src/scenarios/scenario-metrics.js'
 
 function writeLine(text = ''): void {
   process.stdout.write(`${text}\n`)
@@ -49,6 +49,10 @@ async function main(): Promise<void> {
   }
   writeLine()
   writeLine(`TOTAL ${formatTotals(current.totals)}`)
+
+  // Informativo (B-14): a régua da regressão continua no Y atual até a etapa 4 (docs/11 §8.1).
+  const positioned = sumScenarioMetrics(results.flatMap((result) => result.positionedMetrics))
+  writeLine(`Y por posição (informativo, ocorrência no trecho a até o raio): ${formatTotals(positioned)}`)
 
   const baseline = readBaseline()
   if (values['update-baseline']) {
