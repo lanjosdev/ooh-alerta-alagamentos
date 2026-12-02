@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { buildApp } from '../app.js'
 import { createSqliteRepositories } from '../repositories/sqlite/sqlite-repositories.js'
@@ -37,12 +37,15 @@ const historyBodySchema = z.object({
 let db: DatabaseSync
 let app: Awaited<ReturnType<typeof buildApp>>
 
-beforeEach(async () => {
+// Um banco e uma app para o arquivo: abrir o SQLite em memória aplica o seed dos pontos curados
+// (6 MB de JSON), caro de repetir por teste enquanto o replay dos cenários roda em paralelo.
+// Os testes rodam em ordem: o primeiro lê a base vazia, o segundo grava a agregação.
+beforeAll(async () => {
   db = openStorageDatabase(':memory:')
   app = await buildApp({ storage: db, evidenceRoutine: null })
-})
+}, 60_000)
 
-afterEach(async () => {
+afterAll(async () => {
   await app.close()
   db.close()
 })
@@ -107,6 +110,10 @@ describe('GET /v1/history/flooding (B-15)', () => {
       expect.objectContaining({ segmentId: road.segmentId, streetName: road.streetName, floodDays: 11 }),
     ])
     expect(point?.segments[0]?.coordinates.length).toBe(road.coordinates.length)
+    // B-17: 11 dias em 5 anos ≥ 3 → crônico.
+    expect(response.json()).toMatchObject({
+      data: { points: [{ chronicSegments: 1, historicalRiskWeight: null, segments: [{ chronic: true }] }] },
+    })
     expect(point?.approximateStreets).toEqual([expect.objectContaining({ street: 'AV DO ESTADO', floodDays: 2 })])
   })
 

@@ -47,6 +47,7 @@ import { InMemoryRegionRepository } from './repositories/in-memory/in-memory-reg
 import type { OohAssetRepository } from './repositories/ooh-asset-repository.js'
 import type { RegionRepository } from './repositories/region-repository.js'
 import { SqliteFloodHistoryRepository } from './repositories/sqlite/sqlite-flood-history-repository.js'
+import { SqliteHistoricalWeightRepository } from './repositories/sqlite/sqlite-historical-weight-repository.js'
 import { SqliteOohAssetRepository } from './repositories/sqlite/sqlite-ooh-asset-repository.js'
 import { alertRoutes } from './routes/alerts.js'
 import { healthRoutes } from './routes/health.js'
@@ -59,6 +60,10 @@ import { CityEvidenceRoutine } from './services/evidence/city-evidence-routine.j
 import { EvidenceStabilityTracker } from './services/evidence/evidence-stability-tracker.js'
 import { GetSourcesStatusService } from './services/health/get-sources-status-service.js'
 import { GetFloodingHistoryService } from './services/history/get-flooding-history-service.js'
+import {
+  HistoricalWeightLookup,
+  HistoricalWeightRegionRepository,
+} from './services/history/historical-weight-lookup.js'
 import { ArchiveScreenPointService } from './services/points/archive-screen-point-service.js'
 import { PreparePointService } from './services/points/prepare-point-service.js'
 import { SavePointService } from './services/points/save-point-service.js'
@@ -108,12 +113,20 @@ function parseCorsOrigin(value: string): boolean | string[] {
 export async function buildApp(dependencies: AppDependencies = {}) {
   const cache = dependencies.cache ?? new MemoryCache()
   const enableSimulationParams = dependencies.enableSimulationParams ?? env.ENABLE_SIMULATION_PARAMS
-  const regionRepository = dependencies.regionRepository ?? new InMemoryRegionRepository()
   const ownedStorage =
     dependencies.oohAssetRepository === undefined && dependencies.storage === undefined
       ? openStorageDatabase(env.STORAGE_PATH)
       : null
   const storage = dependencies.storage ?? ownedStorage
+  // Peso histórico calculado (B-17): regiões e pontos preparados, só com armazenamento.
+  const historicalWeights = storage
+    ? new HistoricalWeightLookup(new SqliteHistoricalWeightRepository(storage))
+    : null
+  const regionRepository =
+    dependencies.regionRepository ??
+    (historicalWeights
+      ? new HistoricalWeightRegionRepository(new InMemoryRegionRepository(), historicalWeights)
+      : new InMemoryRegionRepository())
   // Pontos no armazenamento (B-37) com escrita pela tela (B-38); sem armazenamento, só leitura.
   const pointRepository =
     dependencies.oohAssetRepository === undefined && storage
@@ -176,6 +189,9 @@ export async function buildApp(dependencies: AppDependencies = {}) {
     enableSimulationParams,
     evidenceStability,
     cityEvidence: evidenceRoutine ?? undefined,
+    pointHistoricalWeight: historicalWeights
+      ? (lat, lon) => historicalWeights.pointWeight(lat, lon)
+      : undefined,
   })
   const getCityOverviewService = new GetCityOverviewService(
     regionRepository,
@@ -197,6 +213,7 @@ export async function buildApp(dependencies: AppDependencies = {}) {
   const getFloodingHistoryService = new GetFloodingHistoryService({
     floodHistoryRepository: storage ? new SqliteFloodHistoryRepository(storage) : null,
     oohAssetRepository,
+    historicalWeightRepository: storage ? new SqliteHistoricalWeightRepository(storage) : null,
   })
   const getPlayerSceneService = new GetPlayerSceneService({
     oohAssetRepository,

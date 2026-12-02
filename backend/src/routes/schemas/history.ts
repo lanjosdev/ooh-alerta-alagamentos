@@ -28,6 +28,7 @@ const segmentSchema = z.object({
   cgeDays: z.number().int(),
   sigrcDays: z.number().int(),
   lastDate: z.string(),
+  chronic: z.boolean(),
 })
 
 const streetSchema = z.object({
@@ -54,6 +55,8 @@ export const floodingHistoryResponseSchema = successResponseSchema(
         pointId: z.string(),
         name: z.string(),
         quality: qualitySchema,
+        historicalRiskWeight: z.number().nullable(),
+        chronicSegments: z.number().int(),
         segments: z.array(segmentSchema),
         approximateStreets: z.array(streetSchema),
       }),

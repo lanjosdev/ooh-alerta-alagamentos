@@ -231,11 +231,29 @@ describe('GetLocationAlertService', () => {
       zone: 'Zona Oeste',
       cgeStationId: '1000848',
       cgeStationName: 'Lapa',
-      historicalRiskWeight: 0.9,
+      // B-17: sem peso calculado, a região fica na base (C11), não mais no valor manual.
+      historicalRiskWeight: 0.75,
     })
     expect(stubs.floodingMonitorProvider.getFloodingPoints).toHaveBeenCalledTimes(1)
     expect(stubs.floodingMonitorProvider.getStationRainfall).toHaveBeenCalledWith('1000848')
     expect(decision.sources.floodingMonitor.status).toBe('ok')
+  })
+
+  it('usa o peso histórico calculado do ponto preparado na coordenada, sem mudar o nível (B-17)', async () => {
+    const build = (pointHistoricalWeight?: () => Promise<number | null>) =>
+      new GetLocationAlertService({
+        regionRepository: new InMemoryRegionRepository(),
+        cache: new MemoryCache(),
+        pointHistoricalWeight,
+        ...createStubProviders(),
+      })
+
+    const weighted = await build(async () => 0.95).execute({ mode: 'coordinates', lat: -23.5317, lon: -46.7294 })
+    const base = await build().execute({ mode: 'coordinates', lat: -23.5317, lon: -46.7294 })
+
+    expect(weighted.location.historicalRiskWeight).toBe(0.95)
+    expect(base.location.historicalRiskWeight).toBe(0.75)
+    expect(weighted.severityLevel).toBe(base.severityLevel)
   })
 
   it('executa em modo multi-município fora da Capital SP sem chamar CGE-SP (status skipped)', async () => {
