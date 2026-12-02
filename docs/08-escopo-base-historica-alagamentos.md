@@ -75,6 +75,36 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 
 **Recomendado:** por trecho, com fallback por via marcado como **"localização aproximada"**, apoio dos pontos SIGRC e uma **tabela curada** para pontos recorrentes que não casarem (a mesma dos pontos crônicos). Registrar a **taxa de ocorrências não localizadas** como métrica de qualidade.
 
+#### 4.1.1 Medição e decisão (DEC-19, 02/12/2026)
+
+**Amostra:**
+- duas temporadas de chuva do CGE (dez–mar de 2024/25 e 2025/26): 242 dias de `dataBusca`, 88 com ocorrência, 962 ocorrências;
+- nenhuma data devolvida errada (V-03);
+- entram as ocorrências cuja via casa com uma via da área avaliada de algum dos 7 pontos, na mesma zona do CGE: 307 ocorrências (345 pares ocorrência × ponto), nos bairros CGE Sé, Mooca, Santo Amaro, Ipiranga, Pinheiros, Lapa, Butantã, Penha e Itaquera.
+
+**Formato da referência:** ~87% é outra via (cruzamento), ~7% "altura do nº", o resto é texto livre ("MEIO DO MESMO" nos túneis, "PROX. METRO TATUAPÉ").
+
+**Resultado por opção** (pares na área de um ponto, n = 172):
+
+| Opção | No trecho | Observações |
+| :--- | ---: | :--- |
+| **Cruzamento na geometria guardada** (via × via de referência, ≤ 40 m, sem rede) | **116 (67%)**: 111 cruzamentos + 5 "meio do túnel" | 56 aproximadas: 27 "altura do nº", 21 referência na área sem cruzar a via, 8 texto livre. Exigiu casamento tolerante de nomes ("JOELMIR BETING" × OSM "Bething", "PTE ENG ARY TORRES") |
+| Geocodificação "via + referência + bairro" (Nominatim) | ~1% | 106 de 120 pares sem resultado, 14 só com a via inteira |
+| "Altura do nº" pelo Nominatim | 1 de 27 | 23 devolvem só a via |
+| Apoio SIGRC (mesmo dia, ≤ 100 m da via) | 0 de 108 (2026) | Só 29 pontos SIGRC em 2026 a ≤ 2 km dos 7 pontos; o SIGRC se concentra na periferia |
+| Tabela curada (pares recorrentes não resolvidos) | +12 de 56 | Levaria a ~74% |
+
+**Fora da área:** 173 pares (139 ocorrências) casam a via, mas a referência não está na área do ponto: a ocorrência é em outra parte da mesma via (ex.: Av. do Estado × R. Guaporé, vista do ponto da 23 de Maio). Na checagem pelo Nominatim, 62 de 65 verificáveis ficam a mais de 1,8 km do ponto; 1 é erro de nome ("PC NICOLAU DAVID", praça a 347 m), caso para a tabela curada.
+
+**Proximidade real:** das 116 no trecho, só 18 ficam a ≤ 300 m do ponto, 21 entre 300 m e 1 km e 77 a mais de 1 km. Isso confirma o D4: o casamento por nome conta ocorrências a quilômetros na mesma via.
+
+**Decisão:**
+- **Método:** cruzamento na geometria dos pontos preparados + "meio do túnel" + tabela curada versionada (`src/services/history/curated-occurrence-locations.ts`, que troca a referência por uma via do OSM ou fixa uma coordenada conferida).
+- **O resto** fica `aproximada` (sem posição) ou `fora_do_piloto`.
+- **Nominatim:** não entra em lote.
+- **SIGRC:** é fonte própria da base histórica, não apoio de localização.
+- **Implementação:** `locateCgeOccurrence` (`src/services/history/`), posições na tabela `cge_occurrence_locations` e relatório `npm run history:locate-report`. Na mesma amostra, o método implementado deixa no trecho 116 de 168 ocorrências na área (69%).
+
 ### 4.2 Armazenamento e API
 
 - **Camada de armazenamento única (DEC-18, decidida em 30/11/2026):** SQLite nativo (`node:sqlite`) em `backend/data/`, a mesma usada pelo coletor da temporada. As ocorrências e os agregados por trecho (total, intransitáveis, data da última ocorrência) entram como novas tabelas por migração.

@@ -63,6 +63,13 @@ Uma ocorrência aproximada **não tem posição**, portanto **não tem distânci
 
 **Expectativa:** como o CRÍTICO exige localização no trecho, **até o B-14 (ou a tabela curada) ficar pronto não haverá CRÍTICO**; uma via intransitável aparece no máximo como ALERTA. É conservador e intencional, e deve ser considerado nas demonstrações.
 
+**Localização entregue para o histórico (B-14, DEC-19, 02/12/2026):** `locateCgeOccurrence` (`backend/src/services/history/`) devolve `trecho`, `aproximada` ou `fora_do_piloto`.
+- `trecho`: cruzamento da via com a referência, meio do túnel ou tabela curada. Na amostra de duas temporadas, 69% das ocorrências na área dos 7 pontos.
+- `aproximada`: via na área, posição não resolvida.
+- `fora_do_piloto`: outra parte da mesma via, ou via fora das áreas.
+
+O motor ao vivo ainda não usa essa localização: o uso na cena (B-18/B-20) e o teto por qualidade (B-44) são da etapa 4. Detalhes no [docs/08 §4.1.1](./08-escopo-base-historica-alagamentos.md).
+
 A comparação de bairro usa o `neighborhood` do `FloodingPoint`, tolerante a grafia. A lista de **bairros limítrofes** de cada ponto é gerada pelo serviço de preparação (B-32, etapa de enriquecimento do [docs/09 §4](./09-escopo-cadastro-pontos-ooh.md)), porque muitos pontos ficam em divisas (ex.: as marginais).
 
 ### 2.3 Estados canônicos (contrato da API)
@@ -234,6 +241,18 @@ O que explica a mudança:
 - **Antes e depois:** ocorrências 9 → 10, acertos 9 → 10, perdidos 0 → 0, falsos alarmes 0 → 0, episódios 8 → 9, cansaço 4,2% → 4,3%.
 - **O grau GeoSampa não entra no nível da cena:** o replay usa a suscetibilidade guardada nos pontos (revisão 2), e um teste garante que o nível é o mesmo com e sem manchas (C4).
 - **Limite conhecido:** a distância é a do **trecho de via** até o ponto, não a da ocorrência (o CGE não traz coordenadas). Uma via longa com trecho a menos de 300 m continua casando ocorrências em outros pontos dela, contidas pela exigência da mesma zona. O B-14 (ocorrência posicionada no trecho) resolve isso.
+
+**Etapa 3 — Y por posição, informativo (02/12/2026).** Com o B-14, o `scenarios:report` mede as mesmas cenas também com o "Y por posição": ocorrência localizada no trecho (DEC-19) a até 300 m do ponto (`findPositionedNearbyOccurrences`).
+
+| | Ocorrências | Acertos | Perdidos | Episódios | Falsos alarmes | Cansaço |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Y atual (nome, 300 m, mesma zona) — **régua da regressão** | 10 | 10 | 0 | 9 | 0 | 4,3% |
+| Y por posição (trecho a ≤ 300 m) — informativo | 3 | 3 | 0 | 9 | 6 | 4,3% |
+
+- Só 3 das 10 ocorrências da baseline estão a ≤ 300 m do ponto: Av. do Estado × R. Pres. Batista Pereira (a 12 m, duas vezes) e a Ponte do Piqueri (167 m).
+- As demais ficam a 1,1–1,8 km (Radial × R. Silva Jardim, Av. Santo Amaro × R. dos Brasões, R. Melo Freire × R. Apucarana) ou fora da área do ponto.
+- Os 6 falsos alarmes são o D4 que o motor por nome ainda comete. A régua muda; o motor, não.
+- **Decisão de 02/12/2026:** a régua da regressão e a baseline continuam no Y atual, e o Y por posição é só informativo. Ele vira régua na etapa 4, junto com o motor por trecho (B-18/B-20/B-44), para não gravar uma baseline "pior" causada só pela troca da régua. A etapa 4 deve zerar esses falsos alarmes.
 
 **Valores provisórios da etapa 1** (parte da DEC-22; em `backend/src/services/evidence/provisional-evidence-thresholds.ts` e `evaluate-risk-service.ts`):
 
