@@ -117,31 +117,35 @@ Este documento registra a proposta de construir uma **base histórica de alagame
 
 O cruzamento passou a valer até **100 m**, e acima de **150 m** a ocorrência é `fora_do_piloto` (`cruzamento-fora-da-area`). "CD" (Conde) entrou na lista de títulos. Na amostra de duas temporadas, isso leva o trecho de 69% para **78%** (119 de 153 na área).
 
-**Localização nos 5 anos** (7 pontos curados e 1 ponto salvo pela tela):
+**Zona do CGE e casamento de nomes (localizador v3).** A consulta ao endpoint mostrou o mesmo cruzamento ora no trecho, ora fora do piloto. A causa é a zona: o CGE mudou a zona atribuída aos mesmos cruzamentos ao longo do tempo. Batista Pereira × Av. do Estado, por exemplo, aparece em Centro/Sé ou Zona Leste/Mooca até 2023 e em Zona Sudeste/Ipiranga depois. Também há bairros trocados, como Al. Santos × R. Peixoto Gomide em "Zona Oeste/Pinheiros". Com a exigência de zona, 62 ocorrências de 20 pares já localizados em outras datas ficavam fora. Mudanças:
+- **Em ponto de outra zona, vale só o cruzamento resolvido na geometria** (via e referência casam e se cruzam a até 100 m dentro da área). Sem cruzamento (número, texto, "meio do túnel"), a zona continua decidindo.
+- **Casamento de uma palavra contra duas ficou mais rígido:** a palavra precisa ser idêntica e nenhum dos nomes pode ter título. Sem a zona, apareceram casamentos falsos que ela escondia, como "R MATEUS MASCARENHAS" × "Rua Dom Mateus" e "R CEL MARIO DE AZEVEDO" × "Rua Tenente Azevedo". Os casamentos perdidos foram conferidos: eram falsos, exceto a sigla "S" de São ("AV S JOAO" × "Avenida São João"), que entrou nos títulos.
+
+**Localização nos 5 anos** (localizador v3; 7 pontos curados e 1 ponto salvo pela tela; antes, com o v2, eram 630 na área, 527 no trecho e 16,3% não localizadas):
 
 | | Na área | No trecho | Aproximadas | Não localizadas |
 | :--- | ---: | ---: | ---: | ---: |
-| **Total** | **630** | **527** | **103** | **16,3%** |
-| Av. 23 de Maio / Jaceguaí | 176 | 147 | 29 | 16,5% |
-| Av. Radial Leste | 125 | 101 | 24 | 19,2% |
-| Marginal Pinheiros | 105 | 81 | 24 | 22,9% |
-| Av. Roberto Marinho | 90 | 84 | 6 | 6,7% |
-| Marginal Tietê / Lapa | 59 | 48 | 11 | 18,6% |
-| Av. do Estado | 36 | 35 | 1 | 2,8% |
-| Av. Washington Luís | 23 | 17 | 6 | 26,1% |
+| **Total** | **755** | **659** | **96** | **12,7%** |
+| Av. 23 de Maio / Jaceguaí | 195 | 166 | 29 | 14,9% |
+| Av. Roberto Marinho | 148 | 142 | 6 | 4,1% |
+| Av. Radial Leste | 130 | 108 | 22 | 16,9% |
+| Marginal Pinheiros | 114 | 90 | 24 | 21,1% |
+| Marginal Tietê / Lapa | 80 | 71 | 9 | 11,3% |
+| Av. do Estado | 75 | 74 | 1 | 1,3% |
+| Av. Washington Luís | 47 | 41 | 6 | 12,8% |
 
-- **Fora do piloto:** 2.919 ocorrências (outras partes das mesmas vias ou vias fora das áreas).
+- **Fora do piloto:** 2.793 ocorrências no total (outras partes das mesmas vias ou vias fora das áreas), contando também os dois pontos salvos depois pela tela (R. Padre Adelino e Av. Álvaro Ramos, na região da Radial Leste).
 - **Aproximadas restantes:** quase todas por "altura do nº". Só 6 pares se repetem, 2 vezes cada (12 ocorrências, 1,9% da área), todos de número. Por isso **a tabela curada fica vazia por enquanto**. O mecanismo está pronto, e o relatório aponta os candidatos.
 
-**Agregação por trecho (B-15, 5 anos):**
-- 206 trechos com pelo menos um dia de alagamento e 528 dias-trecho;
-- 23 desses dias-trecho vêm do SIGRC, que só tem 2026 por enquanto (B-49);
+**Agregação por trecho (B-15, 5 anos, localizador v3; mesmos 8 pontos):**
+- 254 trechos com pelo menos um dia de alagamento e 694 dias-trecho (com o v2: 206 e 528);
+- 23 dias-trecho vêm do SIGRC, que só tem 2026 por enquanto (B-49);
 - nenhum dia sem cópia do CGE.
-- Distribuição de dias por trecho: 1 dia em 125 trechos, 2 em 34 e **3 ou mais em 47**.
+- Distribuição de dias por trecho: 1 dia em 148 trechos, 2 em 43 e **3 ou mais em 63**.
 - Os mais recorrentes:
-  - Av. Santo Amaro, no ponto da Roberto Marinho: 35 dias, 18 intransitáveis, a ~970 m;
-  - Av. Alcântara Machado, no ponto da Radial Leste: 25 dias;
-  - R. Pres. Batista Pereira, no ponto da Av. do Estado: 19 dias, a 12 m.
+  - Av. Santo Amaro, no ponto da Roberto Marinho: 47 dias, 26 intransitáveis, a ~970 m;
+  - R. Pres. Batista Pereira, no ponto da Av. do Estado: 33 dias, 24 intransitáveis, a 12 m;
+  - Av. Alcântara Machado, no ponto da Radial Leste: 25 dias.
 
 ### 4.2 Armazenamento e API
 
