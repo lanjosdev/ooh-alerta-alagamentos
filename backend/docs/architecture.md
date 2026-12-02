@@ -102,7 +102,14 @@ flowchart LR
   - As fontes de um local ficam em cache por coordenada arredondada (`loadPointSources`), compartilhado entre o clique livre, o Preview e o salvar.
 - **A API abre o armazenamento:** sem `oohAssetRepository` injetado, `buildApp()` abre `STORAGE_PATH`, aplica as migrações pendentes e fecha a conexão no `onClose`. Nos testes, `STORAGE_PATH=':memory:'`. O coletor e o replay não mudam.
 - **Paridade do seed:** `src/scenarios/seed-scene-parity.spec.ts` roda os 8 cenários lendo os pontos do catálogo em memória e do SQLite semeado e exige a mesma cena em todos os passos, ignorando só os campos de relógio (`evaluatedAt`, `fetchedAt`). Desde a revisão 2 a cena inteira é comparada a cada 3 h e o nível em todos os passos.
-- **Próximas tabelas, por novas migrações:** estado da rotina de evidências (B-47 completa), base histórica (B-15) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
+- **Base histórica do CGE (B-13, migração v6 `base-historica-cge`):**
+  - `cge_history_days` guarda a cópia de cada dia de `dataBusca`: `status` (`ok` / `erro`), data devolvida (V-03), contagem, hash e HTML bruto comprimido (`raw_html_gz`, gzip, para reprocessar se o parser mudar).
+  - `cge_history_occurrences` guarda uma linha por ocorrência, com a mesma chave do coletor ao vivo (`buildCgeOccurrenceKey`).
+  - Fica separada de `cge_flooding_*`, cujas colunas de primeira e última aparição medem o atraso do V-01.
+  - Recoletar um dia substitui as ocorrências dele numa transação. Uma recoleta que falha não apaga uma cópia `ok`.
+  - Serviço `CollectCgeHistoryService` (`src/collector/collect-cge-history.ts`): confere a data devolvida e reaproveita o parser e `toCgeFloodingObservations`. Contrato em `CgeHistoryRepository`.
+  - Script retomável `npm run history:collect-cge` (padrão: últimos 5 anos até ontem, 2,5 s entre chamadas, só `/v3/`); cada execução vira uma linha em `collector_runs` (fonte `cge-history`). Operação em [docs/12 §5.1](../../docs/12-operacao-local-coletor.md).
+- **Próximas tabelas, por novas migrações:** estado da rotina de evidências (B-47 completa), localização e agregados da base histórica (B-14, B-15) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
 
 ### 3.2 Coletor da temporada de chuvas (B-43 + B-01)
 
@@ -116,6 +123,7 @@ O coletor só guarda dados brutos e nunca decide risco. Roda fora do servidor HT
 | GeoSampa WFS SIGRC | 6 h | `risco_ocorrencia_alagamento` e `_inundacao` inteiras, com upsert por camada e `cd_identificador` (`firstSeenAt` / `lastSeenAt`) |
 | INMET | 15 min | Avisos vigentes para a capital, com upsert por id |
 | Open-Meteo | 60 min | Previsão como emitida para os 7 pontos curados |
+| `alagamentos.jsp?dataBusca=` (CGE, B-13) | 6 h | Fonte `cge-history`: D-1 e os últimos 7 dias ainda sem cópia final (feita depois das 06:00 do dia seguinte), com 2,5 s entre chamadas |
 
 - **Cada execução fica em `collector_runs`**, com ok ou erro. Daí saem as **lacunas sem coleta** (`collect:status`), e nenhum dado é inventado.
 - **A falha de uma fonte não derruba as outras.** Os intervalos ficam alinhados ao relógio (`:00`, `:05`...).

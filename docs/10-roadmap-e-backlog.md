@@ -146,7 +146,7 @@ As fases 1 e 2 não dependem do cliente e podem andar em paralelo. Na fase 6, s�
 
 | ID | Item | Origem | Camada | Esforço | Status | Depende de |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
-| B-13 | Coleta dos 5 anos do CGE + coleta diária (D-1). O `dataBusca` vai até 2005 e volta para hoje em data inválida: conferir a data devolvida (V-03) | docs/08 §4 | backend (script) | baixo | `pronto` (uso comercial depende da DEC-23) | — |
+| B-13 | Coleta dos 5 anos do CGE + coleta diária (D-1). O `dataBusca` vai até 2005 e volta para hoje em data inválida: conferir a data devolvida (V-03). **Entregue (PR 3A, 02/12/2026):** migração v6 (`cge_history_days`, `cge_history_occurrences`, com HTML bruto comprimido), script retomável `npm run history:collect-cge` (2,5 s entre chamadas, data devolvida conferida) e fonte `cge-history` no coletor (D-1 e os últimos 7 dias até a cópia final, depois das 06:00 do dia seguinte). Operação no [docs/12 §5.1](./12-operacao-local-coletor.md) | docs/08 §4 | backend (script) | baixo | `concluído` (uso comercial depende da DEC-23) | — |
 | B-14 | Localização das ocorrências CGE (por trecho, fallback por via marcado como aproximado, apoio SIGRC, tabela curada), com piloto nos bairros dos 7 pontos | docs/08 §4.1 | backend | **alto** | `item` / `decisão` | B-13, DEC-19 |
 | B-15 | Agregação por trecho e endpoint `GET /v1/history/flooding?period=` | docs/08 §4.2 | backend | médio | `item` | B-14, B-36 |
 | B-16 | Camada histórica discreta no Mapa Explorador (cinza, filtro 6m–5a, tooltip, legenda) | docs/08 §5 | frontend | médio | `item` / `decisão` | B-15, DEC-17 |
