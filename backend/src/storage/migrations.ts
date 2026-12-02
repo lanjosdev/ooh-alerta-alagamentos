@@ -315,6 +315,23 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
       );
     `,
   },
+  {
+    // B-17: peso histórico calculado, no lugar dos valores manuais das regiões.
+    version: 9,
+    name: 'pesos-historicos',
+    sql: `
+      CREATE TABLE historical_weights (
+        scope TEXT NOT NULL CHECK (scope IN ('ponto', 'regiao')),
+        subject_id TEXT NOT NULL,
+        weight REAL NOT NULL,
+        basis_days INTEGER NOT NULL,
+        latitude REAL NOT NULL,
+        longitude REAL NOT NULL,
+        computed_at TEXT NOT NULL,
+        PRIMARY KEY (scope, subject_id)
+      );
+    `,
+  },
 ]
 
 const appliedVersionRowSchema = z.object({ version: z.number().int() })

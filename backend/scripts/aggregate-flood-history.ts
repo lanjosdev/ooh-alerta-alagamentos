@@ -29,6 +29,7 @@ async function main(): Promise<void> {
       sigrcRepository: repositories.sigrcOccurrences,
       floodHistoryRepository: repositories.floodHistory,
       oohAssetRepository: repositories.oohAssets,
+      historicalWeightRepository: repositories.historicalWeights,
     })
     const result = await service.execute({ referenceDate })
     logger.info(

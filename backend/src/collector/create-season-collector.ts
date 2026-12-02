@@ -35,6 +35,7 @@ export function createSeasonCollectorTasks(
     sigrcRepository: repositories.sigrcOccurrences,
     floodHistoryRepository: repositories.floodHistory,
     oohAssetRepository: repositories.oohAssets,
+    historicalWeightRepository: repositories.historicalWeights,
   })
 
   return {
