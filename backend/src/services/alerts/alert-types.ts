@@ -24,6 +24,53 @@ export interface TemporalContext {
  */
 export type EvidenceOrigin = 'previsao' | 'observacao' | 'confirmado'
 
+/**
+ * Motivo da cena (B-20, docs/11 §3 e §4): o que decidiu o nível, lido pelos textos sem recalcular.
+ * - `ocorrencia`: ocorrência que eleva (no trecho a até o raio; nas regiões, no bairro);
+ * - `ocorrencia_fora_do_raio`: no trecho, visível, fora do raio (ATENÇÃO);
+ * - `ocorrencia_aproximada`: sem posição, no bairro do ponto ou num limítrofe (ATENÇÃO);
+ * - `chuva_intensa`: modelo + observação local (ALERTA);
+ * - `chuva_agora`: só observação local (ATENÇÃO);
+ * - `previsao`: só modelo (ATENÇÃO);
+ * - `sem_risco`: NORMAL.
+ */
+export type SceneDriverKind =
+  | 'ocorrencia'
+  | 'ocorrencia_fora_do_raio'
+  | 'ocorrencia_aproximada'
+  | 'chuva_intensa'
+  | 'chuva_agora'
+  | 'previsao'
+  | 'sem_risco'
+
+export interface SceneDriver {
+  kind: SceneDriverKind
+  /**
+   * Via citada (só nos tipos de ocorrência): a do tipo que decide a cena, pelo critério corredor
+   * alvo → mais próxima → mais dias com alagamento em 5 anos (DEC-14).
+   */
+  streetName: string | null
+  /** Outras vias do mesmo tipo (vias distintas, não trechos): "e outras N vias". */
+  otherStreetsCount: number
+  locationQuality: 'trecho' | 'aproximada' | null
+  /** Distância do local à ocorrência citada; null sem posição. */
+  distanceMeters: number | null
+  /** Bairro do CGE da ocorrência citada. */
+  neighborhood: string | null
+  /** Início registrado pelo CGE (HH:MM): o texto diz desde quando, nunca até quando. */
+  startedAt: string | null
+  /** Grau da ocorrência citada; null fora dos tipos de ocorrência. */
+  passable: boolean | null
+}
+
+/** Sinais de chuva já estabilizados que entraram na decisão (usados pelo estado dos trechos). */
+export interface SceneSignals {
+  /** Modelo: previsão de chuva forte ou aviso INMET de chuva (Perigo ou acima). */
+  model: boolean
+  /** Observação local: estação no raio máximo com chuva forte estável, fora de quarentena. */
+  localObservation: boolean
+}
+
 /** Qualidade da localização da ocorrência ao vivo na área do local (DEC-19, localizador v3). */
 export type LiveOccurrenceQuality = 'trecho' | 'aproximada' | 'fora_do_piloto'
 
@@ -80,6 +127,8 @@ export interface RiskEvaluation {
   reasons: string[]
   /** Evidência mais forte que sustenta o nível (confirmado → observação → previsão); null em NORMAL. */
   evidenceOrigin: EvidenceOrigin | null
+  sceneDriver: SceneDriver
+  signals: SceneSignals
 }
 
 /**
@@ -135,6 +184,8 @@ export interface OohAlertDecision {
   simulated: boolean
   reasons: string[]
   evidenceOrigin: EvidenceOrigin | null
+  sceneDriver: SceneDriver
+  signals: SceneSignals
   display: OohDisplayMessage
   forecast: RegionForecast | null
   officialAlerts: EvaluatedOfficialAlert[]

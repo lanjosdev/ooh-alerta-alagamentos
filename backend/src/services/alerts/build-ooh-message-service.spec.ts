@@ -3,6 +3,7 @@ import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js
 import type { RegionForecast } from '../../providers/forecast-provider.js'
 import type { EvidenceOrigin, RiskEvaluation, SeverityLevel } from './alert-types.js'
 import { BuildOohMessageService } from './build-ooh-message-service.js'
+import { signalSceneDriver } from '../segments/decide-scene-level.js'
 
 const sampleForecast: RegionForecast = {
   provider: 'open-meteo',
@@ -69,6 +70,8 @@ describe('BuildOohMessageService', () => {
         simulated: false,
         reasons: ['Alagamento ativo'],
         evidenceOrigin: 'confirmado',
+        sceneDriver: signalSceneDriver('ocorrencia'),
+        signals: { model: false, localObservation: false },
       },
       forecast: sampleForecast,
       nearbyOccurrences: points,
@@ -97,6 +100,8 @@ describe('BuildOohMessageService', () => {
         simulated: false,
         reasons: ['Normal'],
         evidenceOrigin: null,
+        sceneDriver: signalSceneDriver('sem_risco'),
+        signals: { model: false, localObservation: false },
       },
       forecast: sampleForecast,
       nearbyOccurrences: [],
@@ -117,6 +122,8 @@ describe('BuildOohMessageService', () => {
         simulated: true,
         reasons: ['Simulação'],
         evidenceOrigin: 'confirmado',
+        sceneDriver: signalSceneDriver('ocorrencia'),
+        signals: { model: false, localObservation: false },
       },
       forecast: null,
       nearbyOccurrences: [],
@@ -137,6 +144,8 @@ describe('BuildOohMessageService', () => {
       simulated: false,
       reasons: [],
       evidenceOrigin: origin,
+      sceneDriver: signalSceneDriver('sem_risco'),
+      signals: { model: false, localObservation: false },
     })
     const occurrence: FloodingPoint = {
       zone: 'Zona Sul',

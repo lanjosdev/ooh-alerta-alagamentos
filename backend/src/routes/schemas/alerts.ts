@@ -219,6 +219,31 @@ const stationObservationSchema = z.object({
 
 export const evidenceOriginSchema = z.enum(['previsao', 'observacao', 'confirmado'])
 
+/** Motivo da cena (B-20): o que decidiu o nível e a via citada no texto. */
+export const sceneDriverSchema = z.object({
+  kind: z.enum([
+    'ocorrencia',
+    'ocorrencia_fora_do_raio',
+    'ocorrencia_aproximada',
+    'chuva_intensa',
+    'chuva_agora',
+    'previsao',
+    'sem_risco',
+  ]),
+  streetName: z.string().nullable(),
+  otherStreetsCount: z.number().int().min(0),
+  locationQuality: z.enum(['trecho', 'aproximada']).nullable(),
+  distanceMeters: z.number().nullable(),
+  neighborhood: z.string().nullable(),
+  startedAt: z.string().nullable(),
+  passable: z.boolean().nullable(),
+})
+
+export const sceneSignalsSchema = z.object({
+  model: z.boolean(),
+  localObservation: z.boolean(),
+})
+
 export const sourceExecutionStatusSchema = z.object({
   provider: z.string(),
   status: z.enum(['ok', 'stale', 'error', 'skipped']),
@@ -251,6 +276,8 @@ export const oohAlertDecisionSchema = z.object({
   simulated: z.boolean(),
   reasons: z.array(z.string()),
   evidenceOrigin: evidenceOriginSchema.nullable(),
+  sceneDriver: sceneDriverSchema,
+  signals: sceneSignalsSchema,
   display: z.object({
     headline: z.string(),
     message: z.string(),
