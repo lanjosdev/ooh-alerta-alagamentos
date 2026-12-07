@@ -151,7 +151,7 @@ describe('match-road-risk', () => {
       roads: SEGMENT_ROADS,
       locatedPoints: [
         makeLocatedPoint('AV VINTE E TRES DE MAIO', false, { segmentIds: ['1:1'] }),
-        makeLocatedPoint('R VIZINHA', true, { segmentIds: ['2:0'], distanceMeters: 900, effect: 'tecnica', ceiling: 0 }),
+        makeLocatedPoint('R VIZINHA', true, { segmentIds: ['2:0'], distanceMeters: 900, effect: 'atencao', ceiling: 1 }),
       ],
       geoSampaZones: [],
     })
@@ -162,6 +162,19 @@ describe('match-road-risk', () => {
     expect(byId['1:1']).toMatchObject({ matchedCge: true, matchedCgeImpassable: true, riskIntensity: 1 })
     // Fora do quadro, mas com ocorrência posicionada: entra no payload com a mancha.
     expect(byId['2:0']).toMatchObject({ matchedCge: true, matchedCgeImpassable: false, riskIntensity: 0.7 })
+  })
+
+  it('ocorrência só técnica não pinta, nem no trecho localizado (DEC-11)', () => {
+    const result = matchRoadRisk({
+      roads: SEGMENT_ROADS,
+      locatedPoints: [
+        makeLocatedPoint('R VIZINHA', false, { segmentIds: ['2:0'], distanceMeters: 1900, effect: 'tecnica', ceiling: 0 }),
+      ],
+      geoSampaZones: [],
+    })
+    for (const feature of result.features) {
+      expect(feature.properties).toMatchObject({ matchedCge: false, matchedCgeImpassable: false, riskIntensity: 0 })
+    }
   })
 
   it('aproximada, inativa ou sem trecho não pinta nada (DEC-12)', () => {

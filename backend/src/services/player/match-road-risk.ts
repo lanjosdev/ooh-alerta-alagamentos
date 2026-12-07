@@ -85,7 +85,8 @@ export function calculateRiskIntensity(params: { matchedCge: boolean; matchedCge
 function collectFloodedSegments(points: readonly LocatedFloodingPoint[]): Map<string, boolean> {
   const segments = new Map<string, boolean>()
   for (const point of points) {
-    if (!point.active || point.location.quality !== 'trecho') {
+    // O que é só técnico (DEC-11) não pinta: a mancha acompanha as ocorrências que contam na cena.
+    if (!point.active || point.location.quality !== 'trecho' || point.location.effect === 'tecnica') {
       continue
     }
     for (const segmentId of point.location.segmentIds) {

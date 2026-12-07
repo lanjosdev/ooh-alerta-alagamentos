@@ -323,7 +323,7 @@ O que explica a mudança:
 - **O que mudou no motor:**
   - as ocorrências do dia são localizadas nos trechos da cena (seção 2.2) e recebem o teto por localização (DEC-11);
   - a zona do CGE deixou de filtrar a proximidade;
-  - a mancha acende só no trecho da ocorrência, com força fixa pelo grau (seção 4.1);
+  - a mancha acende só no trecho da ocorrência que conta na cena (as só técnicas não pintam), com força fixa pelo grau (seção 4.1);
   - as regiões seguem pelo bairro da região até o B-45 (PR 4D).
 - **Troca de régua no mesmo PR:** o Y por posição virou a régua, e a baseline foi regravada. Trocar o motor sem trocar a régua mostraria 7 "perdidos", que são as próprias ocorrências do D4; trocar a régua sem o motor gravaria 6 falsos alarmes.
 - **Antes e depois, na régua por posição:**
