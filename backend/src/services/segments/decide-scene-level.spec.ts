@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
-import type { SceneSignals, SeverityLevel } from '../alerts/alert-types.js'
+import type { ProbableSegment, SceneSignals, SeverityLevel } from '../alerts/alert-types.js'
 import { decideSceneLevel, type SceneOccurrence } from './decide-scene-level.js'
 
 const NONE: SceneSignals = { model: false, localObservation: false }
@@ -203,5 +203,99 @@ describe('decideSceneLevel — via citada (DEC-14)', () => {
       ],
     })
     expect(decision.driver).toMatchObject({ kind: 'ocorrencia_fora_do_raio', streetName: 'R TRECHO', otherStreetsCount: 0 })
+  })
+})
+
+function probable(streetName: string, overrides: Partial<ProbableSegment> = {}): ProbableSegment {
+  return {
+    segmentId: `${streetName}:0`,
+    streetName,
+    distanceMeters: 150,
+    withinRadius: true,
+    onTarget: false,
+    floodDays5y: 4,
+    stationId: 'A',
+    ...overrides,
+  }
+}
+
+describe('decideSceneLevel — provável (B-23)', () => {
+  it('provável a até o raio: ALERTA com origem e motivo provável', () => {
+    const decision = decideSceneLevel({
+      signals: OBSERVATION,
+      occurrences: [],
+      probableSegments: [probable('R. GUAICURUS')],
+    })
+    expect(decision).toMatchObject({
+      level: 2,
+      origin: 'provavel',
+      driver: { kind: 'provavel', streetName: 'R. GUAICURUS', otherStreetsCount: 0, startedAt: null },
+    })
+  })
+
+  it('provável só fora do raio não soma nada à observação local (ATENÇÃO)', () => {
+    const decision = decideSceneLevel({
+      signals: OBSERVATION,
+      occurrences: [],
+      probableSegments: [probable('R. LONGE', { withinRadius: false, distanceMeters: 900 })],
+    })
+    expect(decision).toMatchObject({ level: 1, origin: 'observacao', driver: { kind: 'chuva_agora' } })
+  })
+
+  it('provável no lugar da chuva intensa genérica, no mesmo ALERTA', () => {
+    const decision = decideSceneLevel({ signals: BOTH, occurrences: [], probableSegments: [probable('R. A')] })
+    expect(decision).toMatchObject({ level: 2, origin: 'provavel', driver: { kind: 'provavel' } })
+  })
+
+  it('cita a via alvo, depois a mais próxima, depois a de mais dias; conta vias distintas', () => {
+    const decision = decideSceneLevel({
+      signals: OBSERVATION,
+      occurrences: [],
+      probableSegments: [
+        probable('R. PERTO', { distanceMeters: 40 }),
+        probable('AV ALVO', { distanceMeters: 250, onTarget: true }),
+        probable('AV ALVO', { segmentId: 'AV ALVO:1', distanceMeters: 260, onTarget: true }),
+        probable('R. HISTORICO', { distanceMeters: 40, floodDays5y: 12 }),
+      ],
+    })
+    expect(decision.driver).toMatchObject({ streetName: 'AV ALVO', otherStreetsCount: 2 })
+
+    const nearest = decideSceneLevel({
+      signals: OBSERVATION,
+      occurrences: [],
+      probableSegments: [
+        probable('R. PERTO', { distanceMeters: 40 }),
+        probable('R. HISTORICO', { distanceMeters: 40, floodDays5y: 12 }),
+      ],
+    })
+    expect(nearest.driver.streetName).toBe('R. HISTORICO')
+  })
+
+  it('com confirmado no mesmo nível ou acima, o confirmado manda no título e na via', () => {
+    const passable = decideSceneLevel({
+      signals: OBSERVATION,
+      occurrences: [occurrence('AV CONFIRMADA')],
+      probableSegments: [probable('R. GUAICURUS')],
+    })
+    expect(passable).toMatchObject({
+      level: 2,
+      origin: 'confirmado',
+      driver: { kind: 'ocorrencia', streetName: 'AV CONFIRMADA' },
+    })
+    const impassable = decideSceneLevel({
+      signals: OBSERVATION,
+      occurrences: [occurrence('AV CONFIRMADA', { passable: false })],
+      probableSegments: [probable('R. GUAICURUS')],
+    })
+    expect(impassable).toMatchObject({ level: 3, origin: 'confirmado' })
+  })
+
+  it('confirmado que só garante ATENÇÃO não segura o provável', () => {
+    const decision = decideSceneLevel({
+      signals: OBSERVATION,
+      occurrences: [occurrence('AV LONGE', { effect: 'atencao', ceiling: 1, distanceMeters: 1200 })],
+      probableSegments: [probable('R. GUAICURUS')],
+    })
+    expect(decision).toMatchObject({ level: 2, origin: 'provavel', driver: { kind: 'provavel' } })
   })
 })

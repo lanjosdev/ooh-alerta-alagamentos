@@ -14,10 +14,15 @@ import type { ForecastProvider } from '../../providers/forecast-provider.js'
 import type { OfficialAlertsProvider } from '../../providers/official-alerts-provider.js'
 import type { RoadGeometryProvider, RoadSegment } from '../../providers/road-geometry-provider.js'
 import { InMemoryOohAssetRepository } from '../../repositories/in-memory/in-memory-ooh-asset-repository.js'
+import type { OohAsset } from '../../repositories/ooh-asset-repository.js'
 import { InMemoryRegionRepository } from '../../repositories/in-memory/in-memory-region-repository.js'
 import { NotFoundError } from '../../utils/application-error.js'
+import type { StationObservation } from '../alerts/alert-types.js'
 import { GetLocationAlertService } from '../alerts/get-location-alert-service.js'
+import type { CityEvidenceReader } from '../evidence/city-evidence-routine.js'
 import { PreparePointService } from '../points/prepare-point-service.js'
+import { SceneOccurrenceScopeBuilder } from '../segments/scene-occurrence-scope.js'
+import { SegmentFloodDaysProvider, type SegmentFloodDays } from '../segments/segment-propensity.js'
 import { GetPlayerSceneService } from './get-player-scene-service.js'
 
 const PAULISTA_ROADS: RoadSegment[] = [
@@ -107,6 +112,35 @@ function radialLesteOccurrence(overrides: Partial<FloodingPoint> = {}): Flooding
   }
 }
 
+/** Todos os trechos da cena com 5 dias de alagamento em 5 anos (crônicos). */
+class AllChronicFloodDays extends SegmentFloodDaysProvider {
+  constructor() {
+    super(async () => ({ occurrences: [], locations: [], sigrc: [] }))
+  }
+
+  override async forScene(asset: OohAsset): Promise<SegmentFloodDays> {
+    return new Map(asset.roads.flatMap((road) => (road.segmentId ? [[road.segmentId, 5] as const] : [])))
+  }
+}
+
+/** Rotina de evidências com chuva forte estável em todas as estações e tempo sem chuva fixo. */
+function rainingEvidence(options: { raining: boolean; dryMinutes: number | null }): CityEvidenceReader {
+  const observation: StationObservation = {
+    stationId: '1000944',
+    stationName: 'Mooca',
+    distanceMeters: 1500,
+    intensityMmPerHour: 30,
+    effectiveMmPerHour: 30,
+    quarantined: false,
+    stableLevel: 1,
+    readAt: '2026-11-25T15:00:00-03:00',
+  }
+  return {
+    getLocalObservation: () => (options.raining ? observation : null),
+    getDryMinutes: () => options.dryMinutes,
+  }
+}
+
 function createDeps(options?: {
   /** Ocorrências do CGE no dia (padrão: uma intransitável no trecho a ~96 m da Radial Leste). */
   floodingPoints?: FloodingPoint[]
@@ -116,6 +150,10 @@ function createDeps(options?: {
   slowPreparation?: boolean
   /** Sem células de mancha na preparação. */
   withoutFloodCells?: boolean
+  /** Rotina de evidências (tempo real). */
+  cityEvidence?: CityEvidenceReader
+  /** Todos os trechos crônicos (base histórica fixa). */
+  allChronic?: boolean
 }) {
   const cache = new MemoryCache()
 
@@ -202,6 +240,7 @@ function createDeps(options?: {
     cache,
     enableSimulationParams: true,
     nowFn: () => new Date('2026-11-25T18:00:00Z'),
+    cityEvidence: options?.cityEvidence,
   })
 
   return {
@@ -216,6 +255,9 @@ function createDeps(options?: {
       }),
       clickPreparationWaitMs: 50,
       cache,
+      occurrenceScopes: options?.allChronic
+        ? new SceneOccurrenceScopeBuilder({ segmentFloodDays: new AllChronicFloodDays() })
+        : undefined,
     }),
     roadGeometryProvider,
     floodSusceptibilityProvider,
@@ -444,6 +486,95 @@ describe('GetPlayerSceneService', () => {
       scene.decision.flooding.locatedPoints[0]?.location.segmentIds,
     )
     expect(confirmed.every((feature) => feature.properties.evidenceOrigin === 'confirmado')).toBe(true)
+  })
+
+  it('provável (B-23): trecho crônico com chuva forte medida agora leva a ALERTA, sem mancha', async () => {
+    const { service } = createDeps({
+      floodingPoints: [],
+      allChronic: true,
+      cityEvidence: rainingEvidence({ raining: true, dryMinutes: 0 }),
+    })
+    const scene = await service.execute({ assetId: 'av-radial-leste' })
+
+    expect(scene.decision.severityLevel).toBe(2)
+    expect(scene.decision.evidenceOrigin).toBe('provavel')
+    expect(scene.decision.sceneDriver).toMatchObject({ kind: 'provavel', locationQuality: 'trecho' })
+    expect(scene.decision.flooding.probableSegments.some((segment) => segment.withinRadius)).toBe(true)
+    expect(scene.editorial.headline).toBe('CHUVA INTENSA AGORA')
+    expect(scene.editorial.statusNote).toMatch(/costuma(m)? alagar: evite\.$/)
+    expect(scene.editorial.statusNote).not.toMatch(/próximas horas/)
+    expect(scene.decision.display.headline).toMatch(/^CHUVA INTENSA AGORA — /)
+
+    const probable = scene.roads.features.filter((feature) => feature.properties.segmentState === 'provavel')
+    expect(probable.length).toBeGreaterThan(0)
+    expect(probable.every((feature) => feature.properties.riskIntensity === 0)).toBe(true)
+    expect(probable.every((feature) => feature.properties.evidenceOrigin === 'provavel')).toBe(true)
+  })
+
+  it('provável não se forma sem a base histórica (trecho sem registro) nem sem chuva medida', async () => {
+    const withoutHistory = await createDeps({
+      floodingPoints: [],
+      cityEvidence: rainingEvidence({ raining: true, dryMinutes: 0 }),
+    }).service.execute({ assetId: 'av-radial-leste' })
+    expect(withoutHistory.decision.evidenceOrigin).not.toBe('provavel')
+    expect(withoutHistory.decision.flooding.probableSegments).toEqual([])
+
+    const dry = await createDeps({
+      floodingPoints: [],
+      allChronic: true,
+      cityEvidence: rainingEvidence({ raining: false, dryMinutes: 120 }),
+    }).service.execute({ assetId: 'av-radial-leste' })
+    expect(dry.decision.flooding.probableSegments).toEqual([])
+    expect(dry.decision.severityLevel).toBeLessThanOrEqual(1)
+  })
+
+  it('com provável e confirmado juntos, o confirmado manda no título', async () => {
+    const { service } = createDeps({
+      floodingPoints: [radialLesteOccurrence({ timeWindow: 'Desde 14:30' })],
+      allChronic: true,
+      cityEvidence: rainingEvidence({ raining: true, dryMinutes: 0 }),
+    })
+    const scene = await service.execute({ assetId: 'av-radial-leste' })
+    expect(scene.decision.severityLevel).toBe(3)
+    expect(scene.decision.evidenceOrigin).toBe('confirmado')
+    expect(scene.decision.sceneDriver.kind).toBe('ocorrencia')
+    expect(scene.editorial.headline).not.toBe('CHUVA INTENSA AGORA')
+  })
+
+  it('confirmado com mais de 6 h: teto ATENÇÃO, e segue citado e pintado (B-44)', async () => {
+    const { service } = createDeps({
+      floodingPoints: [radialLesteOccurrence({ timeWindow: 'Desde 11:00' })],
+    })
+    const scene = await service.execute({ assetId: 'av-radial-leste', date: '2026-01-16', time: '18:15' })
+    const [located] = scene.decision.flooding.locatedPoints
+
+    expect(located?.location).toMatchObject({ effect: 'atencao', ceiling: 1, validity: 'prazo_esgotado' })
+    expect(scene.decision.severityLevel).toBe(1)
+    expect(scene.decision.evidenceOrigin).toBe('confirmado')
+    expect(scene.decision.sceneDriver.streetName).toBe('AV ALCANTARA MACHADO')
+    expect(scene.roads.features.some((feature) => feature.properties.riskIntensity > 0)).toBe(true)
+  })
+
+  it('rebaixa um nível com a ocorrência há mais de 2 h e a estação sem chuva há 60 min (B-44)', async () => {
+    // Tempo real às 15:00: ocorrência desde 12:30 (2 h 30).
+    const occurrence = radialLesteOccurrence({ timeWindow: 'Desde 12:30' })
+    const dry = await createDeps({
+      floodingPoints: [occurrence],
+      cityEvidence: rainingEvidence({ raining: false, dryMinutes: 75 }),
+    }).service.execute({ assetId: 'av-radial-leste' })
+    expect(dry.decision.flooding.locatedPoints[0]?.location).toMatchObject({
+      effect: 'eleva',
+      ceiling: 2,
+      validity: 'rebaixado',
+    })
+    expect(dry.decision.severityLevel).toBe(2)
+
+    const noData = await createDeps({
+      floodingPoints: [occurrence],
+      cityEvidence: rainingEvidence({ raining: false, dryMinutes: null }),
+    }).service.execute({ assetId: 'av-radial-leste' })
+    expect(noData.decision.flooding.locatedPoints[0]?.location.validity).toBe('vigente')
+    expect(noData.decision.severityLevel).toBe(3)
   })
 
   it('a força da mancha vem do grau da ocorrência, não do nível da cena (docs/11 §4.1)', async () => {

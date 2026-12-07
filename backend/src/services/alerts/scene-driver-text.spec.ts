@@ -71,3 +71,35 @@ describe('buildOccurrenceAttentionText (B-20, docs/11 §4)', () => {
     expect(buildOccurrenceAttentionText(driver({ kind: 'ocorrencia' }), { model: false, localObservation: false })).toBeNull()
   })
 })
+
+describe('buildOccurrenceAttentionText — provável (B-23)', () => {
+  const probable = (otherStreetsCount: number) =>
+    driver({
+      kind: 'provavel',
+      streetName: 'R. GUAICURUS',
+      otherStreetsCount,
+      distanceMeters: 120,
+      neighborhood: null,
+      startedAt: null,
+      passable: null,
+    })
+
+  it('"CHUVA INTENSA AGORA", nunca "ALAGAMENTO" e nunca "nas próximas horas"', () => {
+    const text = buildOccurrenceAttentionText(probable(0), { model: true, localObservation: true })
+    expect(text).toEqual({
+      headline: 'CHUVA INTENSA AGORA',
+      riskWindowLabel: 'Chuva intensa agora',
+      message: 'R. GUAICURUS costuma alagar: evite.',
+    })
+    expect(`${text?.headline} ${text?.message}`).not.toMatch(/alagamento|próximas horas/i)
+  })
+
+  it('1 via + "e outras N vias costumam alagar"', () => {
+    expect(buildOccurrenceAttentionText(probable(1), { model: false, localObservation: true })?.message).toBe(
+      'R. GUAICURUS e outra via costumam alagar: evite.',
+    )
+    expect(buildOccurrenceAttentionText(probable(2), { model: false, localObservation: true })?.message).toBe(
+      'R. GUAICURUS e outras 2 vias costumam alagar: evite.',
+    )
+  })
+})
