@@ -106,6 +106,8 @@ Seguindo estritamente as 3 camadas (`services` → `hooks` → `components/pages
 
 ---
 
+> **DEC-25 (07/12/2026) — regiões descontinuadas:** as 12 regiões (`Regiões SP (12)` no Explorador, `/v1/regions`, `/v1/alerts/regions*` e `/v1/alerts/feed.xml`) deixam de ser produto. O foco é a via alvo e as vizinhas de cada ponto da campanha ([docs/10 §2.6 e §2.7](./10-roadmap-e-backlog.md)). Desde o PR 4D, as regiões seguem a mesma regra da cena (ocorrência no bairro com teto ATENÇÃO) e estão marcadas como descontinuadas no `backend/API.md`. A remoção vai num PR de limpeza depois da etapa 4 (B-51).
+
 ## 5. Fora de Escopo desta Fase (Explicitamente Registrado)
 
 Os itens abaixo ficam planejados para fases futuras e **não entram nesta PoC**:

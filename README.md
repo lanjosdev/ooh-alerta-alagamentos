@@ -2,7 +2,7 @@
 
 Plataforma tecnológica para transformar telas digitais de mídia OOH (como relógios urbanos e painéis `9:16` / `16:9`) em pontos dinâmicos de informação e alerta sobre chuvas intensas e riscos de alagamento.
 
-- **Foco inicial da PoC:** Capital de São Paulo (`IBGE 3550308`) com catálogo de **7 corredores OOH icônicos curados** (geometrias reais OSM embarcadas), catálogo de **12 regiões estratégicas** e mapeamento das **28 estações físicas do CGE-SP**.
+- **Foco inicial da PoC:** Capital de São Paulo (`IBGE 3550308`) com catálogo de **7 corredores OOH icônicos curados** (geometrias reais OSM embarcadas), catálogo de **12 regiões estratégicas** (descontinuadas pela DEC-25: saem num PR de limpeza depois da etapa 4) e mapeamento das **28 estações físicas do CGE-SP**.
 - **Player Criativo DOOH (WebGL):** mapa vetorial editorial P&B (`MapLibre GL JS` + `OpenFreeMap`) combinado à mancha azul luminosa animada em GPU (`deck.gl` `@deck.gl/mapbox` sobre a geometria real das vias), com personalização white-label PT-BR e Modo Player Limpo dirigido por URL (`/?mode=player` / `/player`).
 - **Replay Histórico Real + Multi-município:** consultas por data e hora passadas (`date=YYYY-MM-DD` e `time=HH:MM`) reconstroem alagamentos ativos do **CGE-SP** e precipitação horária real (**Open-Meteo Historical Forecast**); fora da Capital SP, opera cruzando **Open-Meteo**, **INMET** e **Overpass OSM**.
 - **Formatos de entrega:** API REST (`JSON` no padrão `ApiResponse<T>` + `GeoJSON` `/v1/player/scene`) e Feeds `XML / RSS 2.0` com namespace `<ooh:*>` (protegidos para tempo real).
@@ -95,15 +95,15 @@ npm run dev
 - Swagger UI: `http://localhost:3333/docs`
 - Healthcheck + capacidades: `GET http://localhost:3333/v1/health`
 - Saúde das fontes externas: `GET http://localhost:3333/v1/sources/status`
-- Catálogo de regiões (12): `GET http://localhost:3333/v1/regions`
-- Panorama consolidado (JSON): `GET http://localhost:3333/v1/alerts/regions`
-- Alerta por região (JSON): `GET http://localhost:3333/v1/alerts/regions/zona-oeste-butanta`
+- Catálogo de regiões (12, descontinuado — DEC-25): `GET http://localhost:3333/v1/regions`
+- Panorama consolidado (JSON, descontinuado — DEC-25): `GET http://localhost:3333/v1/alerts/regions`
+- Alerta por região (JSON, descontinuado — DEC-25): `GET http://localhost:3333/v1/alerts/regions/zona-oeste-butanta`
 - Alerta por coordenada (JSON): `GET "http://localhost:3333/v1/alerts/by-coordinates?lat=-23.5317&lon=-46.7294"`
 - Catálogo de pontos OOH curados (7): `GET http://localhost:3333/v1/player/assets`
 - Busca textual de endereço (Nominatim BR-SP): `GET "http://localhost:3333/v1/player/geocode?q=Avenida+Paulista"`
 - Cena completa do Player DOOH (`GeoJSON` + câmera + editorial): `GET "http://localhost:3333/v1/player/scene?assetId=av-roberto-marinho"`
-- Feed consolidado (RSS 2.0): `GET http://localhost:3333/v1/alerts/feed.xml`
-- Feed por região (RSS 2.0): `GET http://localhost:3333/v1/alerts/regions/zona-oeste-butanta/feed.xml`
+- Feed consolidado (RSS 2.0, descontinuado — DEC-25): `GET http://localhost:3333/v1/alerts/feed.xml`
+- Feed por região (RSS 2.0, descontinuado — DEC-25): `GET http://localhost:3333/v1/alerts/regions/zona-oeste-butanta/feed.xml`
 - Feed por coordenada (RSS 2.0): `GET "http://localhost:3333/v1/alerts/by-coordinates/feed.xml?lat=-22.9099&lon=-47.0626"`
 
 ---
