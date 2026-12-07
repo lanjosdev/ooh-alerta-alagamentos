@@ -134,7 +134,12 @@ describe('TechnicalInspectorTab — cena preparada (etapa 2)', () => {
       <TechnicalInspectorTab
         decision={{
           ...mockRegionButanta,
-          coverage: { prepared: true, pilotHistory: false, stationWithinRadius: true },
+          coverage: {
+            prepared: true,
+            pilotHistory: false,
+            stationWithinRadius: true,
+            cemadenWithinRadius: false,
+          },
         }}
         target={{ kind: 'region', regionId: 'zona-oeste-butanta' }}
         scenario={{}}
@@ -147,6 +152,7 @@ describe('TechnicalInspectorTab — cena preparada (etapa 2)', () => {
       'Trechos preparadosSim',
       'Histórico do pilotoNão',
       'Estação CGE a até 4 kmSim',
+      'Posto CEMADEN ativo a até 4 kmNão',
     ])
   })
 })

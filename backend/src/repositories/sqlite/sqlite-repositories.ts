@@ -4,6 +4,7 @@ import type { CgeFloodingSnapshotRepository } from '../cge-flooding-snapshot-rep
 import type { CgeHistoryRepository } from '../cge-history-repository.js'
 import type { CgeOccurrenceLocationRepository } from '../cge-occurrence-location-repository.js'
 import type { CollectorRunRepository } from '../collector-run-repository.js'
+import type { EvidenceStateRepository } from '../evidence-state-repository.js'
 import type { FloodHistoryRepository } from '../flood-history-repository.js'
 import type { HistoricalWeightRepository } from '../historical-weight-repository.js'
 import type { InmetAlertSnapshotRepository } from '../inmet-alert-snapshot-repository.js'
@@ -16,6 +17,7 @@ import { SqliteCgeFloodingSnapshotRepository } from './sqlite-cge-flooding-snaps
 import { SqliteCgeHistoryRepository } from './sqlite-cge-history-repository.js'
 import { SqliteCgeOccurrenceLocationRepository } from './sqlite-cge-occurrence-location-repository.js'
 import { SqliteCollectorRunRepository } from './sqlite-collector-run-repository.js'
+import { SqliteEvidenceStateRepository } from './sqlite-evidence-state-repository.js'
 import { SqliteFloodHistoryRepository } from './sqlite-flood-history-repository.js'
 import { SqliteHistoricalWeightRepository } from './sqlite-historical-weight-repository.js'
 import { SqliteInmetAlertSnapshotRepository } from './sqlite-inmet-alert-snapshot-repository.js'
@@ -38,6 +40,7 @@ export interface StorageRepositories {
   issuedForecasts: IssuedForecastRepository
   cemadenReadings: CemadenReadingRepository
   oohAssets: OohAssetRepository
+  evidenceStates: EvidenceStateRepository
 }
 
 export function createSqliteRepositories(db: DatabaseSync): StorageRepositories {
@@ -54,5 +57,6 @@ export function createSqliteRepositories(db: DatabaseSync): StorageRepositories 
     issuedForecasts: new SqliteIssuedForecastRepository(db),
     cemadenReadings: new SqliteCemadenReadingRepository(db),
     oohAssets: new SqliteOohAssetRepository(db),
+    evidenceStates: new SqliteEvidenceStateRepository(db),
   }
 }

@@ -689,6 +689,7 @@ describe('GetLocationAlertService', () => {
       prepared: false,
       pilotHistory: false,
       stationWithinRadius: true,
+      cemadenWithinRadius: false,
     })
   })
 
@@ -728,6 +729,7 @@ describe('GetLocationAlertService', () => {
     const observation = {
       stationId: '1000842',
       stationName: 'Butantã',
+      network: 'cge' as const,
       distanceMeters: 900,
       intensityMmPerHour: 30,
       effectiveMmPerHour: 30,
@@ -741,13 +743,15 @@ describe('GetLocationAlertService', () => {
       cache: new MemoryCache(),
       enableSimulationParams: true,
       nowFn: () => new Date(nowMs),
-      cityEvidence: { getLocalObservation: () => observation },
+      cityEvidence: { getLocalObservation: () => observation, hasActiveCemadenWithin: () => true },
       ...stubs,
     })
     const coordinates = { mode: 'coordinates' as const, lat: -23.5672, lon: -46.729 }
 
     const observationOnly = await service.execute(coordinates)
     expect(observationOnly.flooding.stationObservation).toEqual(observation)
+    // Posto do CEMADEN com leitura recente no raio entra na cobertura (PR 4E).
+    expect(observationOnly.coverage.cemadenWithinRadius).toBe(true)
     expect(observationOnly).toMatchObject({ severityLevel: 1, evidenceOrigin: 'observacao' })
 
     nowMs += 10 * 60_000 // previsão forte confirmada: modelo + observação local

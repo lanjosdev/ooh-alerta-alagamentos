@@ -136,6 +136,8 @@ export interface SceneCoverage {
   prepared: boolean
   pilotHistory: boolean
   stationWithinRadius: boolean
+  /** Posto do CEMADEN com leitura recente a até 4 km (PR 4E); ausente em payloads antigos. */
+  cemadenWithinRadius?: boolean
 }
 
 export interface OohAlertDecision {

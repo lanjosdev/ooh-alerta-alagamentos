@@ -35,7 +35,7 @@ Motor por **classes de evidência** (etapa 1 do antialarmismo, [docs/06](../docs
 | Classe | Sinal | Efeito no nível |
 | :--- | :--- | :--- |
 | **Modelo** | Previsão com chance nas próximas 2h ≥ `60%` e pico ≥ `5 mm/h`, **ou** aviso INMET **vigente** (`inicio`–`fim`), **de chuva** e `severityRank >= 2` | Sozinho, no máximo `ATENCAO`. Previsão + INMET contam como **um** modelo. "Perigo Potencial" (rank 1) só reforça o texto |
-| **Observação local** | Intensidade recente **estável** da estação CGE mais próxima **dentro de 4 km** (`flooding.stationObservation`), com efetiva ≥ `15 mm/h` e fora de quarentena. Só em tempo real (rotina de evidências) | Sozinha, `ATENCAO`; **com o modelo, `ALERTA`** |
+| **Observação local** | Intensidade recente **estável** da estação mais próxima **dentro de 4 km** (`flooding.stationObservation`), do CGE ou, desde o PR 4E, de um posto do CEMADEN com leitura recente (`network: 'cemaden'`), com efetiva ≥ `15 mm/h` e fora de quarentena. Só em tempo real (rotina de evidências) | Sozinha, `ATENCAO`; **com o modelo, `ALERTA`** |
 | **Ocorrência próxima** | **Cena** (Player e lista de pontos, desde o PR 4A): alagamento ativo do CGE **localizado no trecho** da cena a até **300 m** do ponto (localizador v3, B-18/B-19), sem usar a zona do CGE como filtro (`flooding.nearbyPoints`). Em `by-coordinates`, o mesmo vale quando a coordenada está a até 30 m de um ponto preparado (PR 4D) | Transitável: `ALERTA`; intransitável: `CRITICO` |
 | **Ocorrência que só garante ATENÇÃO** | Na cena: no trecho **fora do raio e visível no quadro**, ou **aproximada** (sem posição) no bairro do ponto ou num limítrofe (DEC-11, `location.effect = 'atencao'`) | No mínimo e no máximo `ATENCAO`, origem `confirmado` |
 | **Estática** | Peso histórico **calculado** (`location.historicalRiskWeight`, B-17): o do ponto preparado a até 30 m da coordenada, senão o da região mais próxima, senão a base de `0.75`. Vai de `0.75` (sem registro, C11) a `1`, pelos dias com alagamento em 5 anos ([docs/11 §8.1](../docs/11-matriz-decisao-motor-risco.md)) | Só no `riskScore`, nunca no nível |
@@ -51,11 +51,12 @@ Motor por **classes de evidência** (etapa 1 do antialarmismo, [docs/06](../docs
 - **Um motor, várias saídas (PR 4D, B-45):** Player, `by-coordinates`, regiões e feeds passam pelo mesmo `decideSceneLevel`, com as ocorrências já localizadas (`flooding.locatedPoints`):
   - **`by-coordinates`:** a coordenada a até 30 m de um ponto preparado (o mesmo casamento do peso histórico) usa os trechos, os bairros e o histórico dele, com o mesmo nível e a mesma origem da cena do Player. Sem ponto preparado, só modelo e observação local (`coverage.prepared: false`), sem preparar nada no request (sem Overpass);
   - **regiões (descontinuadas, DEC-25):** a ocorrência no bairro da região é **aproximada**, com teto `ATENCAO` (DEC-11 revista), sem filtro de zona. **As regiões não passam mais de `ATENCAO` por ocorrência**: não há trecho, então nada chega a `ALERTA` ou `CRITICO` por alagamento. Modelo + observação local ainda levam a `ALERTA`.
-- **Cobertura (`coverage`, PR 4D):** em toda decisão, `{ prepared, pilotHistory, stationWithinRadius }`:
+- **Cobertura (`coverage`, PR 4D e 4E):** em toda decisão, `{ prepared, pilotHistory, stationWithinRadius, cemadenWithinRadius }`:
   - `prepared`: há trechos preparados na avaliação (ponto salvo, clique preparado ou coordenada a até 30 m de um ponto preparado);
   - `pilotHistory`: algum trecho da área tem dia com alagamento em 5 anos na base histórica (fora da área do piloto, `false`, e o provável nunca acontece);
-  - `stationWithinRadius`: há estação CGE a até 4 km (sem ela, nunca há provável nem observação local, e a cena só chega a `ALERTA` por ocorrência confirmada).
-- **Estabilidade por evidência (B-06 v1, em memória):** em tempo real, a previsão só vale depois de **10 min** sustentada e se mantém por **30 min** após cair (histerese), por célula de previsão; o INMET só tem a histerese. Logo após reiniciar o backend, a previsão leva até 10 min para elevar a cena. Consultas históricas por HTTP não usam estabilidade.
+  - `stationWithinRadius`: há estação CGE a até 4 km (catálogo fixo);
+  - `cemadenWithinRadius` (PR 4E): há posto do CEMADEN **com leitura recente** a até 4 km, lido pela rotina de evidências do que o coletor gravou. Só em tempo real; sem o coletor rodando, `false`. Sem nenhuma das duas, nunca há provável nem observação local, e a cena só chega a `ALERTA` por ocorrência confirmada.
+- **Estabilidade por evidência (B-06):** em tempo real, a previsão só vale depois de **10 min** sustentada e se mantém por **30 min** após cair (histerese), por célula de previsão; o INMET só tem a histerese. **Desde o PR 4E, o estado é gravado a cada ciclo da rotina** e volta no reinício se tiver até 1 ciclo (5 min); mais velho, é descartado e a previsão leva de novo até 10 min para elevar a cena. Consultas históricas por HTTP não usam estabilidade.
 - **Textos (B-04):** escala de horas ("nas próximas horas"); `ATENCAO` por previsão ou chuva fala só em chuva; só ocorrência cita alagamento e as vias.
 - **ATENÇÃO por ocorrência (PR 4B, docs/11 §4):** lida do `sceneDriver`, nunca com o texto de previsão:
   - no trecho, fora do raio: título "ALAGAMENTO A 1,2 KM" (uma casa, vírgula); texto "Alagamento na AV X (CGE, desde 15:38)." e, com previsão, "Previsão de chuva forte nas próximas horas.";
@@ -231,6 +232,7 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
         "stationObservation": {
           "stationId": "1000842",
           "stationName": "Butantã",
+          "network": "cge",
           "distanceMeters": 0,
           "intensityMmPerHour": 0.8,
           "effectiveMmPerHour": 0.8,
@@ -269,10 +271,10 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
 - **Campos da etapa 4 (aditivos, PR 4C):**
   - `sceneDriver.kind` ganha `provavel` (com `streetName`, `otherStreetsCount`, `locationQuality: 'trecho'` e `distanceMeters`; `startedAt`, `neighborhood` e `passable` ficam `null`);
   - `flooding.probableSegments`: trechos prováveis do momento, cada um com `segmentId`, `streetName`, `distanceMeters`, `withinRadius` (a até 300 m, os únicos que elevam), `onTarget`, `floodDays5y` e `stationId`. Vazio no replay, nas regiões, em `by-coordinates` e com a rotina de evidências desligada.
-  - `flooding.stationObservation`: observação local da rotina de evidências (estação até 4 km; `intensityMmPerHour` da janela de ~15 min, `effectiveMmPerHour` com decaimento, `quarantined`, `stableLevel`, `readAt`). É `null` sem estação no raio, sem leitura recente, com a rotina desligada ou em modo histórico. `stationRainfall` continua sendo a leitura bruta.
+  - `flooding.stationObservation`: observação local da rotina de evidências (estação até 4 km, do CGE ou do CEMADEN: `network` `cge` | `cemaden`, e `stationId` `cemaden:<idestacao>` nos postos, PR 4E; `intensityMmPerHour` da janela de ~15 min, `effectiveMmPerHour` com decaimento, `quarantined`, `stableLevel`, `readAt`). É `null` sem estação no raio, sem leitura recente, com a rotina desligada ou em modo histórico. `stationRainfall` continua sendo a leitura bruta.
 
 - **Campos da etapa 4 (aditivos, PR 4D):**
-  - `coverage`: `{ prepared, pilotHistory, stationWithinRadius }`, a cobertura das evidências da decisão (acima, em "Motor de Classificação de Risco"). Também em `decision.coverage` da cena;
+  - `coverage`: `{ prepared, pilotHistory, stationWithinRadius, cemadenWithinRadius }` (o último desde o PR 4E), a cobertura das evidências da decisão (acima, em "Motor de Classificação de Risco"). Também em `decision.coverage` da cena;
   - `flooding.probableSegments` também sai em `by-coordinates` a até 30 m de um ponto preparado e na simulação por trecho; nas regiões continua vazio.
 
 #### `GET /v1/alerts/by-coordinates?lat=&lon=`

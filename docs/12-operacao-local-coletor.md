@@ -100,6 +100,14 @@ Quando uma PR for mergeada (`git pull` na `main`):
 2. `git pull`. Se o `backend/package.json` mudou, rode `npm install` em `backend/`.
 3. Suba o coletor de novo. As migrações do armazenamento são aplicadas sozinhas ao abrir o arquivo.
 
+**Antes de uma PR com migração nova** (ex.: a v10 do PR 4E), faça a cópia consistente do arquivo antes de subir o backend ou o coletor, mesmo com o coletor rodando:
+
+```powershell
+cd 'D:\Documentos\PROJETOS BIZSYS\ooh-alerta-alagamentos\backend'; node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('data/ooh-alerta.sqlite',{readOnly:true}).exec(\"VACUUM INTO 'data/backup-antes-v10.sqlite'\")"
+```
+
+**O backend guarda o estado da rotina de evidências** (PR 4E): reiniciado em até 5 min, ele retoma de onde parou; depois disso, recomeça do zero e a lacuna fica registrada em `evidence_routine_runs`. Os postos do CEMADEN só entram na rotina com o coletor rodando (a rotina lê o que ele grava).
+
 ### 5.1 Base histórica do CGE (B-13, etapa 3)
 
 A coleta dos 5 anos do CGE é feita uma vez, à parte do coletor, e pode rodar com ele ligado (WAL):

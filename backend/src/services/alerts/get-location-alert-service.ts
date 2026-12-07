@@ -502,6 +502,9 @@ export class GetLocationAlertService {
           : [],
       dryMinutes:
         this.deps.cityEvidence?.getDryMinutes?.(location.latitude, location.longitude, now) ?? null,
+      cemadenWithinRadius:
+        this.deps.cityEvidence?.hasActiveCemadenWithin?.(location.latitude, location.longitude, now) ??
+        false,
     })
   }
 
@@ -663,6 +666,7 @@ export class GetLocationAlertService {
       stationObservation: null,
       probableSegments: [],
       dryMinutes: null,
+      cemadenWithinRadius: false,
     })
   }
 
@@ -689,6 +693,8 @@ export class GetLocationAlertService {
     probableSegments: ProbableSegment[]
     /** Estação do local sem chuva há quantos minutos (rebaixamento do confirmado, B-44). */
     dryMinutes: number | null
+    /** Posto do CEMADEN com leitura recente a até 4 km (cobertura); só em tempo real. */
+    cemadenWithinRadius: boolean
   }): OohAlertDecision {
     const {
       location,
@@ -709,6 +715,7 @@ export class GetLocationAlertService {
       stationObservation,
       probableSegments,
       dryMinutes,
+      cemadenWithinRadius,
     } = params
 
     const normalizedZone = location.zone ? normalizeRegionText(location.zone) : null
@@ -827,6 +834,7 @@ export class GetLocationAlertService {
             location.longitude,
             PROVISIONAL_EVIDENCE_THRESHOLDS.stationMaxRadiusMeters,
           ) !== null,
+        cemadenWithinRadius,
       },
       sources: {
         forecast: forecastStatus,

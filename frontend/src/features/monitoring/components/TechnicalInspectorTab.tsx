@@ -168,6 +168,14 @@ export function TechnicalInspectorTab({
                   label: 'Estação CGE a até 4 km',
                   value: decision.coverage.stationWithinRadius,
                 },
+                ...(decision.coverage.cemadenWithinRadius === undefined
+                  ? []
+                  : [
+                      {
+                        label: 'Posto CEMADEN ativo a até 4 km',
+                        value: decision.coverage.cemadenWithinRadius,
+                      },
+                    ]),
               ].map(({ label, value }) => (
                 <li
                   key={label}

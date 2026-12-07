@@ -231,6 +231,7 @@ const stationRainfallSchema = z.object({
 const stationObservationSchema = z.object({
   stationId: z.string(),
   stationName: z.string().nullable(),
+  network: z.enum(['cge', 'cemaden']),
   distanceMeters: z.number(),
   intensityMmPerHour: z.number().nullable(),
   effectiveMmPerHour: z.number().nullable(),
@@ -326,6 +327,7 @@ export const oohAlertDecisionSchema = z.object({
     prepared: z.boolean(),
     pilotHistory: z.boolean(),
     stationWithinRadius: z.boolean(),
+    cemadenWithinRadius: z.boolean(),
   }),
   sources: z.object({
     forecast: sourceExecutionStatusSchema,

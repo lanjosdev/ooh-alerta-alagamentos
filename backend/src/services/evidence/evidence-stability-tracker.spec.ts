@@ -60,4 +60,22 @@ describe('EvidenceStabilityTracker (B-06 v1)', () => {
     expect(tracker.observe('k', 2, 10 * MIN, POLICY)).toBe(1)
     expect(tracker.observe('k', 2, 20 * MIN, POLICY)).toBe(2)
   })
+
+  it('exporta só o observado recentemente e restaura sem sobrescrever o que já foi visto (PR 4E)', () => {
+    const before = new EvidenceStabilityTracker()
+    before.observe('forecast:velha', 1, 0, POLICY)
+    before.observe('forecast:a', 1, 100 * MIN, POLICY)
+    before.observe('forecast:a', 1, 110 * MIN, POLICY)
+    before.observe('inmet:b', 1, 110 * MIN, POLICY)
+    const exported = before.exportStates(60 * MIN)
+    expect(exported.map((state) => state.key)).toEqual(['forecast:a', 'inmet:b'])
+
+    const after = new EvidenceStabilityTracker()
+    after.observe('inmet:b', 0, 111 * MIN, POLICY)
+    after.importStates(exported)
+    // Restaurado: a previsão continua estável, sem reconfirmar 10 min.
+    expect(after.observe('forecast:a', 1, 112 * MIN, POLICY)).toBe(1)
+    // Já observado nesta execução: o estado gravado não volta por cima.
+    expect(after.getStableLevel('inmet:b')).toBe(0)
+  })
 })

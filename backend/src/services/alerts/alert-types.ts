@@ -133,12 +133,16 @@ export interface ProbableSegment {
  *   ponto preparado); sem eles, só modelo e observação, e nenhuma ocorrência é posicionada;
  * - `pilotHistory`: a área tem histórico de alagamento nos trechos (base do piloto); sem ele, os
  *   trechos ficam `chronic: null` e o provável não acontece;
- * - `stationWithinRadius`: há estação CGE a até 4 km; sem ela, nem observação local nem provável.
+ * - `stationWithinRadius`: há estação CGE a até 4 km (catálogo fixo);
+ * - `cemadenWithinRadius` (PR 4E): há posto do CEMADEN com leitura recente a até 4 km, lida pela
+ *   rotina de evidências (só em tempo real; sem o coletor rodando, `false`).
+ * Sem nenhuma das duas, nem observação local nem provável.
  */
 export interface SceneCoverage {
   prepared: boolean
   pilotHistory: boolean
   stationWithinRadius: boolean
+  cemadenWithinRadius: boolean
 }
 
 /** Ocorrência do CGE com a localização e o efeito na cena avaliada (B-18/B-19). */
@@ -147,12 +151,15 @@ export interface LocatedFloodingPoint extends FloodingPoint {
 }
 
 /**
- * Observação local de chuva (B-46/B-47): intensidade recente de uma estação CGE dentro do raio
- * máximo do local, calculada pela rotina de evidências da cidade.
+ * Observação local de chuva (B-46/B-47): intensidade recente da estação mais próxima (CGE ou posto
+ * do CEMADEN, PR 4E) dentro do raio máximo do local, calculada pela rotina de evidências da cidade.
  */
 export interface StationObservation {
+  /** Id da estação do CGE ou `cemaden:<idestacao>` (posto do CEMADEN, PR 4E). */
   stationId: string
   stationName: string | null
+  /** Rede da estação (PR 4E): CGE ou pluviômetro do CEMADEN. */
+  network: 'cge' | 'cemaden'
   distanceMeters: number
   /** Intensidade da janela recente (mm/h), sem decaimento. */
   intensityMmPerHour: number | null

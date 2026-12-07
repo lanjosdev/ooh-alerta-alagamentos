@@ -59,6 +59,7 @@ function observation(overrides: Partial<StationObservation> = {}): StationObserv
   return {
     stationId: 'A',
     stationName: 'Estação A',
+    network: 'cge',
     distanceMeters: 1000,
     intensityMmPerHour: 24,
     effectiveMmPerHour: 24,

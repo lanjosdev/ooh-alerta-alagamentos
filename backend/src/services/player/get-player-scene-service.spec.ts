@@ -128,6 +128,7 @@ function rainingEvidence(options: { raining: boolean; dryMinutes: number | null 
   const observation: StationObservation = {
     stationId: '1000944',
     stationName: 'Mooca',
+    network: 'cge',
     distanceMeters: 1500,
     intensityMmPerHour: 30,
     effectiveMmPerHour: 30,
