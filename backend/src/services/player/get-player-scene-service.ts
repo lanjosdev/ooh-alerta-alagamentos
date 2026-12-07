@@ -28,7 +28,7 @@ import {
   type PreparedPoint,
   loadPointSources,
 } from '../points/prepare-point-service.js'
-import { collectProximityStreetNames } from '../points/proximity-street-names.js'
+import { SceneOccurrenceScopeBuilder } from '../segments/scene-occurrence-scope.js'
 import { buildPlayerEditorial } from './build-player-editorial.js'
 import { type RoadSegmentForMatching, matchRoadRisk } from './match-road-risk.js'
 import type { PlayerCamera, PlayerSceneData, ScenePreparationSummary } from './player-types.js'
@@ -68,6 +68,11 @@ export interface GetPlayerSceneDependencies {
    * rápida; a preparação continua em segundo plano e entra no próximo refetch.
    */
   clickPreparationWaitMs?: number
+  /**
+   * Área da cena onde as ocorrências são localizadas (B-18/B-19). Sem valor, usa um construtor sem
+   * bairros limítrofes e com o raio abaixo.
+   */
+  occurrenceScopes?: SceneOccurrenceScopeBuilder
   /** Raio de proximidade (padrão: o provisório da etapa 2); só a calibração no replay o troca. */
   proximityRadiusMeters?: number
   nowFn?: () => number
@@ -85,6 +90,27 @@ function toErrorMessage(error: unknown): string {
 
 function roundCoord(value: number): number {
   return Math.round(value * 1_000_000) / 1_000_000
+}
+
+/**
+ * Clique livre como ponto para localizar as ocorrências: mesma forma do ponto salvo (vias e
+ * preparação), com a zona da estação CGE mais próxima. Sem preparação, o índice fica vazio e as
+ * ocorrências casam só pelo nome das vias a até o raio (aproximadas).
+ */
+function clickSceneAsset(lat: number, lon: number, sceneRoads: SceneRoads): OohAsset {
+  return {
+    id: `clique:${lat.toFixed(5)},${lon.toFixed(5)}`,
+    name: '',
+    corridorName: sceneRoads.corridorName ?? '',
+    neighborhood: '',
+    zone: findNearestCgeStation(lat, lon, DEFAULT_CGE_STATION_MAX_DISTANCE_METERS)?.zone ?? '',
+    latitude: lat,
+    longitude: lon,
+    camera: sceneRoads.camera ?? buildCoordinatesCamera(lat, lon, sceneRoads.roads),
+    aliases: [],
+    roads: sceneRoads.roads,
+    ...(sceneRoads.preparation ? { preparation: sceneRoads.preparation } : {}),
+  }
 }
 
 function buildCoordinatesCamera(
@@ -196,6 +222,7 @@ export class GetPlayerSceneService {
   private readonly overpassCooldownMs: number
   private readonly clickPreparationWaitMs: number
   private readonly nowFn: () => number
+  private readonly occurrenceScopes: SceneOccurrenceScopeBuilder
   private overpassCooldownUntilMs = 0
   private lastOverpassError: string | null = null
   private preparationCooldownUntilMs = 0
@@ -208,6 +235,9 @@ export class GetPlayerSceneService {
     this.overpassCooldownMs = deps.overpassCooldownMs ?? DEFAULT_OVERPASS_COOLDOWN_MS
     this.clickPreparationWaitMs = deps.clickPreparationWaitMs ?? DEFAULT_CLICK_PREPARATION_WAIT_MS
     this.nowFn = deps.nowFn ?? (() => Date.now())
+    this.occurrenceScopes =
+      deps.occurrenceScopes ??
+      new SceneOccurrenceScopeBuilder({ proximityRadiusMeters: deps.proximityRadiusMeters })
   }
 
   async execute(input: GetPlayerSceneInput): Promise<PlayerSceneData> {
@@ -250,14 +280,13 @@ export class GetPlayerSceneService {
       cgeDate: input.cgeDate,
       simulate: input.simulate,
       scene: {
-        // Proximidade da etapa 2: corredor alvo + vias com trecho a até o raio + apelidos do ponto.
-        streetNames: roadsPromise.then((result) =>
-          collectProximityStreetNames(
-            { roads: result.roads, aliases: curatedAsset?.aliases },
-            this.deps.proximityRadiusMeters,
+        // Ocorrências localizadas nos trechos da cena (B-18/B-19): ponto salvo e clique preparado
+        // usam a mesma área.
+        occurrenceScope: roadsPromise.then((result) =>
+          this.occurrenceScopes.build(
+            curatedAsset ?? clickSceneAsset(targetLat, targetLon, result),
           ),
         ),
-        zone: curatedAsset?.zone,
       },
     })
 
@@ -302,12 +331,9 @@ export class GetPlayerSceneService {
 
     const roads = matchRoadRisk({
       roads: roadsResult.roads,
-      // Só ocorrências próximas (via da cena) desenham mancha; as demais da zona ficam na aba técnica.
-      floodingPoints: decision.flooding.nearbyPoints,
+      // Só ocorrências posicionadas no trecho desenham mancha, e só no trecho delas (B-18).
+      locatedPoints: decision.flooding.locatedPoints,
       geoSampaZones: geoSampaResult.zones,
-      severityLevel: decision.severityLevel,
-      corridorAliases: curatedAsset?.aliases,
-      proximityRadiusMeters: this.deps.proximityRadiusMeters,
     })
 
     const floodSusceptibility = roadsResult.susceptibility ?? geoSampaResult.status

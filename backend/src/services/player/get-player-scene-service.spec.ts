@@ -91,7 +91,25 @@ function failingPreparation(roadGeometryProvider: RoadGeometryProvider): Prepare
   })
 }
 
+/** Ocorrência da Radial Leste: Av. Alcântara Machado × Av. Salim Farah Maluf, no trecho a ~96 m. */
+function radialLesteOccurrence(overrides: Partial<FloodingPoint> = {}): FloodingPoint {
+  return {
+    zone: 'Zona Leste',
+    neighborhood: 'Mooca',
+    street: 'AV ALCANTARA MACHADO',
+    direction: 'BAIRRO/CENTRO',
+    reference: 'AV SALIM FARAH MALUF',
+    timeWindow: 'Desde 18:00',
+    status: 'ativo-intransitavel',
+    active: true,
+    passable: false,
+    ...overrides,
+  }
+}
+
 function createDeps(options?: {
+  /** Ocorrências do CGE no dia (padrão: uma intransitável no trecho a ~96 m da Radial Leste). */
+  floodingPoints?: FloodingPoint[]
   failOverpass?: boolean
   failGeoSampa?: boolean
   /** Preparação que não termina dentro da espera do clique (segue em segundo plano). */
@@ -144,19 +162,9 @@ function createDeps(options?: {
 
   const floodingMonitorProvider: FloodingMonitorProvider = {
     providerName: 'cge-sp',
-    getFloodingPoints: vi.fn(async (): Promise<FloodingPoint[]> => [
-      {
-        zone: 'Zona Leste',
-        neighborhood: 'Mooca',
-        street: 'AV ALCANTARA MACHADO',
-        direction: 'BAIRRO/CENTRO',
-        reference: 'VD ALCANTARA MACHADO',
-        timeWindow: 'Desde 18:00',
-        status: 'ativo-intransitavel',
-        active: true,
-        passable: false,
-      },
-    ]),
+    getFloodingPoints: vi.fn(
+      async (): Promise<FloodingPoint[]> => options?.floodingPoints ?? [radialLesteOccurrence()],
+    ),
     getStationRainfall: vi.fn(async () => null),
   }
 
@@ -363,22 +371,83 @@ describe('GetPlayerSceneService', () => {
     expect(scene.editorial.statusNote).toContain('não foram verificados')
   })
 
-  it('acende só os trechos a até 300 m do ponto, inclusive na via alvo', async () => {
+  it('acende só o trecho onde a ocorrência está, não a via inteira (B-18)', async () => {
     const { service } = createDeps()
     const scene = await service.execute({ assetId: 'av-radial-leste', date: '2026-01-16', time: '18:15' })
     const lit = scene.roads.features.filter((feature) => feature.properties.riskIntensity > 0)
+    const located = scene.decision.flooding.locatedPoints
 
-    expect(lit.length).toBeGreaterThan(0)
-    expect(lit.every((feature) => (feature.properties.distanceMeters ?? Infinity) <= 300)).toBe(true)
-    // A via alvo continua no payload além do raio, só sem a mancha de água.
+    expect(located).toHaveLength(1)
+    expect(located[0]?.location).toMatchObject({ quality: 'trecho', effect: 'eleva', ceiling: 3 })
+    expect(lit.map((feature) => feature.properties.segmentId)).toEqual(located[0]?.location.segmentIds)
+    // A via alvo continua no payload, sem mancha fora do trecho da ocorrência.
     expect(
       scene.roads.features.some(
-        (feature) =>
-          feature.properties.role === 'alvo' &&
-          (feature.properties.distanceMeters ?? 0) > 300 &&
-          feature.properties.riskIntensity === 0,
+        (feature) => feature.properties.role === 'alvo' && feature.properties.riskIntensity === 0,
       ),
     ).toBe(true)
+  })
+
+  it('CRÍTICO só com intransitável no trecho a até 300 m; transitável leva a ALERTA', async () => {
+    const impassable = await createDeps().service.execute({
+      assetId: 'av-radial-leste',
+      date: '2026-01-16',
+      time: '18:15',
+    })
+    expect(impassable.decision.severityLevel).toBe(3)
+    expect(impassable.decision.evidenceOrigin).toBe('confirmado')
+
+    const passable = await createDeps({
+      floodingPoints: [radialLesteOccurrence({ status: 'ativo-transitavel', passable: true })],
+    }).service.execute({ assetId: 'av-radial-leste', date: '2026-01-16', time: '18:15' })
+    expect(passable.decision.severityLevel).toBe(2)
+  })
+
+  it('confirmado visível fora do raio garante ATENÇÃO; fora do quadro ou de outro trecho, só aba técnica', async () => {
+    const { service } = createDeps({
+      floodingPoints: [
+        // No quadro, a ~1,1 km (13/01): ATENÇÃO, nunca CRÍTICO.
+        radialLesteOccurrence({ reference: 'R SILVA JARDIM' }),
+        // Fora do quadro, a ~1,8 km: aba técnica.
+        radialLesteOccurrence({ street: 'R MELO FREIRE', reference: 'R APUCARANA' }),
+        // Mesma via em outra parte da cidade (referência fora da área): aba técnica.
+        radialLesteOccurrence({ reference: 'PTE DO PIQUERI' }),
+      ],
+    })
+    const scene = await service.execute({ assetId: 'av-radial-leste', date: '2026-01-16', time: '18:15' })
+
+    expect(scene.decision.severityLevel).toBe(1)
+    expect(scene.decision.evidenceOrigin).toBe('confirmado')
+    expect(scene.decision.flooding.nearbyPoints).toEqual([])
+    expect(scene.decision.flooding.locatedPoints.map((point) => point.location.effect)).toEqual([
+      'atencao',
+      'tecnica',
+    ])
+  })
+
+  it('a força da mancha vem do grau da ocorrência, não do nível da cena (docs/11 §4.1)', async () => {
+    // A mesma ocorrência intransitável pinta 1 numa cena CRÍTICO (no raio) e numa cena ATENÇÃO
+    // (visível fora do raio); a transitável pinta menos que a intransitável na cena CRÍTICO.
+    const critical = await createDeps({
+      floodingPoints: [
+        radialLesteOccurrence(),
+        radialLesteOccurrence({ reference: 'R SILVA JARDIM', status: 'ativo-transitavel', passable: true }),
+      ],
+    }).service.execute({ assetId: 'av-radial-leste', date: '2026-01-16', time: '18:15' })
+    const attention = await createDeps({
+      floodingPoints: [radialLesteOccurrence({ reference: 'R SILVA JARDIM' })],
+    }).service.execute({ assetId: 'av-radial-leste', date: '2026-01-16', time: '18:15' })
+
+    expect(critical.decision.severityLevel).toBe(3)
+    expect(attention.decision.severityLevel).toBe(1)
+    const intensity = (scene: typeof critical, segmentId: string | undefined) =>
+      scene.roads.features.find((feature) => feature.properties.segmentId === segmentId)?.properties
+        .riskIntensity
+    const [nearImpassable, farPassable] = critical.decision.flooding.locatedPoints
+    const [farImpassable] = attention.decision.flooding.locatedPoints
+    expect(intensity(critical, nearImpassable?.location.segmentIds[0])).toBe(1)
+    expect(intensity(critical, farPassable?.location.segmentIds[0])).toBe(0.7)
+    expect(intensity(attention, farImpassable?.location.segmentIds[0])).toBe(1)
   })
 
   it('ignora via sem nome ou via distante (> 150 m) mantendo o fallback regional', async () => {
