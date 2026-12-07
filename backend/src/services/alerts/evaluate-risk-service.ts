@@ -5,6 +5,8 @@ import { PROVISIONAL_STABILITY_POLICIES } from '../evidence/provisional-evidence
 import type {
   EvaluatedOfficialAlert,
   EvidenceOrigin,
+  LiveOccurrenceEffect,
+  LocatedFloodingPoint,
   RiskEvaluation,
   SeverityLabel,
   SeverityLevel,
@@ -15,8 +17,16 @@ import type {
 export interface EvaluateRiskInput {
   forecast: RegionForecast | null
   officialAlerts: readonly EvaluatedOfficialAlert[]
-  /** Ocorrências próximas do local (`selectNearbyOccurrences`); as demais da zona não entram. */
+  /**
+   * Ocorrências que elevam o local sem localização no trecho (regiões, `selectNearbyOccurrences`):
+   * valem com teto CRÍTICO. Ignoradas quando `locatedOccurrences` vem preenchido.
+   */
   nearbyOccurrences: readonly FloodingPoint[]
+  /**
+   * Cena: ocorrências localizadas nos trechos (B-18/B-19), cada uma com efeito e teto por
+   * localização (DEC-11). Substitui `nearbyOccurrences` no nível.
+   */
+  locatedOccurrences?: readonly LocatedFloodingPoint[]
   /** Observação local da rotina de evidências (B-46/B-47); null sem estação no raio máximo. */
   stationObservation: StationObservation | null
   historicalRiskWeight: number
@@ -90,6 +100,23 @@ const SIMULATION_PRESETS: Record<
   },
 }
 
+interface OccurrenceEvidence {
+  point: FloodingPoint
+  effect: LiveOccurrenceEffect
+  ceiling: SeverityLevel
+}
+
+function toOccurrenceEvidence(input: EvaluateRiskInput): OccurrenceEvidence[] {
+  if (input.locatedOccurrences) {
+    return input.locatedOccurrences.map((point) => ({
+      point,
+      effect: point.location.effect,
+      ceiling: point.location.ceiling,
+    }))
+  }
+  return input.nearbyOccurrences.map((point) => ({ point, effect: 'eleva', ceiling: 3 }))
+}
+
 const SEVERITY_LABELS: Record<SeverityLevel, SeverityLabel> = {
   0: 'NORMAL',
   1: 'ATENCAO',
@@ -146,9 +173,11 @@ export class EvaluateRiskService {
       }
     }
 
-    const activeNearby = input.nearbyOccurrences.filter((point) => point.active)
-    const activeImpassable = activeNearby.filter((point) => !point.passable)
-    const activePassable = activeNearby.filter((point) => point.passable)
+    const activeEvidence = toOccurrenceEvidence(input).filter((entry) => entry.point.active)
+    const elevating = activeEvidence.filter((entry) => entry.effect === 'eleva')
+    const activeImpassable = elevating.filter((entry) => !entry.point.passable)
+    const activePassable = elevating.filter((entry) => entry.point.passable)
+    const attentionOnly = activeEvidence.filter((entry) => entry.effect === 'atencao')
 
     const prob2h = input.forecast?.maxRainProbabilityNext2hPercent ?? 0
     const peak2h = input.forecast?.peakRainIntensityNext2hMmPerHour ?? 0
@@ -224,18 +253,34 @@ export class EvaluateRiskService {
       reasons.push('Modelo corroborado por observação local')
     }
 
-    if (activePassable.length >= 1) {
-      severityLevel = Math.max(severityLevel, 2) as SeverityLevel
-      evidenceOrigin = 'confirmado'
-      reasons.push(`${activePassable.length} alagamento(s) ativo(s) e transitável(is) em via da cena`)
+    // Confirmado no trecho fora do raio (visível) ou aproximado no bairro: no mínimo ATENÇÃO, nunca
+    // acima (DEC-11).
+    if (attentionOnly.length >= 1) {
+      if (severityLevel <= 1) {
+        severityLevel = 1
+        evidenceOrigin = 'confirmado'
+      }
+      reasons.push(`${attentionOnly.length} alagamento(s) ativo(s) visível(is) fora do raio ou sem posição no bairro do local`)
     }
 
+    // Ocorrência que eleva: o grau define o alvo (transitável ALERTA, intransitável CRÍTICO) e a
+    // localização define o teto (aproximada no bairro: no máximo ALERTA).
+    const raiseTo = (entry: OccurrenceEvidence): SeverityLevel =>
+      Math.min(entry.point.passable ? 2 : 3, entry.ceiling) as SeverityLevel
+    const occurrenceLevel = elevating.reduce<SeverityLevel>(
+      (max, entry) => Math.max(max, raiseTo(entry)) as SeverityLevel,
+      0,
+    )
+
+    if (activePassable.length >= 1) {
+      reasons.push(`${activePassable.length} alagamento(s) ativo(s) e transitável(is) perto do local`)
+    }
     if (activeImpassable.length >= 1) {
-      severityLevel = 3
+      reasons.push(`${activeImpassable.length} alagamento(s) ativo(s) e intransitável(is) perto do local`)
+    }
+    if (occurrenceLevel >= 1 && occurrenceLevel >= severityLevel) {
+      severityLevel = occurrenceLevel
       evidenceOrigin = 'confirmado'
-      reasons.push(
-        `${activeImpassable.length} alagamento(s) ativo(s) e intransitável(is) em via da cena`,
-      )
     }
 
     if (reasons.length === 0) {

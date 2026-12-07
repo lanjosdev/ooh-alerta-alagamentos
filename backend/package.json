@@ -23,6 +23,7 @@
     "history:locate": "tsx scripts/locate-cge-history.ts",
     "history:locate-report": "tsx scripts/locate-cge-history.ts --report-only",
     "history:aggregate": "tsx scripts/aggregate-flood-history.ts",
+    "history:neighborhoods": "tsx scripts/export-point-neighborhoods.ts",
     "scenarios:record": "tsx --use-system-ca scripts/record-scenarios.ts",
     "scenarios:report": "tsx scripts/report-scenarios.ts",
     "cemaden:stations": "tsx --use-system-ca scripts/fetch-cemaden-stations.ts",

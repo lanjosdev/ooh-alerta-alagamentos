@@ -71,6 +71,7 @@ function makeDecision(
       passableInZoneCount: 0,
       pointsInZone: [],
       nearbyPoints: [],
+      locatedPoints: [],
       nearbyActiveCount: 0,
       nearbyImpassableCount: 0,
       stationRainfall: null,

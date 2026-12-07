@@ -24,6 +24,33 @@ export interface TemporalContext {
  */
 export type EvidenceOrigin = 'previsao' | 'observacao' | 'confirmado'
 
+/** Qualidade da localização da ocorrência ao vivo na área do local (DEC-19, localizador v3). */
+export type LiveOccurrenceQuality = 'trecho' | 'aproximada' | 'fora_do_piloto'
+
+/**
+ * Efeito da ocorrência na cena (DEC-11, teto por localização):
+ * - `eleva`: eleva a cena até o teto (`ceiling`);
+ * - `atencao`: confirmado no trecho fora do raio (visível) ou aproximado no bairro do local:
+ *   garante ATENÇÃO, nunca mais;
+ * - `tecnica`: não muda o nível, fica só na aba técnica.
+ */
+export type LiveOccurrenceEffect = 'eleva' | 'atencao' | 'tecnica'
+
+export interface LiveOccurrenceLocation {
+  quality: LiveOccurrenceQuality
+  /** Distância do local à posição no trecho; null sem posição. */
+  distanceMeters: number | null
+  /** Trechos (`segmentId`) onde a ocorrência está; vazio sem posição. */
+  segmentIds: string[]
+  ceiling: SeverityLevel
+  effect: LiveOccurrenceEffect
+}
+
+/** Ocorrência do CGE com a localização e o efeito na cena avaliada (B-18/B-19). */
+export interface LocatedFloodingPoint extends FloodingPoint {
+  location: LiveOccurrenceLocation
+}
+
 /**
  * Observação local de chuva (B-46/B-47): intensidade recente de uma estação CGE dentro do raio
  * máximo do local, calculada pela rotina de evidências da cidade.
@@ -117,8 +144,16 @@ export interface OohAlertDecision {
     impassableInZoneCount: number
     passableInZoneCount: number
     pointsInZone: FloodingPoint[]
-    /** Ocorrências próximas (via da cena ou bairro da região, na mesma zona): as únicas que elevam. */
+    /**
+     * Ocorrências que elevam a cena: na cena, as localizadas no trecho a até o raio ou aproximadas
+     * no bairro do local (B-18/B-19); nas regiões, as do bairro da região na mesma zona.
+     */
     nearbyPoints: FloodingPoint[]
+    /**
+     * Ocorrências localizadas na área da cena (trecho ou aproximada), com o efeito de cada uma.
+     * Vazio nas regiões e nas coordenadas sem cena.
+     */
+    locatedPoints: LocatedFloodingPoint[]
     nearbyActiveCount: number
     nearbyImpassableCount: number
     stationRainfall: StationRainfall | null

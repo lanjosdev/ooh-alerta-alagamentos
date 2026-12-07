@@ -184,6 +184,17 @@ const floodingPointSchema = z.object({
   passable: z.boolean(),
 })
 
+/** Ocorrência localizada na área da cena, com o efeito no nível (B-18/B-19, DEC-11). */
+const locatedFloodingPointSchema = floodingPointSchema.extend({
+  location: z.object({
+    quality: z.enum(['trecho', 'aproximada', 'fora_do_piloto']),
+    distanceMeters: z.number().nullable(),
+    segmentIds: z.array(z.string()),
+    ceiling: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+    effect: z.enum(['eleva', 'atencao', 'tecnica']),
+  }),
+})
+
 const stationRainfallSchema = z.object({
   stationId: z.string(),
   stationName: z.string().nullable(),
@@ -254,6 +265,7 @@ export const oohAlertDecisionSchema = z.object({
     passableInZoneCount: z.number().int(),
     pointsInZone: z.array(floodingPointSchema),
     nearbyPoints: z.array(floodingPointSchema),
+    locatedPoints: z.array(locatedFloodingPointSchema),
     nearbyActiveCount: z.number().int(),
     nearbyImpassableCount: z.number().int(),
     stationRainfall: stationRainfallSchema.nullable(),

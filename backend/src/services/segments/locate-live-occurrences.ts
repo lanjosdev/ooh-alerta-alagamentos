@@ -1,0 +1,147 @@
+import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
+import { normalizeRegionText } from '../../repositories/region-repository.js'
+import { getDistanceInMeters } from '../../utils/location.js'
+import { normalizeStreetName, streetsMatch } from '../../utils/street-name.js'
+import type {
+  LiveOccurrenceLocation,
+  LocatedFloodingPoint,
+  SeverityLevel,
+} from '../alerts/alert-types.js'
+import { PROVISIONAL_PROXIMITY_RADIUS_METERS } from '../evidence/provisional-evidence-thresholds.js'
+import { nearestSegmentId } from '../history/aggregate-flood-history.js'
+import { locateCgeOccurrence, type PilotRoadIndex } from '../history/locate-cge-occurrence.js'
+
+/**
+ * Área de uma cena para localizar as ocorrências ao vivo (B-18/B-19). Mesma forma para o ponto
+ * salvo e para o clique preparado, o que garante a paridade entre os dois.
+ */
+export interface SceneOccurrenceScope {
+  /** Coordenada do local (ponto salvo ou clique). */
+  latitude: number
+  longitude: number
+  /** Índice só com o ponto da cena (as vias da preparação). Vazio sem preparação. */
+  roadIndex: PilotRoadIndex
+  /**
+   * Bairros do local no vocabulário do CGE: o próprio (estação CGE mais próxima) e os limítrofes
+   * (bairros com ocorrências no trecho na área do ponto em 5 anos, DEC-11/DEC-22).
+   */
+  neighborhoods: readonly string[]
+  /**
+   * Sem preparação (vias da consulta rápida, sem `segmentId`): nomes das vias a até o raio. Uma
+   * ocorrência casada por eles vale como aproximada, sem posição e sem mancha.
+   */
+  fallbackStreetNames: readonly string[]
+  /** Trechos visíveis na peça (quadro fixo ou corredor alvo). */
+  visibleSegmentIds: ReadonlySet<string>
+  radiusMeters?: number
+}
+
+/** Teto por grau da ocorrência no trecho a até o raio: intransitável até CRÍTICO. */
+function trechoCeiling(point: FloodingPoint): SeverityLevel {
+  return point.passable ? 2 : 3
+}
+
+function splitNeighborhoods(value: string): string[] {
+  return value
+    .split('/')
+    .map((part) => normalizeRegionText(part))
+    .filter((part) => part.length > 0)
+}
+
+/** Bairro do CGE casa com um bairro do local (tolerante: "Sé / Centro" casa com "Sé"). */
+export function neighborhoodMatches(neighborhood: string, scopeNeighborhoods: readonly string[]): boolean {
+  const parts = splitNeighborhoods(neighborhood)
+  if (parts.length === 0) {
+    return false
+  }
+  return scopeNeighborhoods.some((candidate) =>
+    splitNeighborhoods(candidate).some((part) => parts.includes(part)),
+  )
+}
+
+function approximateLocation(point: FloodingPoint, scope: SceneOccurrenceScope): LiveOccurrenceLocation {
+  // Aproximada (sem posição) no bairro do local ou num limítrofe: no máximo ATENÇÃO (DEC-11 revista
+  // em 07/12/2026: até ALERTA gerava 3 falsos alarmes no replay, todos sem posição).
+  const inNeighborhood = neighborhoodMatches(point.neighborhood, scope.neighborhoods)
+  return {
+    quality: 'aproximada',
+    distanceMeters: null,
+    segmentIds: [],
+    ceiling: inNeighborhood ? 1 : 0,
+    effect: inNeighborhood ? 'atencao' : 'tecnica',
+  }
+}
+
+function outsideLocation(): LiveOccurrenceLocation {
+  return { quality: 'fora_do_piloto', distanceMeters: null, segmentIds: [], ceiling: 0, effect: 'tecnica' }
+}
+
+/**
+ * Localiza uma ocorrência ao vivo na área da cena com o localizador v3 (sem alterá-lo) e decide o
+ * efeito pelo teto por localização (DEC-11):
+ * - no trecho a até o raio: eleva até ALERTA (transitável) ou CRÍTICO (intransitável);
+ * - no trecho fora do raio e visível (no quadro): no mínimo ATENÇÃO; fora do quadro, aba técnica;
+ * - aproximada no bairro do local ou num limítrofe: no mínimo e no máximo ATENÇÃO;
+ * - aproximada em outro bairro ou fora do piloto: só aba técnica.
+ */
+export function locateLiveOccurrence(point: FloodingPoint, scope: SceneOccurrenceScope): LiveOccurrenceLocation {
+  const radius = scope.radiusMeters ?? PROVISIONAL_PROXIMITY_RADIUS_METERS
+  const indexedPoint = scope.roadIndex.allPoints()[0]
+
+  if (!indexedPoint) {
+    const street = normalizeStreetName(point.street)
+    const matches = scope.fallbackStreetNames.some((name) => streetsMatch(name, street))
+    return matches ? approximateLocation(point, scope) : outsideLocation()
+  }
+
+  const location = locateCgeOccurrence(point, scope.roadIndex)
+  if (location.quality === 'aproximada') {
+    return approximateLocation(point, scope)
+  }
+  if (location.quality !== 'trecho' || location.latitude === null || location.longitude === null) {
+    return outsideLocation()
+  }
+
+  const distanceMeters = Math.round(
+    getDistanceInMeters(scope.latitude, scope.longitude, location.latitude, location.longitude),
+  )
+  const position = indexedPoint.projection.toPlanar([location.longitude, location.latitude])
+  const segmentId = nearestSegmentId(scope.roadIndex.matchRoads(indexedPoint, point.street), position)
+  if (distanceMeters <= radius) {
+    return {
+      quality: 'trecho',
+      distanceMeters,
+      segmentIds: segmentId ? [segmentId] : [],
+      ceiling: trechoCeiling(point),
+      effect: 'eleva',
+    }
+  }
+  // Fora do raio, só o confirmado visível (trecho no quadro fixo) garante ATENÇÃO; o resto da área
+  // avaliada fica na aba técnica.
+  const visible = segmentId !== null && scope.visibleSegmentIds.has(segmentId)
+  return {
+    quality: 'trecho',
+    distanceMeters,
+    segmentIds: segmentId ? [segmentId] : [],
+    ceiling: visible ? 1 : 0,
+    effect: visible ? 'atencao' : 'tecnica',
+  }
+}
+
+/**
+ * Localiza as ocorrências do dia na cena. Devolve só as que estão na área (trecho ou aproximada);
+ * as fora do piloto ficam na aba técnica (`pointsInZone`), como antes.
+ */
+export function locateLiveOccurrences(
+  points: readonly FloodingPoint[],
+  scope: SceneOccurrenceScope,
+): LocatedFloodingPoint[] {
+  const located: LocatedFloodingPoint[] = []
+  for (const point of points) {
+    const location = locateLiveOccurrence(point, scope)
+    if (location.quality !== 'fora_do_piloto') {
+      located.push({ ...point, location })
+    }
+  }
+  return located
+}
