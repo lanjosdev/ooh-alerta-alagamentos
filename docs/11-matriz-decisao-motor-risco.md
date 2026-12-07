@@ -98,6 +98,11 @@ Nomes únicos para o motor, o payload de `/v1/player/scene` (R13/B-25), os feeds
 
 Os nomes antigos do docs/04 R4 (`presumido`, `confirmado-*`) ficam substituídos por estes.
 
+**No payload desde o PR 4B (07/12/2026):** cada trecho de `/v1/player/scene` traz `segmentState` (sem o `provavel`, que entra no PR 4C), `evidenceOrigin` e a **propensão** estática, separada do estado do momento: `propensity { chronic, floodDays5y, susceptibilityGrade }`. O `riskIntensity` continua só no confirmado (DEC-15).
+- **Risco:** modelo de chuva forte **e** trecho suscetível (GeoSampa) ou crônico; grau **alto** com trecho crônico ou na mancha de 5 anos, senão **moderado** (§2.1). O estado não muda o nível da cena.
+- **Confirmado:** a ocorrência ativa localizada no trecho que conta na cena (a mesma da mancha).
+- **Crônico:** os dias com alagamento em 5 anos vêm da mesma agregação do histórico (B-15), recalculada por cena com a posição guardada de cada ocorrência, até a véspera do dia da cena. Assim o ponto salvo e o clique preparado na mesma área têm o mesmo histórico. Nos 10 pontos preparados, o cálculo bate com o `segment_flood_history` (de 5 a 15 trechos crônicos por ponto). `chronic: null` significa sem registro ou fora da base (C11), nunca "não crônico confirmado".
+
 ---
 
 ## 3. Nível da Cena (DEC-11, decidida em 03/12/2026)
@@ -120,6 +125,8 @@ O backend mantém os **4 níveis** (`NORMAL`, `ATENCAO`, `ALERTA`, `CRITICO`).
 
 **Regra das vizinhas:** trechos em **risco** (alvo ou vizinhas) **nunca elevam a cena acima de ATENÇÃO**; só **provável** e **confirmado** próximos elevam. Isso evita que, com mais vizinhas avaliadas, quase sempre exista algum trecho em risco e a peça viva em alerta.
 
+**Implementação (PR 4B, 07/12/2026):** a tabela é a função pura `decideSceneLevel` (`backend/src/services/segments/decide-scene-level.ts`), usada pelo `EvaluateRiskService` na cena e nas regiões. Ela devolve o nível, a origem e o **motivo da cena** (`decision.sceneDriver`): `kind` (`ocorrencia`, `ocorrencia_fora_do_raio`, `ocorrencia_aproximada`, `chuva_intensa`, `chuva_agora`, `previsao`, `sem_risco`), a via citada, quantas outras vias, qualidade da localização, distância, bairro, início e grau. A via citada é a do tipo que decide a cena, pelo critério corredor alvo → mais próxima → mais dias com alagamento em 5 anos; as outras vias contam vias distintas, não trechos. Os textos leem o `sceneDriver` sem recalcular. Os sinais estabilizados de chuva saem em `decision.signals`. As métricas dos cenários ficaram idênticas.
+
 ---
 
 ## 4. Saída na Peça (texto, selo e visual)
@@ -131,8 +138,8 @@ Tabela reescrita em 03/12/2026 com os títulos, textos e tempos verbais do pacot
 | NORMAL | NORMAL | Conteúdo do estado "sem risco" (DEC-09). Muda se a camada sutil dos crônicos entrar | Mapa limpo |
 | ATENÇÃO por previsão | ATENÇÃO — previsão | "ATENÇÃO PARA CHUVA FORTE"; "Previsão de chuva forte nas próximas horas" (fala de chuva, no futuro; nunca "pode alagar" no título) | Risco em azul claro graduado nos trechos baixos suscetíveis ou crônicos (DEC-15); nunca vermelho |
 | ATENÇÃO por observação ou Estado de Atenção | ATENÇÃO — chuva agora | "CHUVA FORTE AGORA"; "Chuva forte agora na região" / "CGE em estado de atenção na zona" | Igual à linha anterior |
-| ATENÇÃO por ocorrência no trecho fora do raio, visível **(etapa 4, PR 4B)** | ATENÇÃO — alagamento próximo | "ALAGAMENTO A 1,2 KM"; "Alagamento na Av. X (CGE, desde 15:38)." e, com previsão, "Previsão de chuva forte nas próximas horas." | Vermelho no trecho da ocorrência; indicador de direção e distância, se fora do quadro (B-29) |
-| ATENÇÃO por ocorrência aproximada no bairro **(etapa 4, PR 4B)** | ATENÇÃO — alagamento na região | "ALAGAMENTO REGISTRADO"; "Alagamento na Av. X, região de Pinheiros (CGE, desde 15:38).", nunca com distância | Sem mancha (não há posição); rótulo na via na etapa 5 |
+| ATENÇÃO por ocorrência no trecho fora do raio, visível **(entregue no PR 4B)** | ATENÇÃO — alagamento próximo | "ALAGAMENTO A 1,2 KM"; "Alagamento na Av. X (CGE, desde 15:38)." e, com previsão, "Previsão de chuva forte nas próximas horas." | Vermelho no trecho da ocorrência; indicador de direção e distância, se fora do quadro (B-29) |
+| ATENÇÃO por ocorrência aproximada no bairro **(entregue no PR 4B)** | ATENÇÃO — alagamento na região | "ALAGAMENTO REGISTRADO"; "Alagamento na Av. X, região de Pinheiros (CGE, desde 15:38).", nunca com distância; com previsão, acrescenta "Previsão de chuva forte nas próximas horas." | Sem mancha (não há posição); rótulo na via na etapa 5 |
 | ALERTA por modelo + observação local | ALERTA — chuva intensa | "ALERTA DE CHUVA INTENSA"; "Chuva intensa agora na região" (sem citar via como alagada) | Risco em azul graduado; sem vermelho |
 | ALERTA por provável **(etapa 4, PR 4C)** | ALERTA — provável | "CHUVA INTENSA AGORA"; "R. X costuma alagar: evite." ou "R. X e outras 2 vias costumam alagar: evite." (agora, nunca "nas próximas horas") | Na etapa 4, sem mancha (`riskIntensity = 0`, DEC-15); na etapa 5, azul ~95–97% com gota estática |
 | ALERTA por confirmado transitável no trecho | ALERTA — confirmado | "ALAGAMENTO REGISTRADO"; "Alagamento na R. X (CGE, desde 15:38)." | Vermelho no trecho, com marcador |
@@ -377,16 +384,16 @@ Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). O raio de p
 - [x] Nenhuma combinação só de modelos, dados estáticos e Estado de Atenção da zona eleva a cena acima de ATENÇÃO (etapa 1; o Estado de Atenção da zona ainda não é lido).
 - [ ] Observação de estação fora do raio máximo não forma "provável".
 - [ ] Leitura implausível de uma estação isolada não forma "provável" antes de ser confirmada.
-- [ ] Ocorrência com localização aproximada em outro bairro não eleva a cena e não aparece na peça; no mesmo bairro ou em bairro limítrofe, não passa de ATENÇÃO e o texto não cita distância. (PR 4A: nível e aba técnica feitos; o texto entra no 4B.)
+- [x] Ocorrência com localização aproximada em outro bairro não eleva a cena e não aparece na peça; no mesmo bairro ou em bairro limítrofe, não passa de ATENÇÃO e o texto não cita distância (PR 4A e 4B).
 - [x] CRÍTICO só ocorre com ocorrência intransitável localizada no trecho (PR 4A).
-- [ ] Uma ocorrência confirmada visível no mapa nunca aparece com o selo NORMAL.
+- [x] Uma ocorrência confirmada visível no mapa nunca aparece com o selo NORMAL (PR 4A: nível ATENÇÃO; PR 4B: texto de alagamento, não de previsão).
 - [x] No nível ATENÇÃO, e no ALERTA por modelo + observação, a peça não desenha mancha de água (etapa 1, B-07).
 - [ ] O provável expira sem renovação da observação; o confirmado tem prazo máximo.
 - [x] A chuva observada usa intensidade recente, não o acumulado do período (etapa 1, B-46).
-- [ ] Ausência de histórico nunca reduz o peso de um trecho; o grau do risco segue a seção 2.1. (Etapa 3: o peso calculado nunca fica abaixo da base de 0,75; falta o grau por cronicidade no motor, etapa 4.)
+- [ ] Ausência de histórico nunca reduz o peso de um trecho; o grau do risco segue a seção 2.1. (Etapa 3: o peso calculado nunca fica abaixo da base de 0,75. PR 4B: grau alto por cronicidade no estado do trecho, e falta de registro fica `chronic: null`.)
 - [x] Todo trecho visível na câmera fixa é avaliado (etapa 2, B-12/B-32: união dos quadros 16:9 e 9:16 + 500 m).
 - [x] Trechos em risco nunca elevam a cena acima de ATENÇÃO (etapa 1: a suscetibilidade ainda não entra no nível).
-- [ ] Clique livre e ponto salvo no mesmo local, no mesmo instante, mostram o mesmo estado. (PR 4A: as ocorrências são localizadas igual nos dois; o estado completo por trecho vem no 4B.)
-- [ ] O payload, os feeds e o frontend usam os estados canônicos da seção 2.3.
+- [x] Clique livre e ponto salvo no mesmo local, no mesmo instante, mostram o mesmo estado (PR 4A: ocorrências; PR 4B: histórico do trecho pela posição guardada, testado).
+- [ ] O payload, os feeds e o frontend usam os estados canônicos da seção 2.3. (PR 4B: no payload da cena, sem o provável; feeds no 4D; frontend no B-27.)
 - [ ] Cada situação da seção 4 tem selo, texto e visual definidos.
 - [ ] A via alvo e as vizinhas são desenhadas pelos mesmos critérios de tipo e grau, sem destaque visual próprio para a via alvo; o único marcador do ponto é o pin "você está aqui" (§4.1).

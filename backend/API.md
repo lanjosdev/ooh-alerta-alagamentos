@@ -49,7 +49,11 @@ Motor por **classes de evidência** (etapa 1 do antialarmismo, [docs/06](../docs
 
 - **Ocorrências fora das vias da cena** continuam em `flooding.pointsInZone` (aba técnica), mas **não elevam** a cena nem entram no texto. Em `/v1/alerts/by-coordinates` não há vias da cena, então nenhuma ocorrência eleva (limitação até a vizinhança por distância, B-19).
 - **Estabilidade por evidência (B-06 v1, em memória):** em tempo real, a previsão só vale depois de **10 min** sustentada e se mantém por **30 min** após cair (histerese), por célula de previsão; o INMET só tem a histerese. Logo após reiniciar o backend, a previsão leva até 10 min para elevar a cena. Consultas históricas por HTTP não usam estabilidade.
-- **Textos (B-04):** escala de horas ("nas próximas horas"); `ATENCAO` fala só em chuva; só ocorrência próxima cita alagamento e as vias.
+- **Textos (B-04):** escala de horas ("nas próximas horas"); `ATENCAO` por previsão ou chuva fala só em chuva; só ocorrência cita alagamento e as vias.
+- **ATENÇÃO por ocorrência (PR 4B, docs/11 §4):** lida do `sceneDriver`, nunca com o texto de previsão:
+  - no trecho, fora do raio: título "ALAGAMENTO A 1,2 KM" (uma casa, vírgula); texto "Alagamento na AV X (CGE, desde 15:38)." e, com previsão, "Previsão de chuva forte nas próximas horas.";
+  - aproximada no bairro: título "ALAGAMENTO REGISTRADO"; texto "Alagamento na AV X, região de Pinheiros (CGE, desde 15:38).", sem distância (e a linha da previsão, se houver);
+  - cita uma via e soma "e outra via" / "e outras N vias"; diz desde quando, nunca até quando. Nos feeds, o título leva o sufixo "— <local>".
 - **Avisos INMET:** todos seguem em `officialAlerts`, anotados com `inEffect`, `rainRelated` e `countsForRisk`; só os com `countsForRisk` entram no motor e no texto.
 
 ---
@@ -145,6 +149,17 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
       "simulated": false,
       "reasons": ["Modelo: previsão de chuva forte nas próximas horas (70% de chance, pico de 8.0 mm/h)"],
       "evidenceOrigin": "previsao",
+      "sceneDriver": {
+        "kind": "previsao",
+        "streetName": null,
+        "otherStreetsCount": 0,
+        "locationQuality": null,
+        "distanceMeters": null,
+        "neighborhood": null,
+        "startedAt": null,
+        "passable": null
+      },
+      "signals": { "model": true, "localObservation": false },
       "display": {
         "headline": "ATENÇÃO PARA CHUVA FORTE — Butantã",
         "message": "Previsão de chuva forte na região de Butantã nas próximas horas. Chance de chuva nas próximas horas: 70%.",
@@ -224,6 +239,12 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
   - `ceiling` (`0`–`3`) e `effect` (`eleva`, `atencao` ou `tecnica`), pelo teto por localização da DEC-11 ([docs/11 §2.2](../docs/11-matriz-decisao-motor-risco.md)).
 
   Vazio nas regiões e em `by-coordinates` (sem cena). Inclui ocorrências inativas do dia (só as ativas contam no nível).
+- **Campos da etapa 4 (aditivos, PR 4B):**
+  - `sceneDriver`: motivo da cena, que os textos leem ([docs/11 §3](../docs/11-matriz-decisao-motor-risco.md)):
+    - `kind`: `ocorrencia` (eleva; nas regiões, a do bairro), `ocorrencia_fora_do_raio`, `ocorrencia_aproximada`, `chuva_intensa` (modelo + observação local), `chuva_agora`, `previsao` ou `sem_risco`;
+    - `streetName` e `otherStreetsCount`: a via citada (do tipo que decide a cena, pelo critério corredor alvo → mais próxima → mais dias com alagamento em 5 anos) e quantas outras vias distintas;
+    - `locationQuality`, `distanceMeters` (`null` sem posição), `neighborhood` (bairro do CGE), `startedAt` (`HH:MM`, início do CGE) e `passable`. Todos `null` fora dos tipos de ocorrência.
+  - `signals`: `{ model, localObservation }`, os sinais de chuva já estabilizados que entraram na decisão.
   - `flooding.stationObservation`: observação local da rotina de evidências (estação até 4 km; `intensityMmPerHour` da janela de ~15 min, `effectiveMmPerHour` com decaimento, `quarantined`, `stableLevel`, `readAt`). É `null` sem estação no raio, sem leitura recente, com a rotina desligada ou em modo histórico. `stationRainfall` continua sendo a leitura bruta.
 
 #### `GET /v1/alerts/by-coordinates?lat=&lon=`
@@ -309,6 +330,12 @@ Executa busca textual de endereços e avenidas restrita ao Estado de São Paulo 
 Orquestra a cena completa pronta para o Player Criativo DOOH (`PlayerSceneData`): decisão de risco (`decision`, contendo `decision.temporal` como fonte única), textos editoriais PT-BR (`editorial`), câmera com `bounds`, `FeatureCollection` GeoJSON dos trechos viários com `riskIntensity` (`0..1`) e status detalhado das 5 fontes.
 
 - **Mancha de água só no trecho da ocorrência (B-07, B-18, PR 4A):** `riskIntensity > 0` e `matchedCge: true` só no trecho (`segmentId`) onde uma ocorrência **ativa** que conta na cena foi localizada (`decision.flooding.locatedPoints[].location.segmentIds`, com `effect` `eleva` ou `atencao`), dentro ou fora do raio. Ocorrência só técnica (`effect = tecnica`) não pinta. Aproximadas e vias sem `segmentId` (consulta rápida do clique) não têm mancha. Corredor principal e trechos em mancha GeoSampa sem ocorrência ficam com `riskIntensity: 0`.
+- **Estado e propensão de cada trecho (PR 4B, B-20, docs/11 §2.3):** cada feature viária ganha:
+  - `segmentState`: `sem_risco`, `risco_moderado`, `risco_alto`, `confirmado_transitavel` ou `confirmado_intransitavel` (o `provavel` entra no PR 4C). Risco = modelo de chuva forte (`decision.signals.model`) **e** trecho suscetível ou crônico; alto com crônico ou mancha de 5 anos. Confirmado = o mesmo trecho com mancha. O estado não muda o nível da cena;
+  - `evidenceOrigin`: `confirmado`, `previsao` ou `null` (sem risco);
+  - `propensity`: `{ chronic, floodDays5y, susceptibilityGrade }`, a propensão estática. `chronic` é `true` com ≥ 3 dias com alagamento em 5 anos no trecho, `false` com 1 ou 2, `null` sem registro ou fora da base histórica (C11). Os dias vêm da base histórica até a véspera do dia da cena, iguais para o ponto salvo e o clique preparado. `null` nas vias sem `segmentId`.
+
+  O `riskIntensity` continua só no confirmado; o desenho do risco em azul fica para o B-27.
 - **Força da mancha pelo grau, não pela cena (docs/11 §4.1):** `riskIntensity` é fixo pelo grau da ocorrência: `0.7` transitável, `1` intransitável (intransitável prevalece no mesmo trecho). A mesma ocorrência tem o mesmo valor em ATENÇÃO, ALERTA ou CRÍTICO. O frontend ainda aplica o nível da cena no desenho até o B-27.
 
 - **Trechos e parte fixa (etapa 2, B-12, B-21, B-22, B-32):** catálogo e clique livre passam pelo mesmo serviço de preparação.
@@ -396,7 +423,10 @@ Orquestra a cena completa pronta para o Player Criativo DOOH (`PlayerSceneData`)
                 "maxDepthMeters": 0.9,
                 "lowStretches": { "type": "MultiLineString", "coordinates": [[[-46.6893, -23.6212], [-46.6871, -23.6216]]] },
                 "lowStretchesReturnPeriodYears": 100
-              }
+              },
+              "segmentState": "confirmado_intransitavel",
+              "evidenceOrigin": "confirmado",
+              "propensity": { "chronic": true, "floodDays5y": 9, "susceptibilityGrade": "moderado" }
             }
           }
         ]

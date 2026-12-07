@@ -423,6 +423,27 @@ describe('GetPlayerSceneService', () => {
       'atencao',
       'tecnica',
     ])
+
+    // Motivo da cena e texto de alagamento, nunca o texto de previsão (B-20, docs/11 §4).
+    expect(scene.decision.sceneDriver).toMatchObject({
+      kind: 'ocorrencia_fora_do_raio',
+      streetName: 'AV ALCANTARA MACHADO',
+      locationQuality: 'trecho',
+    })
+    expect(scene.editorial.headline).toMatch(/^ALAGAMENTO A \d+,\d KM$/)
+    expect(scene.editorial.statusNote).toContain('Alagamento na AV ALCANTARA MACHADO (CGE')
+    expect(scene.editorial.headline).not.toContain('CHUVA FORTE')
+    expect(scene.decision.display.headline).toMatch(/^ALAGAMENTO A \d+,\d KM — /)
+
+    // Confirmado visível fora do raio nunca aparece com o selo NORMAL; o trecho dele fica
+    // confirmado no payload.
+    const confirmed = scene.roads.features.filter(
+      (feature) => feature.properties.segmentState === 'confirmado_intransitavel',
+    )
+    expect(confirmed.map((feature) => feature.properties.segmentId)).toEqual(
+      scene.decision.flooding.locatedPoints[0]?.location.segmentIds,
+    )
+    expect(confirmed.every((feature) => feature.properties.evidenceOrigin === 'confirmado')).toBe(true)
   })
 
   it('a força da mancha vem do grau da ocorrência, não do nível da cena (docs/11 §4.1)', async () => {

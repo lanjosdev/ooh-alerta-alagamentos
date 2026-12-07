@@ -5,7 +5,9 @@ import {
 import type { OohAsset } from '../../repositories/ooh-asset-repository.js'
 import { PilotRoadIndex } from '../history/locate-cge-occurrence.js'
 import { collectProximityStreetNames } from '../points/proximity-street-names.js'
+import { addDaysIso, getSaoPauloTodayIso } from '../../utils/temporal.js'
 import type { SceneOccurrenceScope } from './locate-live-occurrences.js'
+import type { SegmentFloodDaysProvider } from './segment-propensity.js'
 
 /** Bairros limítrofes do ponto no vocabulário do CGE (DEC-11); vazio sem histórico. */
 export type PointNeighborhoodLookup = (pointId: string) => Promise<readonly string[]>
@@ -16,6 +18,8 @@ export interface SceneOccurrenceScopeBuilderOptions {
   proximityRadiusMeters?: number
   /** Quantos índices de cena ficam em memória (padrão 200). */
   maxCachedIndexes?: number
+  /** Dias com alagamento por trecho (B-20); sem ele, a cena fica sem registro histórico. */
+  segmentFloodDays?: SegmentFloodDaysProvider
 }
 
 const DEFAULT_MAX_CACHED_INDEXES = 200
@@ -37,14 +41,29 @@ export class SceneOccurrenceScopeBuilder {
     return this.options.proximityRadiusMeters
   }
 
-  async build(asset: OohAsset): Promise<SceneOccurrenceScope> {
+  /**
+   * `date` é o dia da cena (replay) ou `undefined` (tempo real); o histórico do trecho vai até a
+   * véspera, para o próprio dia não entrar na propensão.
+   */
+  async build(asset: OohAsset, date?: string): Promise<SceneOccurrenceScope> {
     const roadIndex = this.roadIndexFor(asset)
+    const historyReferenceDate = addDaysIso(date ?? getSaoPauloTodayIso(), -1)
+    const segmentFloodDaysPromise =
+      this.options.segmentFloodDays?.forScene(asset, roadIndex, historyReferenceDate) ??
+      Promise.resolve(new Map<string, number>())
     const ownNeighborhood = findNearestCgeStation(
       asset.latitude,
       asset.longitude,
       DEFAULT_CGE_STATION_MAX_DISTANCE_METERS,
     )?.name
-    const bordering = (await this.options.pointNeighborhoods?.(asset.id)) ?? []
+    const [borderingResult, segmentFloodDays] = await Promise.all([
+      this.options.pointNeighborhoods?.(asset.id),
+      segmentFloodDaysPromise,
+    ])
+    const bordering = borderingResult ?? []
+    const targetRoads = asset.roads.filter((road) =>
+      road.role !== undefined ? road.role === 'alvo' : road.isPrimaryCorridor,
+    )
     return {
       latitude: asset.latitude,
       longitude: asset.longitude,
@@ -60,6 +79,16 @@ export class SceneOccurrenceScopeBuilder {
           ? []
           : collectProximityStreetNames(asset, this.options.proximityRadiusMeters),
       radiusMeters: this.options.proximityRadiusMeters,
+      targetSegmentIds: new Set(
+        targetRoads.flatMap((road) => (road.segmentId ? [road.segmentId] : [])),
+      ),
+      targetStreetNames: [
+        ...new Set([
+          ...targetRoads.map((road) => road.streetName),
+          ...asset.aliases,
+        ]),
+      ],
+      segmentFloodDays,
     }
   }
 

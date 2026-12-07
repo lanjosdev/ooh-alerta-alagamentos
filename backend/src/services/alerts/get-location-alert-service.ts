@@ -662,6 +662,13 @@ export class GetLocationAlertService {
       officialAlerts,
       nearbyOccurrences: nearbyPoints,
       locatedOccurrences: proximity.scope ? locatedPoints : undefined,
+      sceneContext: proximity.scope
+        ? {
+            targetSegmentIds: proximity.scope.targetSegmentIds,
+            targetStreetNames: proximity.scope.targetStreetNames,
+            segmentFloodDays: proximity.scope.segmentFloodDays,
+          }
+        : undefined,
       stationObservation,
       historicalRiskWeight: location.historicalRiskWeight,
       simulate,
@@ -696,6 +703,8 @@ export class GetLocationAlertService {
       simulated: evaluation.simulated,
       reasons: evaluation.reasons,
       evidenceOrigin: evaluation.evidenceOrigin,
+      sceneDriver: evaluation.sceneDriver,
+      signals: evaluation.signals,
       display,
       forecast,
       officialAlerts,

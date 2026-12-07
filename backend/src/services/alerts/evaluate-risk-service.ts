@@ -2,11 +2,17 @@ import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js
 import type { RegionForecast } from '../../providers/forecast-provider.js'
 import type { EvidenceStabilityTracker } from '../evidence/evidence-stability-tracker.js'
 import { PROVISIONAL_STABILITY_POLICIES } from '../evidence/provisional-evidence-thresholds.js'
+import {
+  decideSceneLevel,
+  type SceneDriverContext,
+  type SceneOccurrence,
+} from '../segments/decide-scene-level.js'
 import type {
   EvaluatedOfficialAlert,
   EvidenceOrigin,
-  LiveOccurrenceEffect,
   LocatedFloodingPoint,
+  SceneDriverKind,
+  SceneSignals,
   RiskEvaluation,
   SeverityLabel,
   SeverityLevel,
@@ -27,6 +33,8 @@ export interface EvaluateRiskInput {
    * localização (DEC-11). Substitui `nearbyOccurrences` no nível.
    */
   locatedOccurrences?: readonly LocatedFloodingPoint[]
+  /** Via alvo e histórico dos trechos da cena, para escolher a via citada (DEC-14). */
+  sceneContext?: SceneDriverContext
   /** Observação local da rotina de evidências (B-46/B-47); null sem estação no raio máximo. */
   stationObservation: StationObservation | null
   historicalRiskWeight: number
@@ -67,6 +75,8 @@ const SIMULATION_PRESETS: Record<
     riskScore: number
     reason: string
     evidenceOrigin: EvidenceOrigin | null
+    driverKind: SceneDriverKind
+    signals: SceneSignals
   }
 > = {
   normal: {
@@ -75,6 +85,8 @@ const SIMULATION_PRESETS: Record<
     riskScore: 10,
     reason: 'Modo de simulação ativo: cenário NORMAL',
     evidenceOrigin: null,
+    driverKind: 'sem_risco',
+    signals: { model: false, localObservation: false },
   },
   attention: {
     severityLevel: 1,
@@ -82,6 +94,8 @@ const SIMULATION_PRESETS: Record<
     riskScore: 45,
     reason: 'Modo de simulação ativo: cenário ATENÇÃO',
     evidenceOrigin: 'previsao',
+    driverKind: 'previsao',
+    signals: { model: true, localObservation: false },
   },
   alert: {
     severityLevel: 2,
@@ -90,6 +104,8 @@ const SIMULATION_PRESETS: Record<
     reason: 'Modo de simulação ativo: cenário ALERTA',
     // A simulação não cria ocorrência nem mancha: o texto fala em chuva intensa, não em alagamento.
     evidenceOrigin: 'observacao',
+    driverKind: 'chuva_intensa',
+    signals: { model: true, localObservation: true },
   },
   critical: {
     severityLevel: 3,
@@ -97,24 +113,31 @@ const SIMULATION_PRESETS: Record<
     riskScore: 95,
     reason: 'Modo de simulação ativo: cenário CRÍTICO',
     evidenceOrigin: 'confirmado',
+    driverKind: 'ocorrencia',
+    signals: { model: false, localObservation: false },
   },
 }
 
-interface OccurrenceEvidence {
-  point: FloodingPoint
-  effect: LiveOccurrenceEffect
-  ceiling: SeverityLevel
-}
-
-function toOccurrenceEvidence(input: EvaluateRiskInput): OccurrenceEvidence[] {
+/** Ocorrências como entram na decisão: localizadas (cena) ou do bairro da região (eleva, teto 3). */
+function toSceneOccurrences(input: EvaluateRiskInput): SceneOccurrence[] {
   if (input.locatedOccurrences) {
-    return input.locatedOccurrences.map((point) => ({
+    return input.locatedOccurrences.map(({ location, ...point }) => ({
       point,
-      effect: point.location.effect,
-      ceiling: point.location.ceiling,
+      effect: location.effect,
+      ceiling: location.ceiling,
+      quality: location.quality === 'fora_do_piloto' ? null : location.quality,
+      distanceMeters: location.distanceMeters,
+      segmentIds: location.segmentIds,
     }))
   }
-  return input.nearbyOccurrences.map((point) => ({ point, effect: 'eleva', ceiling: 3 }))
+  return input.nearbyOccurrences.map((point) => ({
+    point,
+    effect: 'eleva',
+    ceiling: 3,
+    quality: null,
+    distanceMeters: null,
+    segmentIds: [],
+  }))
 }
 
 const SEVERITY_LABELS: Record<SeverityLevel, SeverityLabel> = {
@@ -170,14 +193,19 @@ export class EvaluateRiskService {
         simulated: true,
         reasons: [preset.reason],
         evidenceOrigin: preset.evidenceOrigin,
+        sceneDriver: {
+          kind: preset.driverKind,
+          streetName: null,
+          otherStreetsCount: 0,
+          locationQuality: null,
+          distanceMeters: null,
+          neighborhood: null,
+          startedAt: null,
+          passable: null,
+        },
+        signals: preset.signals,
       }
     }
-
-    const activeEvidence = toOccurrenceEvidence(input).filter((entry) => entry.point.active)
-    const elevating = activeEvidence.filter((entry) => entry.effect === 'eleva')
-    const activeImpassable = elevating.filter((entry) => !entry.point.passable)
-    const activePassable = elevating.filter((entry) => entry.point.passable)
-    const attentionOnly = activeEvidence.filter((entry) => entry.effect === 'atencao')
 
     const prob2h = input.forecast?.maxRainProbabilityNext2hPercent ?? 0
     const peak2h = input.forecast?.peakRainIntensityNext2hMmPerHour ?? 0
@@ -210,8 +238,14 @@ export class EvaluateRiskService {
     const observationSignal = isLocalObservationActive(input.stationObservation)
 
     const reasons: string[] = []
-    let severityLevel: SeverityLevel = 0
-    let evidenceOrigin: EvidenceOrigin | null = null
+    const decision = decideSceneLevel({
+      signals: { model: modelSignal, localObservation: observationSignal },
+      occurrences: toSceneOccurrences(input),
+      context: input.sceneContext,
+    })
+    const { elevating, attentionOnly } = decision
+    const activeImpassable = elevating.filter((entry) => !entry.point.passable)
+    const activePassable = elevating.filter((entry) => entry.point.passable)
 
     if (forecastSignal) {
       reasons.push(
@@ -242,35 +276,14 @@ export class EvaluateRiskService {
       )
     }
 
-    if (modelSignal || observationSignal) {
-      severityLevel = 1
-      evidenceOrigin = observationSignal ? 'observacao' : 'previsao'
-    }
-
     if (modelSignal && observationSignal) {
-      severityLevel = 2
-      evidenceOrigin = 'observacao'
       reasons.push('Modelo corroborado por observação local')
     }
-
-    // Confirmado no trecho fora do raio (visível) ou aproximado no bairro: no mínimo ATENÇÃO, nunca
-    // acima (DEC-11).
+    // Confirmado no trecho fora do raio (visível) ou aproximado no bairro: no mínimo e no máximo
+    // ATENÇÃO (DEC-11).
     if (attentionOnly.length >= 1) {
-      if (severityLevel <= 1) {
-        severityLevel = 1
-        evidenceOrigin = 'confirmado'
-      }
       reasons.push(`${attentionOnly.length} alagamento(s) ativo(s) visível(is) fora do raio ou sem posição no bairro do local`)
     }
-
-    // Ocorrência que eleva: o grau define o alvo (transitável ALERTA, intransitável CRÍTICO) e a
-    // localização define o teto (aproximada no bairro: no máximo ALERTA).
-    const raiseTo = (entry: OccurrenceEvidence): SeverityLevel =>
-      Math.min(entry.point.passable ? 2 : 3, entry.ceiling) as SeverityLevel
-    const occurrenceLevel = elevating.reduce<SeverityLevel>(
-      (max, entry) => Math.max(max, raiseTo(entry)) as SeverityLevel,
-      0,
-    )
 
     if (activePassable.length >= 1) {
       reasons.push(`${activePassable.length} alagamento(s) ativo(s) e transitável(is) perto do local`)
@@ -278,10 +291,7 @@ export class EvaluateRiskService {
     if (activeImpassable.length >= 1) {
       reasons.push(`${activeImpassable.length} alagamento(s) ativo(s) e intransitável(is) perto do local`)
     }
-    if (occurrenceLevel >= 1 && occurrenceLevel >= severityLevel) {
-      severityLevel = occurrenceLevel
-      evidenceOrigin = 'confirmado'
-    }
+    const severityLevel = decision.level
 
     if (reasons.length === 0) {
       reasons.push('Condições meteorológicas e viárias dentro da normalidade')
@@ -316,7 +326,9 @@ export class EvaluateRiskService {
       riskScore,
       simulated: false,
       reasons,
-      evidenceOrigin,
+      evidenceOrigin: decision.origin,
+      sceneDriver: decision.driver,
+      signals: { model: modelSignal, localObservation: observationSignal },
     }
   }
 }

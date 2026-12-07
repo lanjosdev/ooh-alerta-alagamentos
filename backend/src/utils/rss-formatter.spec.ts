@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { OohAlertDecision } from '../services/alerts/alert-types.js'
 import { OOH_XML_NAMESPACE, escapeXml, formatAlertsAsRss } from './rss-formatter.js'
+import { signalSceneDriver } from '../services/segments/decide-scene-level.js'
 
 function makeDecision(
   id: string,
@@ -44,6 +45,8 @@ function makeDecision(
     riskScore: 95,
     simulated: false,
     evidenceOrigin: 'confirmado',
+    sceneDriver: signalSceneDriver('ocorrencia'),
+    signals: { model: false, localObservation: false },
     reasons: ['Alagamento ativo'],
     display: {
       headline: `ALERTA <CRÍTICO> & "OOH" — ${name}`,

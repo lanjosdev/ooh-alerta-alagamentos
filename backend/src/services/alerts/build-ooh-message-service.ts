@@ -2,6 +2,7 @@ import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js
 import type { RegionForecast } from '../../providers/forecast-provider.js'
 import type { EvaluatedOfficialAlert, OohDisplayMessage, RiskEvaluation } from './alert-types.js'
 import { listActiveStreets } from './occurrence-proximity.js'
+import { buildOccurrenceAttentionText } from './scene-driver-text.js'
 
 export interface BuildOohMessageInput {
   locationName: string
@@ -33,6 +34,8 @@ export class BuildOohMessageService {
         ? ` Aviso INMET de ${countedAlerts[0].title} (${countedAlerts[0].severity}) em vigor.`
         : ''
 
+    // ATENÇÃO por ocorrência fora do raio ou aproximada no bairro (B-20).
+    const occurrenceText = buildOccurrenceAttentionText(evaluation.sceneDriver, evaluation.signals)
     let headline: string
     let message: string
 
@@ -59,7 +62,10 @@ export class BuildOohMessageService {
         break
 
       case 1:
-        if (evaluation.evidenceOrigin === 'observacao') {
+        if (occurrenceText) {
+          headline = `${occurrenceText.headline} — ${locationName}`
+          message = occurrenceText.message
+        } else if (evaluation.evidenceOrigin === 'observacao') {
           headline = `CHUVA FORTE AGORA — ${locationName}`
           message = `Chuva forte agora na região de ${locationName}. Atenção no trânsito.${inmetNote}`
         } else {

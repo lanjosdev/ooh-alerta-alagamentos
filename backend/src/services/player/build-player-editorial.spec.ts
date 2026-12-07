@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { OohAlertDecision, SourceExecutionStatus } from '../alerts/alert-types.js'
 import { buildPlayerEditorial } from './build-player-editorial.js'
+import { signalSceneDriver } from '../segments/decide-scene-level.js'
 
 function okStatus(provider: string): SourceExecutionStatus {
   return {
@@ -38,6 +39,8 @@ function makeDecision(overrides: Partial<OohAlertDecision>): OohAlertDecision {
     },
     triggerOverride: false,
     evidenceOrigin: null,
+    sceneDriver: signalSceneDriver('sem_risco'),
+    signals: { model: false, localObservation: false },
     severityLevel: 0,
     severityLabel: 'NORMAL',
     riskScore: 10,
