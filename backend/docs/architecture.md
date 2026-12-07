@@ -153,7 +153,12 @@ flowchart LR
     - `HistoricalWeightRegionRepository` aplica o peso das regiões sobre o catálogo em memória, que agora traz só a base de 0,75;
     - `GetLocationAlertService` recebe `pointHistoricalWeight` para o ponto preparado a até 30 m da coordenada.
   - O peso só entra no `riskScore`. O `GET /v1/history/flooding` marca `chronic` por trecho e traz o peso e os crônicos por ponto.
-- **Próximas tabelas, por novas migrações:** estado da rotina de evidências (B-47 completa) e linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
+- **Estado da rotina de evidências (migração v10 `estado-das-evidencias`, PR 4E; B-47 e B-06 completos):**
+  - `evidence_states`: estabilidade por evidência (`forecast:*`, `inmet:*`, `station:*`), com nível estável, subida em confirmação e base da histerese;
+  - `station_evidence_states`: estado de cada estação (CGE e posto do CEMADEN): amostras, intensidade, efetiva, quarentena, nível estável e as leituras de referência (primeira, última e última chuvosa);
+  - `evidence_routine_runs`: um registro por ciclo (`em_andamento`, `ok` ou `erro`), com `start_kind` (`continuo`, `retomada` ou `inicio_limpo`) e, no primeiro ciclo depois de iniciar, `gap_minutes` (a lacuna desde o ciclo anterior). Os intervalos entre os ciclos são os períodos sem rotina.
+  - `SqliteEvidenceStateRepository` grava o estado e fecha o ciclo numa transação só.
+- **Próximas tabelas, por novas migrações:** linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
 
 ### 3.2 Coletor da temporada de chuvas (B-43 + B-01)
 
@@ -181,7 +186,7 @@ O coletor só guarda dados brutos e nunca decide risco. Roda fora do servidor HT
 - **Métricas e baseline:** as métricas seguem o [docs/11 §8](../../docs/11-matriz-decisao-motor-risco.md), com valores provisórios em `provisional-thresholds.ts`. A régua (`metrics`) é o Y por posição: a ocorrência conta para o ponto quando o localizador v3 a põe no trecho a até 300 m (`ocorrencia-no-trecho-a-300m`); o Y por nome sai em `nameMetrics`, só informativo. Os bairros dos pontos vêm do snapshot `point-cge-neighborhoods.json`. A baseline fica em `reference-baseline.json` (regravada no PR 4A).
 - **Regressão:** `reference-scenarios.spec.ts` impede que falso alarme, alerta perdido e cansaço de alerta piorem.
 
-### 3.4 Motor por classes de evidência e rotina de evidências (etapa 1)
+### 3.4 Motor por classes de evidência e rotina de evidências (etapa 1; completa no PR 4E)
 
 Etapa 1 do antialarmismo ([docs/11](../../docs/11-matriz-decisao-motor-risco.md) §1, §3 e §6), ainda sobre o motor por cena.
 
@@ -193,7 +198,12 @@ Etapa 1 do antialarmismo ([docs/11](../../docs/11-matriz-decisao-motor-risco.md)
   2. calcula a intensidade recente (janela de ~15 min, zeramento tratado) e a efetiva com decaimento (meia-vida de 15 min), em `rain-intensity.ts`;
   3. aplica a quarentena: no primeiro ciclo forte, salto implausível ou vizinhas (até 10 km) todas abaixo de 1/4; liberada por chuva nova no ciclo seguinte ou por vizinha;
   4. atualiza o nível estável por estação e avalia regiões e pontos curados, o que mantém a previsão e o INMET estáveis mesmo sem requisição.
-- **Limites da v1:** o estado se perde no reinício (a previsão leva até 10 min para elevar a cena depois de subir o backend); ocorrências não passam pela rotina; o coletor da temporada continua separado e lê as estações por conta própria. A versão completa, guardada no SQLite, é da etapa 4.
+- **Versão completa (PR 4E, B-47, B-06 e B-48):**
+  - **Estado gravado:** ao fim de cada ciclo, a rotina grava o estado das estações e a estabilidade (`EvidenceStabilityTracker.exportStates`, só as evidências observadas nas últimas 2 h) e fecha o registro do ciclo, numa transação (`stateRepository`). Uma falha de gravação só gera `logger.warn`.
+  - **Retomada conservadora:** no primeiro ciclo, o estado gravado volta se tiver até 1 ciclo (`resumeMaxAgeCycles`); a estabilidade restaurada não sobrescreve uma evidência já observada nesta execução (`importStates`). Mais velho, é descartado e as evidências precisam ser confirmadas de novo. A lacuna fica em `gap_minutes`.
+  - **CEMADEN (B-48):** a rotina lê de `cemaden_readings` as medições gravadas pelo coletor (últimos 90 min), sem chamar o CEMADEN. O posto manda uma medição a cada 10 min só quando chove (sem chuva, uma por hora), então a intensidade é a soma das medições numa janela de 30 min terminada 10 min antes do ciclo (atraso de publicação), e medição ausente vale como "sem chuva". Quarentena (uma medição acima de 25 mm, ou vizinhas das duas redes todas abaixo de 1/4) e estabilidade (`station:cemaden:<id>`) são as mesmas do CGE. Posto sem medição há mais de 75 min está parado. Sem o coletor rodando, o CEMADEN fica ausente.
+  - **Observação local:** a estação mais próxima com leitura recente a até 4 km, das duas redes (`network`). A cobertura ganha `cemadenWithinRadius` (`hasActiveCemadenWithin`).
+- **Limites:** ocorrências não passam pela rotina; o coletor da temporada continua separado e lê as estações do CGE por conta própria.
 
 ## 4. Evolução para Pontos OOH Reais (Planilha / PostGIS)
 
