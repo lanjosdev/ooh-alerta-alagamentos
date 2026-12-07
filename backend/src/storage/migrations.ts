@@ -380,6 +380,55 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
       CREATE INDEX idx_evidence_routine_runs_started ON evidence_routine_runs (started_at);
     `,
   },
+  {
+    // B-39: monitoramento contínuo dos pontos salvos. Grava só as mudanças de estado de cada ponto,
+    // o resumo do dia e cada execução (os intervalos sem execução são os períodos sem monitoramento).
+    version: 11,
+    name: 'monitoramento-dos-pontos',
+    sql: `
+      CREATE TABLE monitoring_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        status TEXT NOT NULL CHECK (status IN ('em_andamento', 'ok', 'erro')),
+        start_kind TEXT NOT NULL CHECK (start_kind IN ('continuo', 'retomada', 'inicio_limpo')),
+        gap_minutes INTEGER,
+        points_evaluated INTEGER,
+        points_failed INTEGER,
+        changes_written INTEGER,
+        error TEXT
+      );
+      CREATE INDEX idx_monitoring_runs_started ON monitoring_runs (started_at);
+
+      CREATE TABLE point_state_changes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        point_id TEXT NOT NULL,
+        at TEXT NOT NULL,
+        severity_level INTEGER NOT NULL CHECK (severity_level BETWEEN 0 AND 3),
+        evidence_origin TEXT
+          CHECK (evidence_origin IS NULL OR evidence_origin IN ('previsao', 'observacao', 'provavel', 'confirmado')),
+        scene_driver_kind TEXT NOT NULL,
+        segment_summary_json TEXT NOT NULL,
+        reason TEXT NOT NULL CHECK (reason IN ('inicio', 'mudanca', 'retomada')),
+        run_id INTEGER
+      );
+      CREATE INDEX idx_point_state_changes_point_at ON point_state_changes (point_id, at);
+
+      CREATE TABLE point_daily_summaries (
+        point_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        minutes_normal INTEGER NOT NULL DEFAULT 0,
+        minutes_atencao INTEGER NOT NULL DEFAULT 0,
+        minutes_alerta INTEGER NOT NULL DEFAULT 0,
+        minutes_critico INTEGER NOT NULL DEFAULT 0,
+        alerts INTEGER NOT NULL DEFAULT 0,
+        first_alert_at TEXT,
+        max_severity_level INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (point_id, date)
+      );
+    `,
+  },
 ]
 
 const appliedVersionRowSchema = z.object({ version: z.number().int() })

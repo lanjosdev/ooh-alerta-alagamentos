@@ -10,6 +10,7 @@ import type { HistoricalWeightRepository } from '../historical-weight-repository
 import type { InmetAlertSnapshotRepository } from '../inmet-alert-snapshot-repository.js'
 import type { IssuedForecastRepository } from '../issued-forecast-repository.js'
 import type { OohAssetRepository } from '../ooh-asset-repository.js'
+import type { PointMonitoringRepository } from '../point-monitoring-repository.js'
 import type { SigrcOccurrenceRepository } from '../sigrc-occurrence-repository.js'
 import type { StationReadingRepository } from '../station-reading-repository.js'
 import { SqliteCemadenReadingRepository } from './sqlite-cemaden-reading-repository.js'
@@ -23,6 +24,7 @@ import { SqliteHistoricalWeightRepository } from './sqlite-historical-weight-rep
 import { SqliteInmetAlertSnapshotRepository } from './sqlite-inmet-alert-snapshot-repository.js'
 import { SqliteIssuedForecastRepository } from './sqlite-issued-forecast-repository.js'
 import { SqliteOohAssetRepository } from './sqlite-ooh-asset-repository.js'
+import { SqlitePointMonitoringRepository } from './sqlite-point-monitoring-repository.js'
 import { SqliteSigrcOccurrenceRepository } from './sqlite-sigrc-occurrence-repository.js'
 import { SqliteStationReadingRepository } from './sqlite-station-reading-repository.js'
 
@@ -41,6 +43,7 @@ export interface StorageRepositories {
   cemadenReadings: CemadenReadingRepository
   oohAssets: OohAssetRepository
   evidenceStates: EvidenceStateRepository
+  pointMonitoring: PointMonitoringRepository
 }
 
 export function createSqliteRepositories(db: DatabaseSync): StorageRepositories {
@@ -58,5 +61,6 @@ export function createSqliteRepositories(db: DatabaseSync): StorageRepositories 
     cemadenReadings: new SqliteCemadenReadingRepository(db),
     oohAssets: new SqliteOohAssetRepository(db),
     evidenceStates: new SqliteEvidenceStateRepository(db),
+    pointMonitoring: new SqlitePointMonitoringRepository(db),
   }
 }
