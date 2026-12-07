@@ -56,6 +56,22 @@ export const PROVISIONAL_EVIDENCE_THRESHOLDS = {
 } as const
 
 /**
+ * Validades PROVISÓRIAS dos estados (B-44, DEC-22, 03/12/2026), a calibrar no B-42:
+ * - **provável:** vale enquanto a observação local da estação estiver ativa, ou seja, até 30 min
+ *   depois que a intensidade efetiva cai abaixo de 15 mm/h (a mesma permanência da estação);
+ * - **confirmado:** prazo máximo de 6 h desde o início registrado pelo CGE (depois, teto ATENÇÃO) e
+ *   rebaixamento de um nível quando a ocorrência tem mais de 2 h e a estação está sem chuva há
+ *   60 min ("sem chuva" = intensidade efetiva abaixo de 1 mm/h).
+ */
+export const PROVISIONAL_VALIDITY_THRESHOLDS = {
+  probableHoldMinutes: 30,
+  confirmedMaxMinutes: 6 * 60,
+  downgradeMinAgeMinutes: 2 * 60,
+  downgradeDryMinutes: 60,
+  dryMmPerHour: 1,
+} as const
+
+/**
  * Raio de proximidade PROVISÓRIO (etapa 2, família DEC-22): uma ocorrência do CGE é "próxima" do
  * ponto quando casa pelo nome com o **corredor alvo** ou com uma via que tem algum trecho a até
  * este raio do ponto, na mesma zona do CGE. Vale igual para catálogo, clique livre e pontos salvos,

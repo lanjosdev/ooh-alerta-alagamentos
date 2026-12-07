@@ -7,6 +7,7 @@ import { PilotRoadIndex } from '../history/locate-cge-occurrence.js'
 import { collectProximityStreetNames } from '../points/proximity-street-names.js'
 import { addDaysIso, getSaoPauloTodayIso } from '../../utils/temporal.js'
 import type { SceneOccurrenceScope } from './locate-live-occurrences.js'
+import { collectChronicSegments } from './probable-segments.js'
 import type { SegmentFloodDaysProvider } from './segment-propensity.js'
 
 /** Bairros limítrofes do ponto no vocabulário do CGE (DEC-11); vazio sem histórico. */
@@ -64,6 +65,9 @@ export class SceneOccurrenceScopeBuilder {
     const targetRoads = asset.roads.filter((road) =>
       road.role !== undefined ? road.role === 'alvo' : road.isPrimaryCorridor,
     )
+    const targetSegmentIds = new Set(
+      targetRoads.flatMap((road) => (road.segmentId ? [road.segmentId] : [])),
+    )
     return {
       latitude: asset.latitude,
       longitude: asset.longitude,
@@ -79,9 +83,7 @@ export class SceneOccurrenceScopeBuilder {
           ? []
           : collectProximityStreetNames(asset, this.options.proximityRadiusMeters),
       radiusMeters: this.options.proximityRadiusMeters,
-      targetSegmentIds: new Set(
-        targetRoads.flatMap((road) => (road.segmentId ? [road.segmentId] : [])),
-      ),
+      targetSegmentIds,
       targetStreetNames: [
         ...new Set([
           ...targetRoads.map((road) => road.streetName),
@@ -89,6 +91,7 @@ export class SceneOccurrenceScopeBuilder {
         ]),
       ],
       segmentFloodDays,
+      chronicSegments: collectChronicSegments({ asset, segmentFloodDays, targetSegmentIds }),
     }
   }
 

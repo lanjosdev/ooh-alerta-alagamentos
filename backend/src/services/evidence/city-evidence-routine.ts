@@ -12,6 +12,7 @@ import type { EvidenceStabilityTracker } from './evidence-stability-tracker.js'
 import {
   PROVISIONAL_EVIDENCE_THRESHOLDS,
   PROVISIONAL_STABILITY_POLICIES,
+  PROVISIONAL_VALIDITY_THRESHOLDS,
 } from './provisional-evidence-thresholds.js'
 import {
   applyIntensityDecay,
@@ -24,6 +25,12 @@ import {
 export interface CityEvidenceReader {
   /** Observação da estação mais próxima dentro do raio máximo; null sem estação ou sem leitura recente. */
   getLocalObservation(lat: number, lon: number, now: Date): StationObservation | null
+  /**
+   * Há quanto tempo a estação do local está sem chuva (rebaixamento do confirmado, B-44): a do raio
+   * máximo ou, sem nenhuma, a mais próxima. null sem dado suficiente (reinício recente ou estação
+   * fora do ar), e aí nada é rebaixado.
+   */
+  getDryMinutes?(lat: number, lon: number, now: Date): number | null
 }
 
 interface StationEvidenceState {
@@ -36,6 +43,10 @@ interface StationEvidenceState {
   quarantined: boolean
   stableLevel: 0 | 1
   lastReadAtMs: number | null
+  /** Primeira leitura desde o início da rotina (sem ela, não dá para afirmar "sem chuva há X min"). */
+  firstReadAtMs: number | null
+  /** Última leitura com intensidade efetiva a partir de 1 mm/h (B-44). */
+  lastRainAtMs: number | null
 }
 
 export interface CityEvidenceRoutineOptions {
@@ -209,6 +220,8 @@ export class CityEvidenceRoutine implements CityEvidenceReader {
         quarantined: false,
         stableLevel: 0,
         lastReadAtMs: null,
+        firstReadAtMs: null,
+        lastRainAtMs: null,
       }
       this.states.set(stationId, state)
     }
@@ -244,6 +257,10 @@ export class CityEvidenceRoutine implements CityEvidenceReader {
     })
     state.effectiveAtMs = readAtMs
     state.lastReadAtMs = readAtMs
+    state.firstReadAtMs ??= readAtMs
+    if ((state.effectiveMmPerHour ?? 0) >= PROVISIONAL_VALIDITY_THRESHOLDS.dryMmPerHour) {
+      state.lastRainAtMs = readAtMs
+    }
   }
 
   private isFresh(state: StationEvidenceState, nowMs: number): boolean {
@@ -393,5 +410,34 @@ export class CityEvidenceRoutine implements CityEvidenceReader {
       stableLevel: state.stableLevel,
       readAt: state.lastReadAtMs === null ? null : formatNowInSaoPauloIso(new Date(state.lastReadAtMs)),
     }
+  }
+
+  getDryMinutes(lat: number, lon: number, now: Date): number | null {
+    let inRadius: { station: CgeStation; distanceMeters: number } | null = null
+    let nearest: { station: CgeStation; distanceMeters: number } | null = null
+    for (const station of this.stations) {
+      const distanceMeters = getDistanceInMeters(lat, lon, station.latitude, station.longitude)
+      const withData = this.states.get(station.id)
+      if (!withData || !this.isFresh(withData, now.getTime())) {
+        continue
+      }
+      if (!nearest || distanceMeters < nearest.distanceMeters) {
+        nearest = { station, distanceMeters }
+      }
+      if (
+        distanceMeters <= THRESHOLDS.stationMaxRadiusMeters &&
+        (!inRadius || distanceMeters < inRadius.distanceMeters)
+      ) {
+        inRadius = { station, distanceMeters }
+      }
+    }
+    const chosen = inRadius ?? nearest
+    const state = chosen ? this.states.get(chosen.station.id) : undefined
+    if (!state || state.firstReadAtMs === null) {
+      return null
+    }
+    // Sem chuva desde a última leitura chuvosa ou, sem nenhuma, desde que a rotina começou a ler.
+    const since = state.lastRainAtMs ?? state.firstReadAtMs
+    return Math.max(0, Math.floor((now.getTime() - since) / 60_000))
   }
 }

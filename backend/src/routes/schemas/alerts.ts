@@ -192,7 +192,19 @@ const locatedFloodingPointSchema = floodingPointSchema.extend({
     segmentIds: z.array(z.string()),
     ceiling: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
     effect: z.enum(['eleva', 'atencao', 'tecnica']),
+    validity: z.enum(['vigente', 'prazo_esgotado', 'rebaixado']),
   }),
+})
+
+/** Trecho provável (B-23): crônico com observação local ativa. */
+const probableSegmentSchema = z.object({
+  segmentId: z.string(),
+  streetName: z.string(),
+  distanceMeters: z.number(),
+  withinRadius: z.boolean(),
+  onTarget: z.boolean(),
+  floodDays5y: z.number().int().min(0),
+  stationId: z.string(),
 })
 
 const stationRainfallSchema = z.object({
@@ -217,7 +229,7 @@ const stationObservationSchema = z.object({
   readAt: z.string().nullable(),
 })
 
-export const evidenceOriginSchema = z.enum(['previsao', 'observacao', 'confirmado'])
+export const evidenceOriginSchema = z.enum(['previsao', 'observacao', 'provavel', 'confirmado'])
 
 /** Motivo da cena (B-20): o que decidiu o nível e a via citada no texto. */
 export const sceneDriverSchema = z.object({
@@ -225,6 +237,7 @@ export const sceneDriverSchema = z.object({
     'ocorrencia',
     'ocorrencia_fora_do_raio',
     'ocorrencia_aproximada',
+    'provavel',
     'chuva_intensa',
     'chuva_agora',
     'previsao',
@@ -293,6 +306,7 @@ export const oohAlertDecisionSchema = z.object({
     pointsInZone: z.array(floodingPointSchema),
     nearbyPoints: z.array(floodingPointSchema),
     locatedPoints: z.array(locatedFloodingPointSchema),
+    probableSegments: z.array(probableSegmentSchema),
     nearbyActiveCount: z.number().int(),
     nearbyImpassableCount: z.number().int(),
     stationRainfall: stationRainfallSchema.nullable(),
