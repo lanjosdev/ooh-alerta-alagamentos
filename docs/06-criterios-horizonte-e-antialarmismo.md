@@ -43,8 +43,8 @@
 | A1 | **Resolvida** (B-02) | Vigência `inicio`–`fim` checada no momento da avaliação; aviso futuro só na aba técnica (`inEffect: false`) |
 | A2 | **Resolvida** (B-03) | Só eventos de chuva contam (`rainRelated`); baixa umidade, calor e ventos não alteram nível nem texto |
 | A3 | **Resolvida** (B-05) | "Perigo Potencial" só reforça o texto; "Perigo" e acima, vigente e de chuva, leva no máximo a ATENÇÃO |
-| A4 | **Parcial** | A ocorrência só eleva quando está numa via da cena (ou no bairro da região), na mesma zona do CGE. A vizinhança por distância fica para o B-19 |
-| A5 | **Resolvida** (B-07) | Mancha de água só em via com ocorrência próxima; contorno ou hachura do risco no B-27 |
+| A4 | **Resolvida na cena** (B-18/B-19, PR 4A) | A ocorrência é localizada no trecho e só eleva a até 300 m do ponto, sem usar a zona do CGE como filtro; fora do raio (visível) ou sem posição no bairro do ponto, só ATENÇÃO; o resto fica na aba técnica (DEC-11). As regiões seguem pelo bairro da região até o B-45 |
+| A5 | **Resolvida** (B-07, PR 4A) | Mancha de água só no trecho onde a ocorrência está localizada, com força fixa pelo grau (não pelo nível da cena); o risco em azul graduado no B-27 (DEC-15) |
 | A6 | **Resolvida** (B-05) | Previsão de grade sozinha fica em ATENÇÃO e o texto fala em chuva |
 | A7 | **Resolvida em memória** (B-06 v1) | Confirmação e histerese por evidência; o estado se perde no reinício (versão completa na etapa 4) |
 | A8 | **Resolvida** (B-05) | Classes de evidência: só modelo + observação local ou ocorrência próxima passam de ATENÇÃO |
@@ -58,12 +58,12 @@
 
 | Critério | Regra | Resolve |
 | :--- | :--- | :--- |
-| **C1 — Horizonte** | Risco expresso em escala de **1 a 6 h** ("nas próximas horas"), sem prometer minutos nem horário exato. | — |
+| **C1 — Horizonte** | Risco expresso em escala de **1 a 6 h** ("nas próximas horas"), sem prometer minutos nem horário exato. "Nas próximas horas" vale só para a previsão: nunca aparece no provável (que fala do agora) nem no confirmado (que diz desde quando, nunca até quando; DEC-14, docs/11 §4). | — |
 | **C2 — Vigência** | Avisos oficiais só contam **dentro da janela `inicio`–`fim`**. Avisos futuros podem aparecer na aba técnica, nunca na peça. | A1 |
 | **C3 — Pertinência** | Só contam eventos relacionados a chuva e alagamento (ex.: chuvas intensas, acumulado de chuva, tempestade). | A2 |
 | **C4 — Corroboração** | Nenhum sinal isolado eleva acima de **ATENÇÃO**. **ALERTA** e **CRÍTICO** exigem **modelo + observação local** (estação dentro do raio máximo), ou ocorrência real/provável **próxima** à via. Dois modelos (Open-Meteo + INMET) **não** são evidências independentes; o **Estado de Atenção** da zona CGE só reforça o texto, sem elevar acima de ATENÇÃO; dados **estáticos** (GeoSampa, histórico, SIGRC) só qualificam, nunca contam para subir o nível. Classes de evidência no [docs/11](./11-matriz-decisao-motor-risco.md). | A3, A6, A8 |
 | **C5 — Proximidade** | Ocorrências só elevam a peça quando estão dentro do raio de influência do ponto OOH, não por pertencer à mesma macrozona. | A4 |
-| **C6 — Linguagem proporcional** | **ATENÇÃO** = "Previsão de chuva forte na região", **sem mancha na via**. A mancha só aparece com evidência local (alinhado ao R5 do docs/04). Os textos nunca afirmam alagamento sem ocorrência real ou provável. | A5, A6 |
+| **C6 — Linguagem proporcional** | **ATENÇÃO** = "Previsão de chuva forte na região", **sem mancha de água na via**. A mancha só aparece com evidência local (alinhado ao R5 do docs/04). Os textos nunca afirmam alagamento sem ocorrência real ou provável. **Revisto em 03/12/2026 (DEC-15):** o risco pode aparecer em azul claro graduado, nunca imitando água nem em vermelho; o vermelho só existe com ocorrência. | A5, A6 |
 | **C7 — Estabilidade** | Subir de nível só após confirmação em **ciclos consecutivos**; descer com **histerese** (permanência mínima), evitando oscilação na tela. O estado estável é guardado **por evidência** (estação, ocorrência, célula de previsão), não por ponto, para que clique livre e pontos salvos se comportem igual. | A7 |
 | **C8 — Transparência** | A peça indica a natureza do aviso ("previsão", "provável", "confirmado") e a origem dos dados no selo de telemetria. | — |
 | **C9 — Intensidade recente** | Chuva observada conta pela **intensidade recente** (janela de minutos), com **decaimento**, nunca pelo acumulado do período. | A9 |

@@ -58,24 +58,33 @@ O grau muda o **estilo** do trecho e a ordem em que as vias aparecem no texto; *
 
 Uma ocorrência CGE pode estar localizada no trecho (B-14) ou casada só pelo nome da via (localização aproximada). A localização aproximada aparece como **rótulo/indicador** na via, **nunca como mancha na via inteira** (manteria o problema D11/G3), e permite que o B-20 avance antes de o B-14 estar completo. Para não recriar o D4 (ocorrência a quilômetros na mesma avenida), o teto de cada ocorrência depende da localização:
 
-| Localização da ocorrência | Efeito na cena |
+| Localização da ocorrência | Efeito na cena (DEC-11, decidida em 03/12/2026 e revista em 07/12/2026) |
 | :--- | :--- |
-| **No trecho** (B-14), dentro do raio de proximidade | Até **CRÍTICO** (intransitável) |
-| **Aproximada**, no **mesmo bairro** do ponto ou num **bairro limítrofe** | No máximo **ALERTA**, mesmo se intransitável, porque a posição é incerta |
-| **Aproximada**, em **outro bairro** | **Não eleva e não aparece na peça**; fica só na aba técnica. Como a posição é incerta, mostrá-la sugeriria um local possivelmente errado |
+| **No trecho** (B-14), dentro do raio de proximidade | Até **CRÍTICO** (intransitável) ou **ALERTA** (transitável) |
+| **No trecho**, fora do raio e **visível no quadro** | **ATENÇÃO**, nunca mais |
+| **No trecho**, fora do quadro | Não eleva; fica na aba técnica (e no indicador fora do quadro do B-29, etapa 5) |
+| **Aproximada**, no **mesmo bairro** do ponto ou num **bairro limítrofe** | **ATENÇÃO**, mesmo se intransitável, porque a posição é incerta. A proposta era ALERTA; no replay, gerou 3 falsos alarmes, todos de túneis e praças com referência "ALTURA DO N. 1" (TN Max Feffer, R. Jorge Duprat, TN S. João Paulo II, Pça. da Bandeira) |
+| **Aproximada**, em **outro bairro**, ou **fora do piloto** | **Não eleva e não aparece na peça**; fica só na aba técnica. Como a posição é incerta, mostrá-la sugeriria um local possivelmente errado |
 
 Uma ocorrência aproximada **não tem posição**, portanto **não tem distância** até o ponto. O texto cita a via e o bairro (ex.: "Alagamento na Av. X, região de Pinheiros"), nunca uma distância.
 
-**Expectativa:** como o CRÍTICO exige localização no trecho, **até o B-14 (ou a tabela curada) ficar pronto não haverá CRÍTICO**; uma via intransitável aparece no máximo como ALERTA. É conservador e intencional, e deve ser considerado nas demonstrações.
+**Expectativa:** como o CRÍTICO exige localização no trecho, uma via intransitável sem posição aparece no máximo como ATENÇÃO. É conservador e intencional, e deve ser considerado nas demonstrações.
 
 **Localização entregue para o histórico (B-14, DEC-19, 02/12/2026):** `locateCgeOccurrence` (`backend/src/services/history/`) devolve `trecho`, `aproximada` ou `fora_do_piloto`.
 - `trecho`: cruzamento da via com a referência, meio do túnel ou tabela curada. Na amostra de duas temporadas, 69% das ocorrências na área dos 7 pontos.
 - `aproximada`: via na área, posição não resolvida.
 - `fora_do_piloto`: outra parte da mesma via, ou via fora das áreas.
 
-O motor ao vivo ainda não usa essa localização: o uso na cena (B-18/B-20) e o teto por qualidade (B-44) são da etapa 4. Detalhes no [docs/08 §4.1.1](./08-escopo-base-historica-alagamentos.md).
+Detalhes no [docs/08 §4.1.1](./08-escopo-base-historica-alagamentos.md).
 
-A comparação de bairro usa o `neighborhood` do `FloodingPoint`, tolerante a grafia. A lista de **bairros limítrofes** de cada ponto é gerada pelo serviço de preparação (B-32, etapa de enriquecimento do [docs/09 §4](./09-escopo-cadastro-pontos-ooh.md)), porque muitos pontos ficam em divisas (ex.: as marginais).
+**Uso ao vivo (PR 4A, 07/12/2026):** `locateLiveOccurrences` (`backend/src/services/segments/`) aplica o mesmo localizador às ocorrências do dia, com um índice só do ponto da cena (ponto salvo ou clique preparado, a mesma área). A ocorrência no trecho cai num `segmentId` (snap de 30 m, o mesmo da agregação histórica), que é o único trecho com mancha. Sem preparação (vias da consulta rápida), a ocorrência casa só pelo nome das vias a até o raio e vale como aproximada. A zona do CGE não filtra a proximidade; ela só aparece dentro da regra v3 do localizador. O resultado sai em `decision.flooding.locatedPoints`.
+
+A comparação de bairro usa o `neighborhood` do `FloodingPoint`, tolerante a acentos, caixa e barras ("Sé" casa com "Sé / Centro"). Os bairros do ponto ficam no vocabulário do CGE:
+- **próprio:** o da estação CGE mais próxima;
+- **limítrofes:** os bairros do CGE com **≥ 3 ocorrências no trecho** na área do ponto em 5 anos (provisório, DEC-22), lidos do histórico localizado (`cge_occurrence_locations`, em cache de 10 min). O replay usa o snapshot versionado `point-cge-neighborhoods.json` (`npm run history:neighborhoods`);
+- **clique sem histórico:** só o próprio.
+
+O mínimo de 3 ocorrências filtra a maior parte dos bairros trocados pelo CGE (ex.: São Mateus no ponto da 23 de Maio).
 
 ### 2.3 Estados canônicos (contrato da API)
 
@@ -84,14 +93,14 @@ Nomes únicos para o motor, o payload de `/v1/player/scene` (R13/B-25), os feeds
 | Campo | Valores |
 | :--- | :--- |
 | `segmentState` | `sem_risco`, `risco_moderado`, `risco_alto`, `provavel`, `confirmado_transitavel`, `confirmado_intransitavel` |
-| `location` (ocorrências) | `trecho`, `aproximada` |
+| `location` (ocorrências) | `trecho`, `aproximada` (`fora_do_piloto` só na base histórica e na aba técnica) |
 | `evidenceOrigin` (selo e aba técnica) | `previsao`, `observacao`, `observacao_zona`, `provavel`, `confirmado` |
 
 Os nomes antigos do docs/04 R4 (`presumido`, `confirmado-*`) ficam substituídos por estes.
 
 ---
 
-## 3. Nível da Cena (proposta para DEC-11)
+## 3. Nível da Cena (DEC-11, decidida em 03/12/2026)
 
 O backend mantém os **4 níveis** (`NORMAL`, `ATENCAO`, `ALERTA`, `CRITICO`).
 
@@ -102,9 +111,10 @@ O backend mantém os **4 níveis** (`NORMAL`, `ATENCAO`, `ALERTA`, `CRITICO`).
 | Só observação (local ou da zona), sem trecho suscetível e sem modelo | ATENÇÃO |
 | Modelo + Estado de Atenção da zona (sem observação local) | ATENÇÃO (texto reforçado) |
 | Ocorrência **localizada no trecho**, visível, mas fora do raio de proximidade | no mínimo **ATENÇÃO** |
+| Ocorrência **aproximada** no bairro do ponto ou num limítrofe (revisão de 07/12/2026) | no mínimo **ATENÇÃO**, nunca mais |
 | Modelo + **observação local** | ALERTA |
 | Trecho **provável** na via alvo ou em vizinha próxima | ALERTA |
-| Trecho **confirmado** na via alvo ou em vizinha próxima | ALERTA (transitável) / **CRÍTICO** (intransitável, só com localização no trecho) |
+| Trecho **confirmado** na via alvo ou em vizinha próxima | ALERTA (transitável) / **CRÍTICO** (intransitável); as duas exigem localização no trecho |
 
 **Vizinha próxima:** trecho dentro do **raio de proximidade** (menor que a área avaliada, a calibrar na DEC-22). Fora desse raio, um trecho visível é exibido com seu estado e só pode levar a cena a ATENÇÃO, para que nunca apareça uma mancha vermelha com o selo NORMAL.
 
@@ -114,16 +124,27 @@ O backend mantém os **4 níveis** (`NORMAL`, `ATENCAO`, `ALERTA`, `CRITICO`).
 
 ## 4. Saída na Peça (texto, selo e visual)
 
-| Situação | Selo | Texto (exemplos, a calibrar com DEC-14) | Visual dos trechos (ver docs/04 §3.4.1) |
+Tabela reescrita em 03/12/2026 com os títulos, textos e tempos verbais do pacote de texto e legenda (DEC-14, B-24, B-28). Os três ramos marcados com **(etapa 4)** entram nos PRs 4B e 4C, com testes; o resto é a direção da etapa 5.
+
+| Situação | Selo | Título e texto | Visual dos trechos (ver docs/04 §3.4.1) |
 | :--- | :--- | :--- | :--- |
-| NORMAL | NORMAL | Conteúdo do estado "sem risco" (DEC-09) | Mapa limpo |
-| ATENÇÃO por previsão | ATENÇÃO — previsão | "Previsão de chuva forte nas próximas horas" | **Sem mancha de água** (C6, DEC-12). Risco só como **contorno/hachura discreta** nos trechos suscetíveis |
-| ATENÇÃO por observação ou Estado de Atenção | ATENÇÃO — chuva agora | "Chuva forte agora na região" / "CGE em estado de atenção na zona" | Igual à linha anterior |
-| ATENÇÃO por ocorrência fora da proximidade (localizada no trecho) | ATENÇÃO — alagamento próximo | "Alagamento a 1,2 km na Av. X" (R9) | Confirmado com seu estilo, se visível; indicador de direção e distância, se fora do quadro |
-| ALERTA por modelo + observação local | ALERTA — chuva intensa | "Chuva intensa agora na região" (sem citar via como alagada) | Sem mancha de água; risco como contorno/hachura |
-| ALERTA por provável | ALERTA — provável | "Chuva intensa agora. R. X costuma alagar: evite" | Mancha de água do provável |
-| ALERTA por confirmado (transitável ou aproximado) | ALERTA — confirmado | "Alagamento na R. X" / se aproximado: "Alagamento na Av. X, região de Pinheiros" (sem distância) | Mancha vermelha no trecho; rótulo/indicador se aproximado |
-| CRÍTICO | CRÍTICO — intransitável | "R. X intransitável: use a Av. Y" | Confirmado intransitável com ícone de bloqueio e rótulo |
+| NORMAL | NORMAL | Conteúdo do estado "sem risco" (DEC-09). Muda se a camada sutil dos crônicos entrar | Mapa limpo |
+| ATENÇÃO por previsão | ATENÇÃO — previsão | "ATENÇÃO PARA CHUVA FORTE"; "Previsão de chuva forte nas próximas horas" (fala de chuva, no futuro; nunca "pode alagar" no título) | Risco em azul claro graduado nos trechos baixos suscetíveis ou crônicos (DEC-15); nunca vermelho |
+| ATENÇÃO por observação ou Estado de Atenção | ATENÇÃO — chuva agora | "CHUVA FORTE AGORA"; "Chuva forte agora na região" / "CGE em estado de atenção na zona" | Igual à linha anterior |
+| ATENÇÃO por ocorrência no trecho fora do raio, visível **(etapa 4, PR 4B)** | ATENÇÃO — alagamento próximo | "ALAGAMENTO A 1,2 KM"; "Alagamento na Av. X (CGE, desde 15:38)." e, com previsão, "Previsão de chuva forte nas próximas horas." | Vermelho no trecho da ocorrência; indicador de direção e distância, se fora do quadro (B-29) |
+| ATENÇÃO por ocorrência aproximada no bairro **(etapa 4, PR 4B)** | ATENÇÃO — alagamento na região | "ALAGAMENTO REGISTRADO"; "Alagamento na Av. X, região de Pinheiros (CGE, desde 15:38).", nunca com distância | Sem mancha (não há posição); rótulo na via na etapa 5 |
+| ALERTA por modelo + observação local | ALERTA — chuva intensa | "ALERTA DE CHUVA INTENSA"; "Chuva intensa agora na região" (sem citar via como alagada) | Risco em azul graduado; sem vermelho |
+| ALERTA por provável **(etapa 4, PR 4C)** | ALERTA — provável | "CHUVA INTENSA AGORA"; "R. X costuma alagar: evite." ou "R. X e outras 2 vias costumam alagar: evite." (agora, nunca "nas próximas horas") | Na etapa 4, sem mancha (`riskIntensity = 0`, DEC-15); na etapa 5, azul ~95–97% com gota estática |
+| ALERTA por confirmado transitável no trecho | ALERTA — confirmado | "ALAGAMENTO REGISTRADO"; "Alagamento na R. X (CGE, desde 15:38)." | Vermelho no trecho, com marcador |
+| CRÍTICO | CRÍTICO — intransitável | "ALAGAMENTO INTRANSITÁVEL"; "R. X intransitável desde 15:38: use a Av. Y" | Vermelho mais largo, com marcador e ícone de bloqueio |
+
+**Regras do texto (DEC-14, B-24):**
+- cita no máximo **uma via** do tipo que decide a cena e soma "e outras N vias", contando vias, não trechos; a via citada segue corredor alvo → mais próxima → mais dias com alagamento em 5 anos;
+- ordem de gravidade: confirmado intransitável → confirmado transitável → provável → risco alto → risco moderado; linha 2, opcional e só se couber, com o resumo coletivo pela cor ("Vias em azul costumam alagar com esta chuva");
+- o azul fala de chuva (futuro no risco, agora no provável); o vermelho fala de alagamento agora, com a fonte (CGE) e o horário de início: diz **desde quando**, nunca **até quando**; "pode alagar agora" não é usado; "nas próximas horas" nunca aparece no provável nem no confirmado;
+- vias em risco nunca são citadas pelo nome; o vermelho nunca divide o título com o azul; o texto não cresce com o número de manchas.
+
+**Legenda (B-28):** duas entradas, o azul em degradê ("Pode alagar") e o vermelho ("Alagamento (CGE)"); só aparece quando há mancha e mostra só as cores presentes; o ícone de bloqueio só aparece com intransitável. A tela com a lista de vias a evitar fica fora do escopo.
 
 O selo sempre informa a **origem** (`evidenceOrigin`), atendendo ao C8. Quando houver mais de uma origem, prevalece a mais forte (confirmado → provável → observação → previsão).
 
@@ -138,6 +159,13 @@ Dentro da visão do mapa, a via alvo e as vizinhas são analisadas e desenhadas 
 - a **ordem das vias no texto** (B-24).
 
 Consequência: dois pontos vizinhos que mostram o mesmo trecho desenham esse trecho igual, qualquer que seja a via alvo de cada um.
+
+**A força da mancha vem do trecho, não da cena (decidido em 03/12/2026).** Vale para o vermelho já no PR 4A e para o azul na etapa 5:
+- a chuva (previsão ou chuva medida) só liga ou desliga a mancha e define o tipo (risco ou provável);
+- o grau vem do próprio trecho (crônico, GeoSampa, ocorrência);
+- nem o nível da cena nem a força da chuva mudam o desenho do trecho.
+
+**No PR 4A**, o `riskIntensity` do payload passou a ser fixo pelo grau da ocorrência (`CONFIRMED_RISK_INTENSITY`: transitável 0,7, intransitável 1), sem o antigo `SEVERITY_BASE` que somava o nível da cena: a mesma ocorrência tem o mesmo valor em ATENÇÃO, ALERTA ou CRÍTICO. O frontend ainda aplica o nível da cena no desenho (`SEVERITY_VISUAL_PROFILES` em `FloodGenerativeMap.tsx`: largura, brilho e pulso por nível, cor ciano); isso sai no B-27 (etapa 5), junto com o desenho em vermelho e azul.
 
 ---
 
@@ -196,7 +224,7 @@ O B-35 está implementado em `backend/src/scenarios/`, conforme [`backend/docs/a
 | **X** (antecedência máxima de um acerto) | 2 h |
 | **Z** (janela do falso alarme) | 3 h após o início do episódio de alerta; vale se houver ocorrência próxima ativa nesse intervalo |
 | Tolerância de registro | 15 min: um alerta até 15 min depois do início oficial ainda é acerto, com antecedência negativa |
-| **Y** (proximidade) | Até o B-14 posicionar as ocorrências, vale a ocorrência do CGE cuja via casa com uma via curada da cena (alvo ou vizinha) ou com um apelido do ponto, **na mesma zona do CGE**. Sem a exigência de zona, uma via longa como a Av. das Nações Unidas contaria ocorrências a quilômetros do ponto. **Desde a etapa 2:** corredor alvo, vias com trecho a até 300 m ou apelido, na mesma zona (ver "Etapa 2" abaixo) |
+| **Y** (proximidade) | Até o B-14 posicionar as ocorrências, vale a ocorrência do CGE cuja via casa com uma via curada da cena (alvo ou vizinha) ou com um apelido do ponto, **na mesma zona do CGE**. Sem a exigência de zona, uma via longa como a Av. das Nações Unidas contaria ocorrências a quilômetros do ponto. **Desde a etapa 2:** corredor alvo, vias com trecho a até 300 m ou apelido, na mesma zona (ver "Etapa 2" abaixo). **Desde a etapa 4 (PR 4A):** ocorrência localizada no trecho a até 300 m ("Y por posição", `ocorrencia-no-trecho-a-300m`); o Y por nome fica só informativo (ver "Etapa 4 — 4A" abaixo) |
 | "Só onde o CGE monitora" | Os 7 pontos curados contam como monitorados |
 
 **Cenários:** 8 dias reais de dez/2025 a mar/2026, escolhidos por varredura do CGE e da chuva do Open-Meteo na Sé:
@@ -291,6 +319,26 @@ O que explica a mudança:
     - Lapa, Santo Amaro, Pinheiros, Itaquera, Butantã, Mooca, Penha, Santana e Vila Mariana: de 0,87 a 0,92;
     - Vila Prudente e Ipiranga: ~0,81.
 
+**Etapa 4 — 4A: ocorrências ao vivo posicionadas e régua por posição (B-18, B-19, 07/12/2026).**
+- **O que mudou no motor:**
+  - as ocorrências do dia são localizadas nos trechos da cena (seção 2.2) e recebem o teto por localização (DEC-11);
+  - a zona do CGE deixou de filtrar a proximidade;
+  - a mancha acende só no trecho da ocorrência, com força fixa pelo grau (seção 4.1);
+  - as regiões seguem pelo bairro da região até o B-45 (PR 4D).
+- **Troca de régua no mesmo PR:** o Y por posição virou a régua, e a baseline foi regravada. Trocar o motor sem trocar a régua mostraria 7 "perdidos", que são as próprias ocorrências do D4; trocar a régua sem o motor gravaria 6 falsos alarmes.
+- **Antes e depois, na régua por posição:**
+
+  | Motor | Ocorrências | Acertos | Perdidos | Episódios | Falsos alarmes | Cansaço |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Por nome (até a etapa 3) | 3 | 3 | 0 | 9 | 6 | 231 passos (4,3%) |
+  | Por posição (4A) | 3 | 3 | 0 | 3 | **0** | 229 passos (4,3%) |
+
+  - O Y por nome, agora informativo, mostra 10 ocorrências, 3 acertos e 7 "perdidos": são as ocorrências a 1,1–1,9 km ou fora da área, que pela DEC-11 não elevam a cena.
+  - Por dia, o cansaço subiu em 13/01 (25 → 30 passos) e caiu em 27/01 (20 → 13). Em 13/01, os confirmados visíveis fora do raio (Radial × R. Silva Jardim, Salim Farah Maluf × R. Ulisses Cruz, Glicério × Teixeira Leite) passaram a dar ATENÇÃO pela DEC-11, no lugar do ALERTA/CRÍTICO por nome.
+- **Revisão da DEC-11 (07/12/2026):** a aproximada no bairro do ponto ou num limítrofe ficou com teto ATENÇÃO. Com o teto ALERTA da proposta, o replay tinha 3 falsos alarmes (TN Max Feffer, R. Jorge Duprat, TN S. João Paulo II e Pça. da Bandeira, todos com "ALTURA DO N. 1"). Só aba técnica daria 218 passos de cansaço, mas tiraria da peça um alagamento real na região.
+- **Visível:** fora do raio, o confirmado só garante ATENÇÃO se o trecho estiver no quadro (ou no corredor alvo). Sem essa exigência, uma ocorrência a 2 km na R. Bresser levava dois pontos a ATENÇÃO num dia de chuva sem ocorrência próxima (03/02: 68 → 100 passos).
+- **Banco real (13/01, 20:30):** Radial Leste em ATENÇÃO com 2 confirmados visíveis a ~1 km e 2 fora do quadro na aba técnica; 23 de Maio em ATENÇÃO (Glicério a 883 m); cerca de 350 ms por cena com o índice em cache.
+
 **Valores provisórios da etapa 1** (parte da DEC-22; em `backend/src/services/evidence/provisional-evidence-thresholds.ts` e `evaluate-risk-service.ts`):
 
 | Parâmetro | Valor provisório |
@@ -312,8 +360,9 @@ O que explica a mudança:
 
 | Tema | Pergunta |
 | :--- | :--- |
-| Limiares | Intensidade recente (mm em N min) que define "chuva intensa" por estação; limiar do modelo para "chuva forte" |
-| Validades | Prazo de expiração do provável e prazo máximo do confirmado sem encerramento |
+| Limiares | Intensidade recente (mm em N min) que define "chuva intensa" por estação; limiar do modelo para "chuva forte". **Caminho de calibração da chuva que define o provável: a V-11** (janelas de 15 a 120 min antes de cada ocorrência, chuva antecedente e pontos de rio, com as leituras do coletor; o cadastro no CEMADEN, DEC-24, daria 5 anos) |
+| Validades | Prazo de expiração do provável e prazo máximo do confirmado sem encerramento. **Provisório (03/12/2026):** provável 30 min após a intensidade cair abaixo de 15 mm/h; confirmado com prazo máximo de 6 h e rebaixamento de um nível após 2 h com a estação sem chuva (< 1 mm/h) há 60 min |
+| Bairros limítrofes | Mínimo de ocorrências no trecho para um bairro do CGE contar como limítrofe. **Provisório: 3 em 5 anos** (etapa 4, seção 2.2) |
 | Raio máximo da estação | Distância máxima entre estação e trecho para a observação valer como local |
 | Raio de proximidade | Distância que define "vizinha próxima" (eleva a cena acima de ATENÇÃO). **Provisório: 300 m** (etapa 2, seção 8.1) |
 | Quarentena | Diferença em relação às estações vizinhas e salto entre leituras que caracterizam leitura implausível |
@@ -328,8 +377,8 @@ Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). O raio de p
 - [x] Nenhuma combinação só de modelos, dados estáticos e Estado de Atenção da zona eleva a cena acima de ATENÇÃO (etapa 1; o Estado de Atenção da zona ainda não é lido).
 - [ ] Observação de estação fora do raio máximo não forma "provável".
 - [ ] Leitura implausível de uma estação isolada não forma "provável" antes de ser confirmada.
-- [ ] Ocorrência com localização aproximada em outro bairro não eleva a cena e não aparece na peça; no mesmo bairro ou em bairro limítrofe, não passa de ALERTA e o texto não cita distância.
-- [ ] CRÍTICO só ocorre com ocorrência intransitável localizada no trecho.
+- [ ] Ocorrência com localização aproximada em outro bairro não eleva a cena e não aparece na peça; no mesmo bairro ou em bairro limítrofe, não passa de ATENÇÃO e o texto não cita distância. (PR 4A: nível e aba técnica feitos; o texto entra no 4B.)
+- [x] CRÍTICO só ocorre com ocorrência intransitável localizada no trecho (PR 4A).
 - [ ] Uma ocorrência confirmada visível no mapa nunca aparece com o selo NORMAL.
 - [x] No nível ATENÇÃO, e no ALERTA por modelo + observação, a peça não desenha mancha de água (etapa 1, B-07).
 - [ ] O provável expira sem renovação da observação; o confirmado tem prazo máximo.
@@ -337,7 +386,7 @@ Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). O raio de p
 - [ ] Ausência de histórico nunca reduz o peso de um trecho; o grau do risco segue a seção 2.1. (Etapa 3: o peso calculado nunca fica abaixo da base de 0,75; falta o grau por cronicidade no motor, etapa 4.)
 - [x] Todo trecho visível na câmera fixa é avaliado (etapa 2, B-12/B-32: união dos quadros 16:9 e 9:16 + 500 m).
 - [x] Trechos em risco nunca elevam a cena acima de ATENÇÃO (etapa 1: a suscetibilidade ainda não entra no nível).
-- [ ] Clique livre e ponto salvo no mesmo local, no mesmo instante, mostram o mesmo estado.
+- [ ] Clique livre e ponto salvo no mesmo local, no mesmo instante, mostram o mesmo estado. (PR 4A: as ocorrências são localizadas igual nos dois; o estado completo por trecho vem no 4B.)
 - [ ] O payload, os feeds e o frontend usam os estados canônicos da seção 2.3.
 - [ ] Cada situação da seção 4 tem selo, texto e visual definidos.
 - [ ] A via alvo e as vizinhas são desenhadas pelos mesmos critérios de tipo e grau, sem destaque visual próprio para a via alvo; o único marcador do ponto é o pin "você está aqui" (§4.1).
