@@ -89,6 +89,8 @@ npm run dev
 | `STORAGE_PATH` | `./data/ooh-alerta.sqlite` | Arquivo SQLite da camada de armazenamento única (relativo a `backend/` ou absoluto). A API e o coletor usam o mesmo arquivo: a API lê dali os pontos OOH (B-37) e aplica as migrações pendentes ao subir |
 | `EVIDENCE_ROUTINE_ENABLED` | `true` | Liga a rotina de evidências da cidade (B-47 v1): estações CGE, intensidade recente, quarentena e estabilidade |
 | `EVIDENCE_ROUTINE_INTERVAL_SECONDS` | `300` | Intervalo do ciclo da rotina de evidências (mínimo 60 s) |
+| `MONITORING_ENABLED` | `true` | Liga o monitoramento contínuo dos pontos salvos (B-39), chamado depois de cada ciclo da rotina de evidências |
+| `MONITORING_INTERVAL_SECONDS` | `300` | Intervalo do monitoramento dos pontos (mínimo 60 s) |
 
 ### Endpoints Principais (com `npm run dev`)
 

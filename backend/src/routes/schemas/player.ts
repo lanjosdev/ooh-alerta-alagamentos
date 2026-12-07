@@ -4,6 +4,7 @@ import {
   evidenceOriginSchema,
   isoDateSchema,
   oohAlertDecisionSchema,
+  sceneDriverSchema,
   severityLabelSchema,
   severityLevelSchema,
   simulationModeSchema,
@@ -11,6 +12,16 @@ import {
   timeHmSchema,
 } from './alerts.js'
 import { successResponseSchema } from './common.js'
+
+/** Estado do momento de um trecho (B-20 e B-23, docs/11 §2.3). */
+const segmentStateSchema = z.enum([
+  'sem_risco',
+  'risco_moderado',
+  'risco_alto',
+  'provavel',
+  'confirmado_transitavel',
+  'confirmado_intransitavel',
+])
 
 function optionalCoordinateSchema(min: number, max: number) {
   return z.preprocess(
@@ -194,16 +205,7 @@ const roadFloodFeatureSchema = z.object({
     distanceMeters: z.number().optional(),
     inFrame: z.boolean().optional(),
     susceptibility: segmentSusceptibilitySchema.nullable().optional(),
-    segmentState: z
-      .enum([
-        'sem_risco',
-        'risco_moderado',
-        'risco_alto',
-        'provavel',
-        'confirmado_transitavel',
-        'confirmado_intransitavel',
-      ])
-      .optional(),
+    segmentState: segmentStateSchema.optional(),
     evidenceOrigin: evidenceOriginSchema.nullable().optional(),
     propensity: z
       .object({
@@ -298,3 +300,55 @@ const playerPointSchema = z.object({
 })
 
 export const playerPointResponseSchema = successResponseSchema(playerPointSchema)
+
+/** Linha do tempo de um ponto salvo (B-39). */
+export const pointTimelineQuerySchema = z.object({
+  from: z.iso.datetime({ offset: true }).optional(),
+  to: z.iso.datetime({ offset: true }).optional(),
+})
+
+const pointStateChangeSchema = z.object({
+  pointId: z.string(),
+  at: z.string(),
+  severityLevel: severityLevelSchema,
+  evidenceOrigin: evidenceOriginSchema.nullable(),
+  sceneDriverKind: sceneDriverSchema.shape.kind,
+  segmentSummary: z.object({
+    counts: z.partialRecord(segmentStateSchema, z.number().int()),
+    elevatingStreets: z.array(z.string()),
+    driverStreet: z.string().nullable(),
+  }),
+  reason: z.enum(['inicio', 'mudanca', 'retomada']),
+})
+
+const pointTimelineSchema = z.object({
+  pointId: z.string(),
+  pointName: z.string(),
+  status: z.enum(['rascunho', 'revisado', 'publicado', 'arquivado']),
+  from: z.string(),
+  to: z.string(),
+  monitoring: z.object({
+    intervalSeconds: z.number().int(),
+    gapThresholdMinutes: z.number(),
+  }),
+  stateAtStart: pointStateChangeSchema.nullable(),
+  changes: z.array(pointStateChangeSchema),
+  gaps: z.array(z.object({ from: z.string(), to: z.string(), minutes: z.number().int() })),
+  dailySummaries: z.array(
+    z.object({
+      pointId: z.string(),
+      date: z.string(),
+      minutesByLevel: z.object({
+        normal: z.number().int(),
+        atencao: z.number().int(),
+        alerta: z.number().int(),
+        critico: z.number().int(),
+      }),
+      alerts: z.number().int(),
+      firstAlertAt: z.string().nullable(),
+      maxSeverityLevel: severityLevelSchema,
+    }),
+  ),
+})
+
+export const pointTimelineResponseSchema = successResponseSchema(pointTimelineSchema)

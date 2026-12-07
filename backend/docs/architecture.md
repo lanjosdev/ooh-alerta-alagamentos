@@ -158,7 +158,12 @@ flowchart LR
   - `station_evidence_states`: estado de cada estação (CGE e posto do CEMADEN): amostras, intensidade, efetiva, quarentena, nível estável e as leituras de referência (primeira, última e última chuvosa);
   - `evidence_routine_runs`: um registro por ciclo (`em_andamento`, `ok` ou `erro`), com `start_kind` (`continuo`, `retomada` ou `inicio_limpo`) e, no primeiro ciclo depois de iniciar, `gap_minutes` (a lacuna desde o ciclo anterior). Os intervalos entre os ciclos são os períodos sem rotina.
   - `SqliteEvidenceStateRepository` grava o estado e fecha o ciclo numa transação só.
-- **Próximas tabelas, por novas migrações:** linha do tempo do monitoramento (B-39). PostGIS fica como evolução futura (F-04).
+- **Monitoramento dos pontos (migração v11 `monitoramento-dos-pontos`, PR 4F; B-39):**
+  - `monitoring_runs`: uma linha por execução (`em_andamento`, `ok` ou `erro`), com `start_kind` (`continuo`, `retomada` ou `inicio_limpo`), `gap_minutes`, pontos avaliados e com falha, e mudanças gravadas. Os intervalos sem execução maiores que 2 intervalos são as lacunas da linha do tempo;
+  - `point_state_changes`: só as mudanças de nível ou de origem de cada ponto, com o motivo da cena (`scene_driver_kind`), o resumo dos trechos (`segment_summary_json`: contagem por `segmentState`, vias que elevam e via citada) e o porquê (`inicio`, `mudanca` ou `retomada`);
+  - `point_daily_summaries`: por ponto e dia de São Paulo, minutos em cada nível, alertas (entradas em ALERTA ou CRÍTICO), primeiro alerta e nível máximo;
+  - `SqlitePointMonitoringRepository` grava as mudanças, soma o resumo e fecha a execução numa transação só.
+- **Próximas tabelas, por novas migrações:** PostGIS fica como evolução futura (F-04).
 
 ### 3.2 Coletor da temporada de chuvas (B-43 + B-01)
 
@@ -203,6 +208,12 @@ Etapa 1 do antialarmismo ([docs/11](../../docs/11-matriz-decisao-motor-risco.md)
   - **Retomada conservadora:** no primeiro ciclo, o estado gravado volta se tiver até 1 ciclo (`resumeMaxAgeCycles`); a estabilidade restaurada não sobrescreve uma evidência já observada nesta execução (`importStates`). Mais velho, é descartado e as evidências precisam ser confirmadas de novo. A lacuna fica em `gap_minutes`.
   - **CEMADEN (B-48):** a rotina lê de `cemaden_readings` as medições gravadas pelo coletor (últimos 90 min), sem chamar o CEMADEN. O posto manda uma medição a cada 10 min só quando chove (sem chuva, uma por hora), então a intensidade é a soma das medições numa janela de 30 min terminada 10 min antes do ciclo (atraso de publicação), e medição ausente vale como "sem chuva". Quarentena (uma medição acima de 25 mm, ou vizinhas das duas redes todas abaixo de 1/4) e estabilidade (`station:cemaden:<id>`) são as mesmas do CGE. Posto sem medição há mais de 75 min está parado. Sem o coletor rodando, o CEMADEN fica ausente.
   - **Observação local:** a estação mais próxima com leitura recente a até 4 km, das duas redes (`network`). A cobertura ganha `cemadenWithinRadius` (`hasActiveCemadenWithin`).
+- **Monitoramento dos pontos (`PointMonitoringRoutine`, PR 4F, B-39):** criada em `app.ts` com o armazenamento e `MONITORING_ENABLED=true`, e chamada pela rotina de evidências depois de cada ciclo (`warmKnownLocations`, no lugar do aquecimento pela lista de pontos), com `runIfDue` no intervalo próprio (`MONITORING_INTERVAL_SECONDS`, padrão 300).
+  - Avalia, um por vez, os pontos de `OohAssetRepository.listAll()` (sem os arquivados) pelo `GetPlayerSceneService`, e resume a cena em `summarizePointScene`. O clique livre nunca entra.
+  - Grava só a mudança de nível ou de origem; ponto novo grava `inicio`. Os minutos desde a execução anterior vão para o nível que valia.
+  - **Lacuna e retomada:** sem execução por mais de 2 intervalos é `inicio_limpo`: o período não é creditado e cada ponto grava o estado de novo (`retomada`). No reinício a até 2 intervalos, `retomada`: o último estado gravado vale como anterior.
+  - Falha de um ponto só gera `logger.warn` e conta em `points_failed`; falha da execução fica como `erro`, e a próxima recomeça do armazenamento.
+  - `GetPointTimelineService` monta a linha do tempo (`GET /v1/player/points/:id/timeline`).
 - **Limites:** ocorrências não passam pela rotina; o coletor da temporada continua separado e lê as estações do CGE por conta própria.
 
 ## 4. Evolução para Pontos OOH Reais (Planilha / PostGIS)

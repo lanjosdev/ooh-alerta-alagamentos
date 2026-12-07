@@ -17,6 +17,7 @@ import { GetRegionAlertController } from './controllers/alerts/get-region-alert-
 import { GetSourcesStatusController } from './controllers/health/get-sources-status-controller.js'
 import { GetFloodingHistoryController } from './controllers/history/get-flooding-history-controller.js'
 import { ArchivePointController } from './controllers/player/archive-point-controller.js'
+import { GetPointTimelineController } from './controllers/player/get-point-timeline-controller.js'
 import { GetPlayerSceneController } from './controllers/player/get-player-scene-controller.js'
 import { ListPlayerAssetsController } from './controllers/player/list-player-assets-controller.js'
 import { SavePointController } from './controllers/player/save-point-controller.js'
@@ -50,6 +51,7 @@ import { SqliteCemadenReadingRepository } from './repositories/sqlite/sqlite-cem
 import { SqliteCgeHistoryRepository } from './repositories/sqlite/sqlite-cge-history-repository.js'
 import { SqliteCgeOccurrenceLocationRepository } from './repositories/sqlite/sqlite-cge-occurrence-location-repository.js'
 import { SqliteEvidenceStateRepository } from './repositories/sqlite/sqlite-evidence-state-repository.js'
+import { SqlitePointMonitoringRepository } from './repositories/sqlite/sqlite-point-monitoring-repository.js'
 import { SqliteFloodHistoryRepository } from './repositories/sqlite/sqlite-flood-history-repository.js'
 import { SqliteHistoricalWeightRepository } from './repositories/sqlite/sqlite-historical-weight-repository.js'
 import { SqliteOohAssetRepository } from './repositories/sqlite/sqlite-ooh-asset-repository.js'
@@ -74,6 +76,9 @@ import { PreparePointService } from './services/points/prepare-point-service.js'
 import { SavePointService } from './services/points/save-point-service.js'
 import { UpdateScreenPointService } from './services/points/update-screen-point-service.js'
 import { GetPlayerSceneService } from './services/player/get-player-scene-service.js'
+import { GetPointTimelineService } from './services/monitoring/get-point-timeline-service.js'
+import { PointMonitoringRoutine } from './services/monitoring/point-monitoring-routine.js'
+import { summarizePointScene } from './services/monitoring/summarize-point-scene.js'
 import { ListPlayerAssetsService } from './services/player/list-player-assets-service.js'
 import { PointNeighborhoodCache } from './services/segments/point-neighborhoods.js'
 import { SceneOccurrenceScopeBuilder } from './services/segments/scene-occurrence-scope.js'
@@ -182,11 +187,12 @@ export async function buildApp(dependencies: AppDependencies = {}) {
             cemadenReadings: storage ? new SqliteCemadenReadingRepository(storage) : undefined,
             cacheTtlSeconds: env.CACHE_TTL_CGE_SECONDS,
             intervalSeconds: env.EVIDENCE_ROUTINE_INTERVAL_SECONDS,
-            // Chamado só nos ciclos, depois de os serviços abaixo existirem.
+            // Chamado só nos ciclos, depois de os serviços abaixo existirem. Com o monitoramento
+            // (B-39), os pontos salvos são avaliados por ele; sem, só aquecidos pela lista.
             warmKnownLocations: async () => {
               await Promise.all([
                 getCityOverviewService.execute(),
-                listPlayerAssetsService.execute({}),
+                pointMonitoring ? pointMonitoring.runIfDue() : listPlayerAssetsService.execute({}),
               ])
             },
           })
@@ -266,6 +272,20 @@ export async function buildApp(dependencies: AppDependencies = {}) {
     occurrenceScopes,
   })
 
+  // Monitoramento contínuo dos pontos salvos (B-39): só com armazenamento, chamado a cada ciclo da
+  // rotina de evidências; cada ponto passa pelo mesmo serviço da cena (preparação guardada).
+  const monitoringRepository = storage ? new SqlitePointMonitoringRepository(storage) : null
+  const pointMonitoring =
+    monitoringRepository && env.MONITORING_ENABLED
+      ? new PointMonitoringRoutine({
+          repository: monitoringRepository,
+          listPoints: () => oohAssetRepository.listAll(),
+          evaluatePoint: async (pointId) =>
+            summarizePointScene(await getPlayerSceneService.execute({ assetId: pointId })),
+          intervalSeconds: env.MONITORING_INTERVAL_SECONDS,
+        })
+      : null
+
   const listRegionsController = new ListRegionsController(listRegionsService)
   const getSourcesStatusController = new GetSourcesStatusController(getSourcesStatusService)
   const getRegionAlertController = new GetRegionAlertController(getLocationAlertService)
@@ -284,15 +304,23 @@ export async function buildApp(dependencies: AppDependencies = {}) {
         sourcesTtlSeconds: env.CACHE_TTL_OVERPASS_SECONDS,
       }
     : null
-  const pointControllers = pointServiceDeps
-    ? {
-        save: new SavePointController(new SavePointService(pointServiceDeps)),
-        update: new UpdatePointController(new UpdateScreenPointService(pointServiceDeps)),
-        archive: new ArchivePointController(
-          new ArchiveScreenPointService(pointServiceDeps.pointRepository),
-        ),
-      }
-    : undefined
+  const pointControllers =
+    pointServiceDeps && monitoringRepository
+      ? {
+          save: new SavePointController(new SavePointService(pointServiceDeps)),
+          update: new UpdatePointController(new UpdateScreenPointService(pointServiceDeps)),
+          archive: new ArchivePointController(
+            new ArchiveScreenPointService(pointServiceDeps.pointRepository),
+          ),
+          timeline: new GetPointTimelineController(
+            new GetPointTimelineService({
+              pointRepository: pointServiceDeps.pointRepository,
+              monitoringRepository,
+              intervalSeconds: env.MONITORING_INTERVAL_SECONDS,
+            }),
+          ),
+        }
+      : undefined
 
   const app = fastify({ loggerInstance: logger }).withTypeProvider<ZodTypeProvider>()
 

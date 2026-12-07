@@ -133,6 +133,7 @@ cd 'D:\Documentos\PROJETOS BIZSYS\ooh-alerta-alagamentos\backend'; npm run histo
 - **Nunca dois coletores ao mesmo tempo** sobre o mesmo arquivo (por exemplo, o laço contínuo e o Agendador de Tarefas, ou duas janelas): as leituras de estação seriam gravadas em dobro.
 - **Não apagar, mover nem versionar `backend/data/`.** A pasta é ignorada pelo git de propósito.
 - **O coletor respeita o `robots.txt` do CGE** (só `/v3/`). Não acrescente coletas em caminhos proibidos ([docs/08 §7.1](./08-escopo-base-historica-alagamentos.md)).
+- **O monitoramento dos pontos (B-39) só roda com o backend no ar** (`npm run dev` ou `npm start`), depois de cada ciclo da rotina de evidências. Com o backend parado, a linha do tempo de cada ponto mostra o período como lacuna (`GET /v1/player/points/:id/timeline`).
 - **Esta rotina é provisória:** com a hospedagem 24 h (DEC-20), o coletor e o monitoramento (B-39) passam a rodar no servidor, e este documento deve ser revisto.
 
 ---

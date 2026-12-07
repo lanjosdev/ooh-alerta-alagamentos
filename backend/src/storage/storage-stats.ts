@@ -24,6 +24,9 @@ export const STORAGE_DATA_TABLES = [
   'evidence_states',
   'station_evidence_states',
   'evidence_routine_runs',
+  'monitoring_runs',
+  'point_state_changes',
+  'point_daily_summaries',
 ] as const
 
 export type StorageDataTable = (typeof STORAGE_DATA_TABLES)[number]

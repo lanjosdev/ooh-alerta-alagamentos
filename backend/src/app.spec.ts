@@ -21,6 +21,11 @@ import type {
 } from './providers/official-alerts-provider.js'
 import type { RoadGeometryProvider, RoadSegment } from './providers/road-geometry-provider.js'
 import { SqliteHistoricalWeightRepository } from './repositories/sqlite/sqlite-historical-weight-repository.js'
+import { SqliteOohAssetRepository } from './repositories/sqlite/sqlite-ooh-asset-repository.js'
+import { SqlitePointMonitoringRepository } from './repositories/sqlite/sqlite-point-monitoring-repository.js'
+import { PointMonitoringRoutine } from './services/monitoring/point-monitoring-routine.js'
+import { summarizePointScene } from './services/monitoring/summarize-point-scene.js'
+import type { PlayerSceneData } from './services/player/player-types.js'
 import { openStorageDatabase } from './storage/sqlite-database.js'
 
 // Montar o app abre o SQLite em memória e aplica o seed dos pontos curados (6 MB de JSON). Com
@@ -1043,5 +1048,106 @@ describe('Pontos salvos pela tela (/v1/player/points — B-38)', () => {
     } finally {
       await offlineApp.close()
     }
+  })
+})
+
+describe('Monitoramento dos pontos salvos (/v1/player/points/:id/timeline — B-39)', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>
+  let db: DatabaseSync
+
+  beforeAll(async () => {
+    db = openStorageDatabase(':memory:')
+    app = await buildApp({
+      ...createDeterministicProviders(),
+      cache: new MemoryCache(),
+      enableSimulationParams: true,
+      storage: db,
+    })
+    await app.ready()
+  }, APP_SETUP_TIMEOUT_MS)
+
+  afterAll(async () => {
+    await app?.close()
+    db?.close()
+  })
+
+  it('grava o estado dos pontos salvos, nunca o clique livre, e devolve a linha do tempo', async () => {
+    const click = await app.inject({
+      method: 'GET',
+      url: '/v1/player/scene?lat=-23.5614&lon=-46.6559',
+    })
+    expect(click.statusCode).toBe(200)
+
+    const repository = new SqlitePointMonitoringRepository(db)
+    const points = new SqliteOohAssetRepository(db)
+    let nowMs = Date.now() - 10 * 60_000
+    const routine = new PointMonitoringRoutine({
+      repository,
+      listPoints: () => points.listAll(),
+      evaluatePoint: async (pointId) => {
+        const scene = await app.inject({
+          method: 'GET',
+          url: `/v1/player/scene?assetId=${pointId}`,
+        })
+        return summarizePointScene(scene.json<{ data: PlayerSceneData }>().data)
+      },
+      intervalSeconds: 300,
+      nowFn: () => new Date(nowMs),
+    })
+
+    expect(await routine.runCycle()).toMatchObject({
+      startKind: 'inicio_limpo',
+      pointsEvaluated: 7,
+      pointsFailed: 0,
+      changesWritten: 7,
+    })
+    nowMs += 5 * 60_000
+    expect(await routine.runCycle()).toMatchObject({ startKind: 'continuo', changesWritten: 0 })
+
+    // Só os pontos salvos têm estado: o clique livre nunca é monitorado.
+    const monitored = [...(await repository.latestStates()).keys()].sort()
+    expect(monitored).toEqual((await points.listAll()).map((point) => point.id).sort())
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/player/points/av-roberto-marinho/timeline',
+    })
+    expect(response.statusCode).toBe(200)
+    const timeline = response.json().data
+    expect(timeline).toMatchObject({
+      pointId: 'av-roberto-marinho',
+      status: 'revisado',
+      stateAtStart: null,
+      monitoring: { intervalSeconds: 300, gapThresholdMinutes: 10 },
+    })
+    expect(timeline.changes).toHaveLength(1)
+    expect(timeline.changes[0]).toMatchObject({ reason: 'inicio', pointId: 'av-roberto-marinho' })
+    expect(timeline.changes[0].segmentSummary.counts).toBeTypeOf('object')
+    // Antes da primeira execução, a janela de 24 h não tinha monitoramento; depois, não há lacuna.
+    expect(timeline.gaps).toHaveLength(1)
+    expect(Date.parse(timeline.gaps[0].to)).toBe(Date.parse(timeline.changes[0].at))
+    const minutes = timeline.dailySummaries.reduce(
+      (total: number, day: { minutesByLevel: Record<string, number> }) =>
+        total + Object.values(day.minutesByLevel).reduce((sum, value) => sum + value, 0),
+      0,
+    )
+    expect(minutes).toBe(5)
+  })
+
+  it('valida a janela e responde 404 para ponto desconhecido', async () => {
+    const unknown = await app.inject({ method: 'GET', url: '/v1/player/points/nao-existe/timeline' })
+    expect(unknown.statusCode).toBe(404)
+
+    const invalid = await app.inject({
+      method: 'GET',
+      url: '/v1/player/points/av-roberto-marinho/timeline?from=ontem',
+    })
+    expect(invalid.statusCode).toBe(400)
+
+    const reversed = await app.inject({
+      method: 'GET',
+      url: '/v1/player/points/av-roberto-marinho/timeline?from=2026-12-10T12:00:00-03:00&to=2026-12-10T11:00:00-03:00',
+    })
+    expect(reversed.statusCode).toBe(400)
   })
 })
