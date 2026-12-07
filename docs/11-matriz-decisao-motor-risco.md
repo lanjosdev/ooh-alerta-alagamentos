@@ -205,6 +205,7 @@ Consequência: dois pontos vizinhos que mostram o mesmo trecho desenham esse tre
   - **Retomada conservadora:** no reinício, o estado volta só se tiver até 1 ciclo (5 min). Mais velho, é descartado e as evidências precisam ser confirmadas de novo (a previsão leva de novo até 10 min). A lacuna entre o último ciclo e o reinício fica registrada (`gap_minutes`).
   - **CEMADEN na observação local:** os postos do CEMADEN entram como estações, lidos do que o coletor gravou (sem nova chamada ao CEMADEN). Medição ausente vale como sem chuva, porque o posto só manda a cada 10 min quando chove. A observação local passa a ser a da estação mais próxima com leitura recente das duas redes, e a cobertura mostra `cemadenWithinRadius`.
   - Métricas dos cenários idênticas (o replay não usa a rotina).
+- **Entregue no PR 4F (07/12/2026, B-39):** o monitoramento dos pontos salvos roda depois de cada ciclo da rotina e avalia cada ponto pela mesma cena do Player, sem estado próprio de estabilidade. Grava só as mudanças de nível ou de origem, o resumo diário e cada execução (migração v11), e a linha do tempo mostra as lacunas sem monitoramento ([docs/09 §5.5](./09-escopo-cadastro-pontos-ooh.md)). Métricas idênticas.
 
 ---
 
@@ -386,6 +387,7 @@ O que explica a mudança:
 | Prazo do confirmado (PR 4C) | 6 h desde o início do CGE, depois teto ATENÇÃO |
 | Rebaixamento do confirmado (PR 4C) | um nível, com a ocorrência há mais de 2 h e a estação sem chuva (< 1 mm/h) há 60 min |
 | Ciclo da rotina de evidências | 5 min (`EVIDENCE_ROUTINE_INTERVAL_SECONDS`) |
+| Monitoramento dos pontos (PR 4F) | 5 min (`MONITORING_INTERVAL_SECONDS`), depois do ciclo da rotina; lacuna com mais de 2 intervalos sem execução |
 
 ---
 
@@ -422,4 +424,5 @@ Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). O raio de p
 - [x] Clique livre e ponto salvo no mesmo local, no mesmo instante, mostram o mesmo estado (PR 4A: ocorrências; PR 4B: histórico do trecho pela posição guardada, testado).
 - [ ] O payload, os feeds e o frontend usam os estados canônicos da seção 2.3. (PR 4B: no payload da cena; PR 4C: com o provável, inclusive no `evidenceOrigin` do JSON e do `<ooh:evidenceOrigin>`; feeds por trecho no 4D; frontend no B-27.)
 - [ ] Cada situação da seção 4 tem selo, texto e visual definidos.
+- [x] Os pontos salvos são monitorados continuamente, com linha do tempo que mostra as mudanças e os períodos sem monitoramento, sem estados inventados (PR 4F, B-39, testado e conferido no banco real).
 - [ ] A via alvo e as vizinhas são desenhadas pelos mesmos critérios de tipo e grau, sem destaque visual próprio para a via alvo; o único marcador do ponto é o pin "você está aqui" (§4.1).

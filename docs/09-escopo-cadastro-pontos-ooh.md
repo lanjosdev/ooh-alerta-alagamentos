@@ -144,6 +144,13 @@ Clicar ou buscar um endereço, conferir o Preview, ajustar a via alvo se precisa
 - **Custos:** disco e escrita desprezíveis (poucos KB/dia guardando só mudanças); leitura **melhora**; fontes externas com carga baixa (CGE e INMET uma vez por ciclo para a cidade toda; pontos salvos não chamam o Overpass; GeoSampa com cache de 24 h). **O impacto real é exigir servidor ligado 24 h** (DEC-20).
 - **Desenvolvimento local:** roda enquanto o backend estiver no ar. Os **períodos sem monitoramento são registrados** e aparecem como tal na linha do tempo, sem estados inventados. Ao reiniciar, a **retomada é conservadora**: as evidências precisam de novo das confirmações de estabilidade.
 - **Estabilidade por evidência, não por ponto:** o estado estável (C7) é guardado por estação, ocorrência e célula de previsão ([docs/11 §6](./11-matriz-decisao-motor-risco.md)). Assim, clique livre, ponto salvo e ponto importado mostram o mesmo estado. O monitoramento por ponto serve à linha do tempo e ao relatório de campanha.
+- **Entregue no PR 4F (07/12/2026, B-39):**
+  - **Quando roda:** depois de cada ciclo da rotina de evidências (B-47), no intervalo próprio (`MONITORING_ENABLED`, `MONITORING_INTERVAL_SECONDS`, padrão 300 s). Sem a rotina de evidências ou sem o armazenamento, não há monitoramento.
+  - **O que avalia:** cada ponto salvo não arquivado, pelo mesmo serviço da cena do Player. O ponto arquivado sai na execução seguinte; o clique livre nunca entra.
+  - **O que grava (migração v11):** a mudança de nível ou de origem do ponto (`point_state_changes`), com o motivo da cena, a via citada, a contagem de trechos por estado e as vias que elevam; o resumo do dia (`point_daily_summaries`: minutos em cada nível, alertas, primeiro alerta e nível máximo); e cada execução (`monitoring_runs`).
+  - **Lacunas e retomada:** sem execução por mais de 2 intervalos, o período é lacuna e não é creditado a nenhum nível; na volta, cada ponto grava o estado de novo (`retomada`). Um reinício a até 2 intervalos continua do último estado gravado, sem regravar.
+  - **Consulta:** `GET /v1/player/points/:id/timeline?from=&to=` (padrão: últimas 24 h; máximo 31 dias) devolve o estado no início da janela, as mudanças, as lacunas e os resumos ([`backend/API.md`](../backend/API.md)). O ponto arquivado continua consultável.
+  - **Substitui o aquecimento:** a lista de pontos deixou de ser avaliada a cada ciclo só para aquecer o cache; o monitoramento já avalia os pontos.
 
 ### 5.6 Implicações da campanha de até 4 meses
 
