@@ -81,6 +81,7 @@ function makeDecision(
       stationRainfall: null,
       stationObservation: null,
     },
+    coverage: { prepared: false, pilotHistory: false, stationWithinRadius: true },
     sources: {
       forecast: {
         provider: 'open-meteo',
