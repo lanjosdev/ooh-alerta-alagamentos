@@ -46,10 +46,12 @@ import { InMemoryOohAssetRepository } from './repositories/in-memory/in-memory-o
 import { InMemoryRegionRepository } from './repositories/in-memory/in-memory-region-repository.js'
 import type { OohAssetRepository } from './repositories/ooh-asset-repository.js'
 import type { RegionRepository } from './repositories/region-repository.js'
+import { SqliteCgeHistoryRepository } from './repositories/sqlite/sqlite-cge-history-repository.js'
 import { SqliteCgeOccurrenceLocationRepository } from './repositories/sqlite/sqlite-cge-occurrence-location-repository.js'
 import { SqliteFloodHistoryRepository } from './repositories/sqlite/sqlite-flood-history-repository.js'
 import { SqliteHistoricalWeightRepository } from './repositories/sqlite/sqlite-historical-weight-repository.js'
 import { SqliteOohAssetRepository } from './repositories/sqlite/sqlite-ooh-asset-repository.js'
+import { SqliteSigrcOccurrenceRepository } from './repositories/sqlite/sqlite-sigrc-occurrence-repository.js'
 import { alertRoutes } from './routes/alerts.js'
 import { healthRoutes } from './routes/health.js'
 import { historyRoutes } from './routes/history.js'
@@ -73,6 +75,10 @@ import { GetPlayerSceneService } from './services/player/get-player-scene-servic
 import { ListPlayerAssetsService } from './services/player/list-player-assets-service.js'
 import { PointNeighborhoodCache } from './services/segments/point-neighborhoods.js'
 import { SceneOccurrenceScopeBuilder } from './services/segments/scene-occurrence-scope.js'
+import {
+  SegmentFloodDaysProvider,
+  sqliteFloodHistoryDatasetLoader,
+} from './services/segments/segment-propensity.js'
 import { SearchAddressService } from './services/player/search-address-service.js'
 import { ListRegionsService } from './services/regions/list-regions-service.js'
 import { openStorageDatabase } from './storage/sqlite-database.js'
@@ -202,9 +208,19 @@ export async function buildApp(dependencies: AppDependencies = {}) {
   )
   // Área da cena para localizar as ocorrências ao vivo (B-18/B-19): a mesma no Player e na lista;
   // os bairros limítrofes vêm do histórico localizado, só com armazenamento.
+  // A propensão de cada trecho (dias com alagamento em 5 anos, B-20) sai da mesma base histórica.
   const occurrenceScopes = new SceneOccurrenceScopeBuilder({
     pointNeighborhoods: storage
       ? new PointNeighborhoodCache(new SqliteCgeOccurrenceLocationRepository(storage)).lookup
+      : undefined,
+    segmentFloodDays: storage
+      ? new SegmentFloodDaysProvider(
+          sqliteFloodHistoryDatasetLoader({
+            history: new SqliteCgeHistoryRepository(storage),
+            locations: new SqliteCgeOccurrenceLocationRepository(storage),
+            sigrc: new SqliteSigrcOccurrenceRepository(storage),
+          }),
+        )
       : undefined,
   })
   const listPlayerAssetsService = new ListPlayerAssetsService(

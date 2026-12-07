@@ -34,6 +34,12 @@ export interface SceneOccurrenceScope {
   /** Trechos visíveis na peça (quadro fixo ou corredor alvo). */
   visibleSegmentIds: ReadonlySet<string>
   radiusMeters?: number
+  /** Trechos da via alvo (papel `alvo`): primeiro critério da via citada no texto (DEC-14). */
+  targetSegmentIds?: ReadonlySet<string>
+  /** Nomes da via alvo e apelidos, para as ocorrências sem posição (aproximadas). */
+  targetStreetNames?: readonly string[]
+  /** Dias com alagamento em 5 anos por trecho (B-20); vazio sem base histórica. */
+  segmentFloodDays?: ReadonlyMap<string, number>
 }
 
 /** Teto por grau da ocorrência no trecho a até o raio: intransitável até CRÍTICO. */
