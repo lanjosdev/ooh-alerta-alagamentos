@@ -7,7 +7,8 @@ import { PilotRoadIndex } from '../history/locate-cge-occurrence.js'
 import { collectProximityStreetNames } from '../points/proximity-street-names.js'
 import { addDaysIso, getSaoPauloTodayIso } from '../../utils/temporal.js'
 import type { SceneOccurrenceScope } from './locate-live-occurrences.js'
-import { collectChronicSegments } from './probable-segments.js'
+import { CHRONIC_MIN_FLOOD_DAYS } from '../history/provisional-history-thresholds.js'
+import { collectSceneSegments } from './probable-segments.js'
 import type { SegmentFloodDaysProvider } from './segment-propensity.js'
 
 /** Bairros limítrofes do ponto no vocabulário do CGE (DEC-11); vazio sem histórico. */
@@ -68,16 +69,23 @@ export class SceneOccurrenceScopeBuilder {
     const targetSegmentIds = new Set(
       targetRoads.flatMap((road) => (road.segmentId ? [road.segmentId] : [])),
     )
+    const visibleSegmentIds = new Set(
+      asset.roads
+        .filter((road) => road.segmentId && (road.inFrame !== false || road.role === 'alvo'))
+        .map((road) => road.segmentId ?? ''),
+    )
+    const sceneSegments = collectSceneSegments({
+      asset,
+      segmentFloodDays,
+      targetSegmentIds,
+      visibleSegmentIds,
+    })
     return {
       latitude: asset.latitude,
       longitude: asset.longitude,
       roadIndex,
       neighborhoods: [...new Set([...(ownNeighborhood ? [ownNeighborhood] : []), ...bordering])],
-      visibleSegmentIds: new Set(
-        asset.roads
-          .filter((road) => road.segmentId && (road.inFrame !== false || road.role === 'alvo'))
-          .map((road) => road.segmentId ?? ''),
-      ),
+      visibleSegmentIds,
       fallbackStreetNames:
         roadIndex.allPoints().length > 0
           ? []
@@ -91,7 +99,8 @@ export class SceneOccurrenceScopeBuilder {
         ]),
       ],
       segmentFloodDays,
-      chronicSegments: collectChronicSegments({ asset, segmentFloodDays, targetSegmentIds }),
+      sceneSegments,
+      chronicSegments: sceneSegments.filter((segment) => segment.floodDays5y >= CHRONIC_MIN_FLOOD_DAYS),
     }
   }
 

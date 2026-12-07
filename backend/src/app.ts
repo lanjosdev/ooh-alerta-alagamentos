@@ -187,25 +187,6 @@ export async function buildApp(dependencies: AppDependencies = {}) {
           })
         : null
 
-  const listRegionsService = new ListRegionsService(regionRepository)
-  const getSourcesStatusService = new GetSourcesStatusService(cache)
-  const getLocationAlertService = new GetLocationAlertService({
-    regionRepository,
-    forecastProvider,
-    officialAlertsProvider,
-    floodingMonitorProvider,
-    cache,
-    enableSimulationParams,
-    evidenceStability,
-    cityEvidence: evidenceRoutine ?? undefined,
-    pointHistoricalWeight: historicalWeights
-      ? (lat, lon) => historicalWeights.pointWeight(lat, lon)
-      : undefined,
-  })
-  const getCityOverviewService = new GetCityOverviewService(
-    regionRepository,
-    getLocationAlertService,
-  )
   // Área da cena para localizar as ocorrências ao vivo (B-18/B-19): a mesma no Player e na lista;
   // os bairros limítrofes vêm do histórico localizado, só com armazenamento.
   // A propensão de cada trecho (dias com alagamento em 5 anos, B-20) sai da mesma base histórica.
@@ -223,6 +204,34 @@ export async function buildApp(dependencies: AppDependencies = {}) {
         )
       : undefined,
   })
+
+  const listRegionsService = new ListRegionsService(regionRepository)
+  const getSourcesStatusService = new GetSourcesStatusService(cache)
+  const getLocationAlertService = new GetLocationAlertService({
+    regionRepository,
+    forecastProvider,
+    officialAlertsProvider,
+    floodingMonitorProvider,
+    cache,
+    enableSimulationParams,
+    evidenceStability,
+    cityEvidence: evidenceRoutine ?? undefined,
+    pointHistoricalWeight: historicalWeights
+      ? (lat, lon) => historicalWeights.pointWeight(lat, lon)
+      : undefined,
+    // by-coordinates (B-45): a coordenada a até 30 m de um ponto preparado usa os trechos dele.
+    preparedPointScope: historicalWeights
+      ? async (lat, lon, date) => {
+          const pointId = await historicalWeights.nearestPreparedPointId(lat, lon)
+          const asset = pointId ? await oohAssetRepository.findById(pointId) : null
+          return asset?.preparation ? occurrenceScopes.build(asset, date) : null
+        }
+      : undefined,
+  })
+  const getCityOverviewService = new GetCityOverviewService(
+    regionRepository,
+    getLocationAlertService,
+  )
   const listPlayerAssetsService = new ListPlayerAssetsService(
     oohAssetRepository,
     getLocationAlertService,

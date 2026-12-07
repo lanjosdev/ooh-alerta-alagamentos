@@ -10,7 +10,7 @@ import type {
 import { PROVISIONAL_PROXIMITY_RADIUS_METERS } from '../evidence/provisional-evidence-thresholds.js'
 import { nearestSegmentId } from '../history/aggregate-flood-history.js'
 import { locateCgeOccurrence, type PilotRoadIndex } from '../history/locate-cge-occurrence.js'
-import type { ChronicSegment } from './probable-segments.js'
+import type { ChronicSegment, SceneSegment } from './probable-segments.js'
 
 /**
  * Área de uma cena para localizar as ocorrências ao vivo (B-18/B-19). Mesma forma para o ponto
@@ -43,6 +43,8 @@ export interface SceneOccurrenceScope {
   segmentFloodDays?: ReadonlyMap<string, number>
   /** Trechos crônicos da cena, candidatos a provável (B-23); vazio sem base histórica. */
   chronicSegments?: readonly ChronicSegment[]
+  /** Todos os trechos preparados da cena, com distância e visibilidade (simulação por trecho, B-45). */
+  sceneSegments?: readonly SceneSegment[]
 }
 
 /** Teto por grau da ocorrência no trecho a até o raio: intransitável até CRÍTICO. */
@@ -145,6 +147,33 @@ export function locateLiveOccurrence(point: FloodingPoint, scope: SceneOccurrenc
     effect: visible ? 'atencao' : 'tecnica',
     validity: 'vigente',
   }
+}
+
+/**
+ * Regiões (B-45): sem trechos, a ocorrência do CGE no bairro da região é aproximada no mesmo
+ * bairro, com a mesma regra da cena (DEC-11 revista: no máximo ATENÇÃO). Devolve só as que casam o
+ * bairro; as demais ficam na aba técnica (`pointsInZone`).
+ */
+export function locateRegionOccurrences(
+  points: readonly FloodingPoint[],
+  neighborhoods: readonly string[],
+): LocatedFloodingPoint[] {
+  if (neighborhoods.length === 0) {
+    return []
+  }
+  return points
+    .filter((point) => neighborhoodMatches(point.neighborhood, neighborhoods))
+    .map((point) => ({
+      ...point,
+      location: {
+        quality: 'aproximada',
+        distanceMeters: null,
+        segmentIds: [],
+        ceiling: 1,
+        effect: 'atencao',
+        validity: 'vigente',
+      },
+    }))
 }
 
 /**
