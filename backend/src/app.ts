@@ -46,8 +46,10 @@ import { InMemoryOohAssetRepository } from './repositories/in-memory/in-memory-o
 import { InMemoryRegionRepository } from './repositories/in-memory/in-memory-region-repository.js'
 import type { OohAssetRepository } from './repositories/ooh-asset-repository.js'
 import type { RegionRepository } from './repositories/region-repository.js'
+import { SqliteCemadenReadingRepository } from './repositories/sqlite/sqlite-cemaden-reading-repository.js'
 import { SqliteCgeHistoryRepository } from './repositories/sqlite/sqlite-cge-history-repository.js'
 import { SqliteCgeOccurrenceLocationRepository } from './repositories/sqlite/sqlite-cge-occurrence-location-repository.js'
+import { SqliteEvidenceStateRepository } from './repositories/sqlite/sqlite-evidence-state-repository.js'
 import { SqliteFloodHistoryRepository } from './repositories/sqlite/sqlite-flood-history-repository.js'
 import { SqliteHistoricalWeightRepository } from './repositories/sqlite/sqlite-historical-weight-repository.js'
 import { SqliteOohAssetRepository } from './repositories/sqlite/sqlite-ooh-asset-repository.js'
@@ -175,6 +177,9 @@ export async function buildApp(dependencies: AppDependencies = {}) {
             floodingMonitorProvider,
             cache,
             tracker: evidenceStability,
+            // Estado gravado e CEMADEN lido do que o coletor guardou (B-47, B-48; PR 4E).
+            stateRepository: storage ? new SqliteEvidenceStateRepository(storage) : undefined,
+            cemadenReadings: storage ? new SqliteCemadenReadingRepository(storage) : undefined,
             cacheTtlSeconds: env.CACHE_TTL_CGE_SECONDS,
             intervalSeconds: env.EVIDENCE_ROUTINE_INTERVAL_SECONDS,
             // Chamado só nos ciclos, depois de os serviços abaixo existirem.

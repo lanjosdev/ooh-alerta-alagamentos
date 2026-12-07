@@ -53,6 +53,26 @@ export const PROVISIONAL_EVIDENCE_THRESHOLDS = {
   quarantineConfirmRatio: 0.5,
   /** Leitura mais velha que N ciclos não vale como observação. */
   maxReadingAgeCycles: 3,
+  /**
+   * CEMADEN (B-48, PR 4E): o posto manda uma medição a cada 10 min só quando chove; sem chuva,
+   * uma por hora. Por isso a ausência de medição numa janela de 10 min vale como "sem chuva", e a
+   * intensidade é a soma das medições numa janela fixa terminada no instante do ciclo menos o
+   * atraso de publicação (e da coleta).
+   */
+  cemadenWindowMinutes: 30,
+  /** Atraso típico entre a medição do CEMADEN e a leitura dela pelo coletor. */
+  cemadenPublicationLagMinutes: 10,
+  /** Posto sem medição há mais que isso está parado (o batimento sem chuva é de 1 h). */
+  cemadenMaxReadingAgeMinutes: 75,
+  /** Medições mantidas por posto. */
+  cemadenHistoryMinutes: 90,
+  /**
+   * Retomada conservadora (B-47 completo): no início, o estado gravado só volta se tiver até N
+   * ciclos; mais velho, é descartado e as evidências precisam ser confirmadas de novo.
+   */
+  resumeMaxAgeCycles: 1,
+  /** Estabilidade gravada: só as evidências observadas nos últimos N minutos. */
+  stabilityPersistMaxAgeMinutes: 120,
 } as const
 
 /**
