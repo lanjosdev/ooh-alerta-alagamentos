@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   cgeDateSchema,
+  evidenceOriginSchema,
   isoDateSchema,
   oohAlertDecisionSchema,
   severityLabelSchema,
@@ -193,6 +194,24 @@ const roadFloodFeatureSchema = z.object({
     distanceMeters: z.number().optional(),
     inFrame: z.boolean().optional(),
     susceptibility: segmentSusceptibilitySchema.nullable().optional(),
+    segmentState: z
+      .enum([
+        'sem_risco',
+        'risco_moderado',
+        'risco_alto',
+        'confirmado_transitavel',
+        'confirmado_intransitavel',
+      ])
+      .optional(),
+    evidenceOrigin: evidenceOriginSchema.nullable().optional(),
+    propensity: z
+      .object({
+        chronic: z.boolean().nullable(),
+        floodDays5y: z.number().int().min(0),
+        susceptibilityGrade: z.enum(['alto', 'moderado']).nullable(),
+      })
+      .nullable()
+      .optional(),
   }),
 })
 

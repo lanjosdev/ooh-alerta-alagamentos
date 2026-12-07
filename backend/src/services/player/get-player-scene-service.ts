@@ -31,6 +31,7 @@ import {
 import { SceneOccurrenceScopeBuilder } from '../segments/scene-occurrence-scope.js'
 import { buildPlayerEditorial } from './build-player-editorial.js'
 import { type RoadSegmentForMatching, matchRoadRisk } from './match-road-risk.js'
+import { evaluateSegmentStates } from '../segments/evaluate-segment-states.js'
 import type { PlayerCamera, PlayerSceneData, ScenePreparationSummary } from './player-types.js'
 
 export type GetPlayerSceneInput =
@@ -271,6 +272,15 @@ export class GetPlayerSceneService {
       ? Promise.resolve(this.assetSceneRoads(curatedAsset))
       : this.resolveClickRoads(targetLat, targetLon)
 
+    // Ocorrências localizadas nos trechos da cena (B-18/B-19) e histórico de cada trecho (B-20):
+    // ponto salvo e clique preparado usam a mesma área.
+    const occurrenceScopePromise = roadsPromise.then((result) =>
+      this.occurrenceScopes.build(
+        curatedAsset ?? clickSceneAsset(targetLat, targetLon, result),
+        input.date,
+      ),
+    )
+
     const decisionPromise = this.deps.getLocationAlertService.execute({
       mode: 'coordinates',
       lat: targetLat,
@@ -279,15 +289,7 @@ export class GetPlayerSceneService {
       time: input.time,
       cgeDate: input.cgeDate,
       simulate: input.simulate,
-      scene: {
-        // Ocorrências localizadas nos trechos da cena (B-18/B-19): ponto salvo e clique preparado
-        // usam a mesma área.
-        occurrenceScope: roadsPromise.then((result) =>
-          this.occurrenceScopes.build(
-            curatedAsset ?? clickSceneAsset(targetLat, targetLon, result),
-          ),
-        ),
-      },
+      scene: { occurrenceScope: occurrenceScopePromise },
     })
 
     const isCapitalSpTarget =
@@ -320,20 +322,26 @@ export class GetPlayerSceneService {
       return this.fetchGeoSampaZones(targetLat, targetLon)
     })
 
-    const [decision, roadsResult, geoSampaResult] = await Promise.all([
+    const [decision, roadsResult, geoSampaResult, occurrenceScope] = await Promise.all([
       decisionPromise,
       roadsPromise,
       geoSampaPromise,
+      occurrenceScopePromise,
     ])
 
     const camera =
       roadsResult.camera ?? buildCoordinatesCamera(targetLat, targetLon, roadsResult.roads)
 
-    const roads = matchRoadRisk({
-      roads: roadsResult.roads,
-      // Só ocorrências posicionadas no trecho desenham mancha, e só no trecho delas (B-18).
-      locatedPoints: decision.flooding.locatedPoints,
-      geoSampaZones: geoSampaResult.zones,
+    // Estado de cada trecho (B-20): a mancha vermelha só nas ocorrências posicionadas no trecho
+    // (B-18) e o risco pelo modelo sobre trecho suscetível ou crônico, com a propensão ao lado.
+    const roads = evaluateSegmentStates({
+      roads: matchRoadRisk({
+        roads: roadsResult.roads,
+        locatedPoints: decision.flooding.locatedPoints,
+        geoSampaZones: geoSampaResult.zones,
+      }),
+      signals: decision.signals,
+      segmentFloodDays: occurrenceScope.segmentFloodDays ?? new Map(),
     })
 
     const floodSusceptibility = roadsResult.susceptibility ?? geoSampaResult.status

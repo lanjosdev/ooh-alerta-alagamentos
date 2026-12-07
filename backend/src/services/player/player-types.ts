@@ -6,11 +6,13 @@ import type {
   SegmentSusceptibility,
 } from '../../repositories/ooh-asset-repository.js'
 import type {
+  EvidenceOrigin,
   OohAlertDecision,
   SeverityLabel,
   SeverityLevel,
   SourceExecutionStatus,
 } from '../alerts/alert-types.js'
+import type { SegmentPropensity } from '../segments/segment-propensity.js'
 
 export interface PlayerCamera {
   center: [number, number]
@@ -57,7 +59,20 @@ export interface RoadFloodFeatureProperties {
   distanceMeters?: number
   inFrame?: boolean
   susceptibility?: SegmentSusceptibility | null
+  /** Estado do momento (B-20, docs/11 §2.3); o provável entra no PR 4C. */
+  segmentState?: SegmentState
+  /** Origem do estado do trecho; null sem risco. */
+  evidenceOrigin?: EvidenceOrigin | null
+  /** Propensão estática (crônico e grau GeoSampa); null nas vias sem `segmentId`. */
+  propensity?: SegmentPropensity | null
 }
+
+export type SegmentState =
+  | 'sem_risco'
+  | 'risco_moderado'
+  | 'risco_alto'
+  | 'confirmado_transitavel'
+  | 'confirmado_intransitavel'
 
 export interface RoadFloodFeature {
   type: 'Feature'
