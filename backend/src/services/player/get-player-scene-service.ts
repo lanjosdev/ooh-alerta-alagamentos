@@ -342,6 +342,7 @@ export class GetPlayerSceneService {
       }),
       signals: decision.signals,
       segmentFloodDays: occurrenceScope.segmentFloodDays ?? new Map(),
+      probableSegmentIds: new Set(decision.flooding.probableSegments.map((segment) => segment.segmentId)),
     })
 
     const floodSusceptibility = roadsResult.susceptibility ?? geoSampaResult.status

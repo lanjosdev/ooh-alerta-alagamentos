@@ -31,9 +31,12 @@ export interface OccurrenceAttentionText {
  * - **no trecho, fora do raio:** "ALAGAMENTO A 1,2 KM"; "Alagamento na Av. X (CGE, desde 15:38)."
  *   e, com previsão, "Previsão de chuva forte nas próximas horas.";
  * - **aproximada no bairro:** "ALAGAMENTO REGISTRADO"; "Alagamento na Av. X, região de Pinheiros
- *   (CGE, desde 15:38).", nunca com distância (não há posição).
- * "Nas próximas horas" só acompanha a previsão, nunca o alagamento. Devolve null fora desses dois
- * motivos (os demais textos seguem como estão até o B-24).
+ *   (CGE, desde 15:38).", nunca com distância (não há posição);
+ * - **provável (ALERTA, B-23):** "CHUVA INTENSA AGORA"; "R. X costuma alagar: evite." ou "R. X e
+ *   outras 2 vias costumam alagar: evite.", sem previsão e sem "nas próximas horas" (o risco
+ *   presente fica só no mapa).
+ * "Nas próximas horas" só acompanha a previsão, nunca o alagamento nem o provável. Devolve null
+ * fora desses três motivos (os demais textos seguem como estão até o B-24).
  */
 export function buildOccurrenceAttentionText(
   driver: SceneDriver,
@@ -50,6 +53,14 @@ export function buildOccurrenceAttentionText(
       headline: `ALAGAMENTO A ${formatDistanceKm(driver.distanceMeters)} KM`,
       riskWindowLabel: 'Alagamento registrado pelo CGE',
       message: `Alagamento na ${streets} ${sourceNote(driver)}.${forecast}`,
+    }
+  }
+  if (driver.kind === 'provavel') {
+    const verb = driver.otherStreetsCount > 0 ? 'costumam alagar' : 'costuma alagar'
+    return {
+      headline: 'CHUVA INTENSA AGORA',
+      riskWindowLabel: 'Chuva intensa agora',
+      message: `${streets} ${verb}: evite.`,
     }
   }
   if (driver.kind === 'ocorrencia_aproximada') {

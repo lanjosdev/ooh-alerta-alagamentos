@@ -20,15 +20,16 @@ export interface TemporalContext {
 
 /**
  * Origem da evidência que sustenta o nível (nomes canônicos do docs/11 §2.3). Na etapa 1 o motor
- * produz `previsao`, `observacao` e `confirmado`; `observacao_zona` e `provavel` chegam depois.
+ * produz `previsao`, `observacao` e `confirmado`; `provavel` entra no PR 4C (B-23) e `observacao_zona` depois.
  */
-export type EvidenceOrigin = 'previsao' | 'observacao' | 'confirmado'
+export type EvidenceOrigin = 'previsao' | 'observacao' | 'provavel' | 'confirmado'
 
 /**
  * Motivo da cena (B-20, docs/11 §3 e §4): o que decidiu o nível, lido pelos textos sem recalcular.
  * - `ocorrencia`: ocorrência que eleva (no trecho a até o raio; nas regiões, no bairro);
  * - `ocorrencia_fora_do_raio`: no trecho, visível, fora do raio (ATENÇÃO);
  * - `ocorrencia_aproximada`: sem posição, no bairro do ponto ou num limítrofe (ATENÇÃO);
+ * - `provavel`: trecho crônico com chuva forte medida agora a até o raio (ALERTA, B-23);
  * - `chuva_intensa`: modelo + observação local (ALERTA);
  * - `chuva_agora`: só observação local (ATENÇÃO);
  * - `previsao`: só modelo (ATENÇÃO);
@@ -38,6 +39,7 @@ export type SceneDriverKind =
   | 'ocorrencia'
   | 'ocorrencia_fora_do_raio'
   | 'ocorrencia_aproximada'
+  | 'provavel'
   | 'chuva_intensa'
   | 'chuva_agora'
   | 'previsao'
@@ -91,6 +93,30 @@ export interface LiveOccurrenceLocation {
   segmentIds: string[]
   ceiling: SeverityLevel
   effect: LiveOccurrenceEffect
+  /**
+   * Validade do confirmado (B-44): `vigente`; `prazo_esgotado` (mais de 6 h desde o início do CGE,
+   * teto ATENÇÃO); `rebaixado` (mais de 2 h e estação sem chuva há 60 min, um nível abaixo).
+   */
+  validity: OccurrenceValidity
+}
+
+export type OccurrenceValidity = 'vigente' | 'prazo_esgotado' | 'rebaixado'
+
+/**
+ * Trecho provável (B-23, docs/11 §2): trecho crônico (≥ 3 dias com alagamento em 5 anos) com
+ * observação local ativa na estação a até 4 km do ponto médio. Vale enquanto a observação estiver
+ * ativa (permanência da estação). A até o raio, leva a cena a ALERTA.
+ */
+export interface ProbableSegment {
+  segmentId: string
+  streetName: string
+  /** Distância do local ao trecho (m). */
+  distanceMeters: number
+  withinRadius: boolean
+  /** Trecho da via alvo (critério da via citada, DEC-14). */
+  onTarget: boolean
+  floodDays5y: number
+  stationId: string
 }
 
 /** Ocorrência do CGE com a localização e o efeito na cena avaliada (B-18/B-19). */
@@ -205,6 +231,8 @@ export interface OohAlertDecision {
      * Vazio nas regiões e nas coordenadas sem cena.
      */
     locatedPoints: LocatedFloodingPoint[]
+    /** Trechos prováveis da cena (B-23); vazio sem rotina de evidências, no replay e nas regiões. */
+    probableSegments: ProbableSegment[]
     nearbyActiveCount: number
     nearbyImpassableCount: number
     stationRainfall: StationRainfall | null

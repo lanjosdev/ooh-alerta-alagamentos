@@ -199,6 +199,7 @@ const roadFloodFeatureSchema = z.object({
         'sem_risco',
         'risco_moderado',
         'risco_alto',
+        'provavel',
         'confirmado_transitavel',
         'confirmado_intransitavel',
       ])

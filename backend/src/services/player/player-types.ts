@@ -59,7 +59,7 @@ export interface RoadFloodFeatureProperties {
   distanceMeters?: number
   inFrame?: boolean
   susceptibility?: SegmentSusceptibility | null
-  /** Estado do momento (B-20, docs/11 §2.3); o provável entra no PR 4C. */
+  /** Estado do momento (B-20 e B-23, docs/11 §2.3). */
   segmentState?: SegmentState
   /** Origem do estado do trecho; null sem risco. */
   evidenceOrigin?: EvidenceOrigin | null
@@ -71,6 +71,7 @@ export type SegmentState =
   | 'sem_risco'
   | 'risco_moderado'
   | 'risco_alto'
+  | 'provavel'
   | 'confirmado_transitavel'
   | 'confirmado_intransitavel'
 

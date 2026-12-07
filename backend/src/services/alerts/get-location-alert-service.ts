@@ -39,6 +39,7 @@ import type {
   EvaluatedOfficialAlert,
   LocatedFloodingPoint,
   OohAlertDecision,
+  ProbableSegment,
   SimulationMode,
   SourceExecutionStatus,
   StationObservation,
@@ -56,6 +57,14 @@ import {
   locateLiveOccurrences,
   type SceneOccurrenceScope,
 } from '../segments/locate-live-occurrences.js'
+import { applyOccurrenceValidity } from '../segments/occurrence-validity.js'
+import { findProbableSegments } from '../segments/probable-segments.js'
+
+/** Minutos desde 00:00 da hora local de `referenceAt` (ISO com o fuso de São Paulo). */
+function referenceMinutesOf(referenceAt: string): number {
+  const match = /T(\d{2}):(\d{2})/.exec(referenceAt)
+  return match ? Number(match[1]) * 60 + Number(match[2]) : 0
+}
 
 const HISTORICAL_FORECAST_PROVIDER_NAME = 'open-meteo-historical'
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
@@ -432,6 +441,17 @@ export class GetLocationAlertService {
       stationObservation:
         this.deps.cityEvidence?.getLocalObservation(location.latitude, location.longitude, now) ??
         null,
+      probableSegments:
+        proximity.scope && this.deps.cityEvidence
+          ? findProbableSegments({
+              chronicSegments: proximity.scope.chronicSegments ?? [],
+              reader: this.deps.cityEvidence,
+              now,
+              radiusMeters: proximity.scope.radiusMeters,
+            })
+          : [],
+      dryMinutes:
+        this.deps.cityEvidence?.getDryMinutes?.(location.latitude, location.longitude, now) ?? null,
     })
   }
 
@@ -591,6 +611,8 @@ export class GetLocationAlertService {
       evaluatedAt: now.toISOString(),
       stabilityAtMs: this.historicalStability ? Date.parse(temporal.referenceAt) : null,
       stationObservation: null,
+      probableSegments: [],
+      dryMinutes: null,
     })
   }
 
@@ -613,6 +635,10 @@ export class GetLocationAlertService {
     stabilityAtMs: number | null
     /** Só em tempo real: o replay não tem leituras das estações. */
     stationObservation: StationObservation | null
+    /** Trechos prováveis (B-23); só em tempo real, com a rotina de evidências. */
+    probableSegments: ProbableSegment[]
+    /** Estação do local sem chuva há quantos minutos (rebaixamento do confirmado, B-44). */
+    dryMinutes: number | null
   }): OohAlertDecision {
     const {
       location,
@@ -631,6 +657,8 @@ export class GetLocationAlertService {
       evaluatedAt,
       stabilityAtMs,
       stationObservation,
+      probableSegments,
+      dryMinutes,
     } = params
 
     const normalizedZone = location.zone ? normalizeRegionText(location.zone) : null
@@ -644,8 +672,12 @@ export class GetLocationAlertService {
 
     // Cena: ocorrências localizadas nos trechos (B-18/B-19), sem usar a zona como filtro. Regiões:
     // bairro da região na mesma zona, até o B-45.
+    // Validade do confirmado (B-44): prazo de 6 h e rebaixamento com a estação sem chuva.
     const locatedPoints: LocatedFloodingPoint[] = proximity.scope
-      ? locateLiveOccurrences(allFloodingPoints, proximity.scope)
+      ? applyOccurrenceValidity(locateLiveOccurrences(allFloodingPoints, proximity.scope), {
+          referenceMinutes: referenceMinutesOf(temporal.referenceAt),
+          dryMinutes,
+        })
       : []
     const nearbyPoints: FloodingPoint[] = proximity.scope
       ? locatedPoints
@@ -662,6 +694,7 @@ export class GetLocationAlertService {
       officialAlerts,
       nearbyOccurrences: nearbyPoints,
       locatedOccurrences: proximity.scope ? locatedPoints : undefined,
+      probableSegments,
       sceneContext: proximity.scope
         ? {
             targetSegmentIds: proximity.scope.targetSegmentIds,
@@ -716,6 +749,7 @@ export class GetLocationAlertService {
         pointsInZone,
         nearbyPoints,
         locatedPoints,
+        probableSegments,
         nearbyActiveCount: nearbyActive.length,
         nearbyImpassableCount: nearbyActive.filter((point) => !point.passable).length,
         stationRainfall,

@@ -10,6 +10,7 @@ import type {
 import { PROVISIONAL_PROXIMITY_RADIUS_METERS } from '../evidence/provisional-evidence-thresholds.js'
 import { nearestSegmentId } from '../history/aggregate-flood-history.js'
 import { locateCgeOccurrence, type PilotRoadIndex } from '../history/locate-cge-occurrence.js'
+import type { ChronicSegment } from './probable-segments.js'
 
 /**
  * Área de uma cena para localizar as ocorrências ao vivo (B-18/B-19). Mesma forma para o ponto
@@ -40,6 +41,8 @@ export interface SceneOccurrenceScope {
   targetStreetNames?: readonly string[]
   /** Dias com alagamento em 5 anos por trecho (B-20); vazio sem base histórica. */
   segmentFloodDays?: ReadonlyMap<string, number>
+  /** Trechos crônicos da cena, candidatos a provável (B-23); vazio sem base histórica. */
+  chronicSegments?: readonly ChronicSegment[]
 }
 
 /** Teto por grau da ocorrência no trecho a até o raio: intransitável até CRÍTICO. */
@@ -75,11 +78,19 @@ function approximateLocation(point: FloodingPoint, scope: SceneOccurrenceScope):
     segmentIds: [],
     ceiling: inNeighborhood ? 1 : 0,
     effect: inNeighborhood ? 'atencao' : 'tecnica',
+    validity: 'vigente',
   }
 }
 
 function outsideLocation(): LiveOccurrenceLocation {
-  return { quality: 'fora_do_piloto', distanceMeters: null, segmentIds: [], ceiling: 0, effect: 'tecnica' }
+  return {
+    quality: 'fora_do_piloto',
+    distanceMeters: null,
+    segmentIds: [],
+    ceiling: 0,
+    effect: 'tecnica',
+    validity: 'vigente',
+  }
 }
 
 /**
@@ -120,6 +131,7 @@ export function locateLiveOccurrence(point: FloodingPoint, scope: SceneOccurrenc
       segmentIds: segmentId ? [segmentId] : [],
       ceiling: trechoCeiling(point),
       effect: 'eleva',
+      validity: 'vigente',
     }
   }
   // Fora do raio, só o confirmado visível (trecho no quadro fixo) garante ATENÇÃO; o resto da área
@@ -131,6 +143,7 @@ export function locateLiveOccurrence(point: FloodingPoint, scope: SceneOccurrenc
     segmentIds: segmentId ? [segmentId] : [],
     ceiling: visible ? 1 : 0,
     effect: visible ? 'atencao' : 'tecnica',
+    validity: 'vigente',
   }
 }
 

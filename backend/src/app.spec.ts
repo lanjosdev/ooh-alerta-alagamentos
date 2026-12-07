@@ -20,6 +20,11 @@ import type {
 } from './providers/official-alerts-provider.js'
 import type { RoadGeometryProvider, RoadSegment } from './providers/road-geometry-provider.js'
 
+// Montar o app abre o SQLite em memória e aplica o seed dos pontos curados (6 MB de JSON). Com
+// as suítes pesadas rodando em paralelo (replay dos cenários, paridade do seed), isso já passou
+// dos 10 s padrão do Vitest; o mesmo limite do history.spec evita a falha intermitente.
+const APP_SETUP_TIMEOUT_MS = 60_000
+
 function createDeterministicProviders() {
   const forecastProvider: ForecastProvider = {
     providerName: 'open-meteo',
@@ -220,10 +225,11 @@ describe('HTTP', () => {
   beforeAll(async () => {
     app = await buildApp()
     await app.ready()
-  })
+  }, APP_SETUP_TIMEOUT_MS)
 
   afterAll(async () => {
-    await app.close()
+    // Sem o app (falha no beforeAll), não mascara o erro original com outro.
+    await app?.close()
   })
 
   it('GET /v1/health retorna 200 com capabilities.simulation no padrão ApiResponse', async () => {
@@ -313,10 +319,11 @@ describe('Regions, Alerts and Feeds OOH (Integração Offline)', () => {
       enableSimulationParams: true,
     })
     await app.ready()
-  })
+  }, APP_SETUP_TIMEOUT_MS)
 
   afterAll(async () => {
-    await app.close()
+    // Sem o app (falha no beforeAll), não mascara o erro original com outro.
+    await app?.close()
   })
 
   it('GET /v1/sources/status retorna provedores registrados inicialmente como unknown e ok após consultas', async () => {
@@ -591,10 +598,11 @@ describe('Player DOOH (/v1/player/* — Integração Offline)', () => {
       enableSimulationParams: true,
     })
     await app.ready()
-  })
+  }, APP_SETUP_TIMEOUT_MS)
 
   afterAll(async () => {
-    await app.close()
+    // Sem o app (falha no beforeAll), não mascara o erro original com outro.
+    await app?.close()
   })
 
   it('GET /v1/player/assets lista os 7 ativos curados com severidade e bounds da câmera', async () => {
@@ -772,10 +780,11 @@ describe('Pontos salvos pela tela (/v1/player/points — B-38)', () => {
       enableSimulationParams: true,
     })
     await app.ready()
-  })
+  }, APP_SETUP_TIMEOUT_MS)
 
   afterAll(async () => {
-    await app.close()
+    // Sem o app (falha no beforeAll), não mascara o erro original com outro.
+    await app?.close()
   })
 
   it('salva, lista, edita, muda o local e arquiva um ponto da tela; os curados ficam protegidos', async () => {

@@ -118,7 +118,12 @@ export function buildPlayerEditorial(input: BuildPlayerEditorialInput): PlayerEd
       break
 
     case 2:
-      if (decision.evidenceOrigin === 'observacao') {
+      if (occurrenceText) {
+        // Provável (B-23): trecho crônico com chuva forte medida agora.
+        headline = occurrenceText.headline
+        riskWindowLabel = occurrenceText.riskWindowLabel
+        statusNote = occurrenceText.message
+      } else if (decision.evidenceOrigin === 'observacao') {
         headline = 'ALERTA DE CHUVA INTENSA'
         riskWindowLabel = 'Chuva intensa agora'
         statusNote = 'Chuva intensa agora na região. Evite áreas baixas e redobre a atenção.'

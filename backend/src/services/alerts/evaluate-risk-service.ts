@@ -11,6 +11,7 @@ import type {
   EvaluatedOfficialAlert,
   EvidenceOrigin,
   LocatedFloodingPoint,
+  ProbableSegment,
   SceneDriverKind,
   SceneSignals,
   RiskEvaluation,
@@ -33,6 +34,8 @@ export interface EvaluateRiskInput {
    * localização (DEC-11). Substitui `nearbyOccurrences` no nível.
    */
   locatedOccurrences?: readonly LocatedFloodingPoint[]
+  /** Trechos prováveis da cena (B-23): crônico + observação local ativa. */
+  probableSegments?: readonly ProbableSegment[]
   /** Via alvo e histórico dos trechos da cena, para escolher a via citada (DEC-14). */
   sceneContext?: SceneDriverContext
   /** Observação local da rotina de evidências (B-46/B-47); null sem estação no raio máximo. */
@@ -241,6 +244,7 @@ export class EvaluateRiskService {
     const decision = decideSceneLevel({
       signals: { model: modelSignal, localObservation: observationSignal },
       occurrences: toSceneOccurrences(input),
+      probableSegments: input.probableSegments,
       context: input.sceneContext,
     })
     const { elevating, attentionOnly } = decision
@@ -278,6 +282,20 @@ export class EvaluateRiskService {
 
     if (modelSignal && observationSignal) {
       reasons.push('Modelo corroborado por observação local')
+    }
+    const probableInRadius = (input.probableSegments ?? []).filter((segment) => segment.withinRadius)
+    if (probableInRadius.length >= 1) {
+      reasons.push(
+        `Provável: ${probableInRadius.length} trecho(s) crônico(s) com chuva forte medida agora perto do local`,
+      )
+    }
+    const expired = (input.locatedOccurrences ?? []).filter(
+      (point) => point.active && point.location.validity !== 'vigente',
+    )
+    if (expired.length >= 1) {
+      reasons.push(
+        `${expired.length} alagamento(s) com validade reduzida (mais de 6 h desde o início ou estação sem chuva)`,
+      )
     }
     // Confirmado no trecho fora do raio (visível) ou aproximado no bairro: no mínimo e no máximo
     // ATENÇÃO (DEC-11).

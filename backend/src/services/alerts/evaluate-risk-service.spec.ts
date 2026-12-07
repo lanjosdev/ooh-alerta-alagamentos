@@ -54,6 +54,7 @@ function makeLocated(
       segmentIds: ['1:0'],
       ceiling: 3,
       effect: 'eleva',
+      validity: 'vigente',
       ...location,
     },
   }

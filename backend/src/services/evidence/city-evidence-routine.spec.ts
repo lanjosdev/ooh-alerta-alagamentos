@@ -5,6 +5,7 @@ import type {
   FloodingMonitorProvider,
   StationRainfall,
 } from '../../providers/flooding-monitor-provider.js'
+import { findProbableSegments } from '../segments/probable-segments.js'
 import { CityEvidenceRoutine } from './city-evidence-routine.js'
 import { EvidenceStabilityTracker } from './evidence-stability-tracker.js'
 
@@ -152,5 +153,71 @@ describe('CityEvidenceRoutine (B-47 v1, B-46)', () => {
     const summary = await routine.runCycle()
     expect(summary).toMatchObject({ stationsRead: 2, stationsFailed: 1 })
     expect(warmed).toBe(1)
+  })
+})
+
+describe('CityEvidenceRoutine — validade (B-44) e provável (B-23)', () => {
+  it('sem leitura ainda: não sabe há quanto tempo está sem chuva (null)', () => {
+    const { routine, now } = createHarness()
+    expect(routine.getDryMinutes(NEAR_A.lat, NEAR_A.lon, now())).toBeNull()
+  })
+
+  it('conta o tempo sem chuva desde a última leitura chuvosa (ou desde o início da rotina)', async () => {
+    const { routine, cycle, now } = createHarness()
+    await routine.runCycle()
+    await cycle({})
+    await cycle({})
+    expect(routine.getDryMinutes(NEAR_A.lat, NEAR_A.lon, now())).toBe(10)
+
+    await cycle({ A: 2, B: 2 })
+    expect(routine.getDryMinutes(NEAR_A.lat, NEAR_A.lon, now())).toBe(0)
+    for (let i = 0; i < 24; i += 1) {
+      await cycle({})
+    }
+    expect(routine.getDryMinutes(NEAR_A.lat, NEAR_A.lon, now())).toBeGreaterThanOrEqual(60)
+  })
+
+  it('sem estação a até 4 km, usa a mais próxima só para o tempo sem chuva', async () => {
+    const { routine, cycle, now } = createHarness()
+    await routine.runCycle()
+    await cycle({})
+    expect(routine.getLocalObservation(-23.68, -46.58, now())).toBeNull()
+    expect(routine.getDryMinutes(-23.68, -46.58, now())).toBe(5)
+  })
+
+  it('o provável expira sem renovação: some quando a observação da estação deixa de valer', async () => {
+    const { routine, cycle, now } = createHarness()
+    const chronicSegments = [
+      {
+        segmentId: 'cronico:0',
+        streetName: 'R. CRONICA',
+        latitude: NEAR_A.lat,
+        longitude: NEAR_A.lon,
+        distanceMeters: 120,
+        onTarget: true,
+        floodDays5y: 6,
+      },
+    ]
+    const probableNow = () => findProbableSegments({ chronicSegments, reader: routine, now: now() })
+
+    await routine.runCycle()
+    expect(probableNow()).toEqual([])
+    await cycle({ A: 2, B: 2 })
+    expect(probableNow()).toEqual([]) // ainda não confirmada (10 min)
+    await cycle({ A: 2, B: 2 })
+    await cycle({ A: 2, B: 2 })
+    expect(probableNow()).toHaveLength(1)
+
+    // Chuva para: o provável segue pela permanência e expira sem nova leitura forte
+    await cycle({})
+    expect(probableNow()).toHaveLength(1)
+    let cycles = 1
+    while (probableNow().length > 0 && cycles < 30) {
+      await cycle({})
+      cycles += 1
+    }
+    expect(probableNow()).toEqual([])
+    expect(cycles).toBeGreaterThanOrEqual(6) // pelo menos os 30 min de permanência
+    expect(cycles).toBeLessThan(30)
   })
 })

@@ -34,7 +34,7 @@ export class BuildOohMessageService {
         ? ` Aviso INMET de ${countedAlerts[0].title} (${countedAlerts[0].severity}) em vigor.`
         : ''
 
-    // ATENÇÃO por ocorrência fora do raio ou aproximada no bairro (B-20).
+    // ATENÇÃO por ocorrência fora do raio ou aproximada no bairro (B-20); ALERTA do provável (B-23).
     const occurrenceText = buildOccurrenceAttentionText(evaluation.sceneDriver, evaluation.signals)
     let headline: string
     let message: string
@@ -49,7 +49,11 @@ export class BuildOohMessageService {
         break
 
       case 2:
-        if (evaluation.evidenceOrigin === 'observacao') {
+        if (occurrenceText) {
+          // Provável (B-23): trecho crônico com chuva forte medida agora.
+          headline = `${occurrenceText.headline} — ${locationName}`
+          message = occurrenceText.message
+        } else if (evaluation.evidenceOrigin === 'observacao') {
           headline = `ALERTA DE CHUVA INTENSA — ${locationName}`
           message = `Chuva intensa agora na região de ${locationName}. Evite áreas baixas e redobre a atenção no trânsito.`
         } else {

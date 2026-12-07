@@ -5,6 +5,7 @@ import { normalizeStreetName } from '../../utils/street-name.js'
 import type {
   EvidenceOrigin,
   LiveOccurrenceEffect,
+  ProbableSegment,
   SceneDriver,
   SceneDriverKind,
   SceneSignals,
@@ -31,6 +32,8 @@ export interface SceneDriverContext {
 export interface DecideSceneLevelInput {
   signals: SceneSignals
   occurrences: readonly SceneOccurrence[]
+  /** Trechos prováveis (B-23); só os a até o raio elevam a cena. */
+  probableSegments?: readonly ProbableSegment[]
   context?: SceneDriverContext
 }
 
@@ -124,6 +127,33 @@ function occurrenceDriver(
   }
 }
 
+/**
+ * Escolhe o trecho provável citado (DEC-14): via alvo → mais próximo → mais dias com alagamento em
+ * 5 anos. Conta as outras vias distintas entre os prováveis a até o raio.
+ */
+function probableDriver(segments: readonly ProbableSegment[]): SceneDriver {
+  const ranked = [...segments].sort(
+    (a, b) =>
+      Number(b.onTarget) - Number(a.onTarget) ||
+      a.distanceMeters - b.distanceMeters ||
+      b.floodDays5y - a.floodDays5y ||
+      a.streetName.localeCompare(b.streetName),
+  )
+  const chosen = ranked[0]
+  if (!chosen) {
+    return signalSceneDriver('provavel')
+  }
+  const streets = new Set(segments.map((segment) => normalizeStreetName(segment.streetName)))
+  return {
+    ...NO_DRIVER_DETAILS,
+    kind: 'provavel',
+    streetName: chosen.streetName,
+    otherStreetsCount: Math.max(0, streets.size - 1),
+    locationQuality: 'trecho',
+    distanceMeters: Math.round(chosen.distanceMeters),
+  }
+}
+
 /** Nível que uma ocorrência que eleva alcança: o grau define o alvo e a localização, o teto. */
 function raiseTo(entry: SceneOccurrence): SeverityLevel {
   return Math.min(entry.point.passable ? 2 : 3, entry.ceiling) as SeverityLevel
@@ -134,7 +164,10 @@ function raiseTo(entry: SceneOccurrence): SeverityLevel {
  * - só modelo ou só observação local: ATENÇÃO; modelo + observação local: ALERTA;
  * - ocorrência no trecho fora do raio (visível) ou aproximada no bairro: no mínimo e no máximo
  *   ATENÇÃO;
- * - ocorrência que eleva: transitável ALERTA, intransitável CRÍTICO, respeitando o teto;
+ * - trecho provável a até o raio (crônico + chuva forte medida agora): ALERTA (B-23); fora do raio
+ *   não soma nada, porque a observação local já dá ATENÇÃO;
+ * - ocorrência que eleva: transitável ALERTA, intransitável CRÍTICO, respeitando o teto; com nível
+ *   igual ao do provável, o confirmado manda no motivo (título e via citada);
  * - trechos só em risco nunca passam de ATENÇÃO, o que o modelo sozinho já garante.
  * Devolve também o motivo da cena (`sceneDriver`), que os textos leem.
  */
@@ -167,6 +200,13 @@ export function decideSceneLevel(input: DecideSceneLevelInput): SceneLevelDecisi
       onSegment.length > 0
         ? occurrenceDriver('ocorrencia_fora_do_raio', onSegment, context)
         : occurrenceDriver('ocorrencia_aproximada', attentionOnly, context)
+  }
+
+  const probableInRadius = (input.probableSegments ?? []).filter((segment) => segment.withinRadius)
+  if (probableInRadius.length > 0 && level <= 2) {
+    level = 2
+    origin = 'provavel'
+    driver = probableDriver(probableInRadius)
   }
 
   const occurrenceLevel = elevating.reduce<SeverityLevel>(

@@ -32,6 +32,7 @@ function makeLocatedPoint(
       segmentIds: [],
       ceiling: passable ? 2 : 3,
       effect: 'eleva',
+      validity: 'vigente',
       ...location,
     },
   }

@@ -105,7 +105,7 @@ Essas camadas se encaixam no eixo **Tipo** da linguagem visual proposta em [docs
    - `npm run report:cge-latency` compara esses horários com a janela declarada. Só entram as ocorrências cobertas por coleta contínua.
    - O resultado sai no primeiro dia de chuva coletado.
 2. **Montar a tabela de pontos crônicos** a partir do histórico CGE (`dataBusca`), vinculada a `way_id` OSM e com frequência e severidade históricas.
-3. **Gerar o sinal "provável"** com as estações CGE ao vivo sobre os pontos crônicos, calibrando limiares por ponto a partir do histórico.
+3. **Gerar o sinal "provável"** com as estações CGE ao vivo sobre os pontos crônicos, calibrando limiares por ponto a partir do histórico. **Entregue no PR 4C (07/12/2026, B-23)** com limiar único provisório (15 mm/h efetivos, estação a até 4 km do trecho crônico); a calibração por ponto segue na V-11 e no B-42.
 4. **Testar o TomTom Traffic Incidents** na cota gratuita durante eventos de chuva, para medir a cobertura real de alagamentos em SP. Repetir com o HERE se necessário.
 5. **Coletar o "Estado de Atenção/Alerta" da CGE** como reforço de severidade por zona.
 6. **Encaminhar as decisões de negócio:** parceria Waze for Cities via Prefeitura/CET, acesso institucional ao CEMADEN e SAISP, e verba para nowcasting e incidentes comerciais.

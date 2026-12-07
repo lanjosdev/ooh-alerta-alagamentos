@@ -75,6 +75,7 @@ function makeDecision(
       pointsInZone: [],
       nearbyPoints: [],
       locatedPoints: [],
+      probableSegments: [],
       nearbyActiveCount: 0,
       nearbyImpassableCount: 0,
       stationRainfall: null,
@@ -200,5 +201,19 @@ describe('rss-formatter', () => {
     })
 
     expect(cgeXml).toContain('<ooh:isRainingNow>true</ooh:isRainingNow>')
+  })
+})
+
+describe('formatAlertsAsRss — origem provável (B-23)', () => {
+  it('serializa ooh:evidenceOrigin provavel', () => {
+    const decision = { ...makeDecision('zona-oeste-butanta', 'Butantã'), evidenceOrigin: 'provavel' as const }
+    const xml = formatAlertsAsRss({
+      title: 'Feed',
+      link: 'http://localhost:3333/v1/alerts/feed.xml',
+      description: 'Alertas',
+      decisions: [decision],
+      generatedAt: new Date('2026-11-23T18:00:00.000Z'),
+    })
+    expect(xml).toContain('<ooh:evidenceOrigin>provavel</ooh:evidenceOrigin>')
   })
 })

@@ -106,3 +106,35 @@ describe('evaluateSegmentStates (B-20, docs/11 §2)', () => {
     expect(states['suscetivel-alto']?.riskIntensity).toBe(0)
   })
 })
+
+describe('evaluateSegmentStates — provável (B-23)', () => {
+  function states(probableSegmentIds: string[]): Record<string, RoadFloodFeatureProperties> {
+    const result = evaluateSegmentStates({
+      roads: ROADS,
+      signals: { model: true, localObservation: true },
+      segmentFloodDays: FLOOD_DAYS,
+      probableSegmentIds: new Set(probableSegmentIds),
+    })
+    return Object.fromEntries(
+      result.features.map((item) => [item.properties.segmentId ?? 'sem-trecho', item.properties]),
+    )
+  }
+
+  it('trecho crônico com observação ativa fica provável, sem mancha (DEC-15)', () => {
+    expect(states(['cronico']).cronico).toMatchObject({
+      segmentState: 'provavel',
+      evidenceOrigin: 'provavel',
+      riskIntensity: 0,
+    })
+  })
+
+  it('trecho só suscetível ou com pouco histórico não fica provável', () => {
+    const result = states(['suscetivel-alto', 'pouco-historico'])
+    expect(result['suscetivel-alto']?.segmentState).toBe('risco_alto')
+    expect(result['pouco-historico']?.segmentState).toBe('sem_risco')
+  })
+
+  it('o confirmado prevalece sobre o provável no mesmo trecho', () => {
+    expect(states(['confirmado']).confirmado?.segmentState).toBe('confirmado_intransitavel')
+  })
+})
