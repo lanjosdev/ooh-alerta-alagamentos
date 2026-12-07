@@ -1,6 +1,7 @@
 import type { SourceExecutionStatus } from '../alerts/alert-types.js'
 import type { OohAlertDecision } from '../alerts/alert-types.js'
 import { listActiveStreets } from '../alerts/occurrence-proximity.js'
+import { buildOccurrenceAttentionText } from '../alerts/scene-driver-text.js'
 import type { PlayerEditorialContent } from './player-types.js'
 
 export interface BuildPlayerEditorialInput {
@@ -98,6 +99,9 @@ export function buildPlayerEditorial(input: BuildPlayerEditorialInput): PlayerEd
   const inmetNote =
     countedAlerts.length > 0 ? ` Aviso INMET de ${countedAlerts[0].title} em vigor.` : ''
   const observation = decision.flooding.stationObservation
+  // ATENÇÃO por ocorrência fora do raio ou aproximada no bairro (B-20): texto de alagamento, não de
+  // previsão.
+  const occurrenceText = buildOccurrenceAttentionText(decision.sceneDriver, decision.signals)
 
   let headline: string
   let riskWindowLabel: string
@@ -129,7 +133,11 @@ export function buildPlayerEditorial(input: BuildPlayerEditorialInput): PlayerEd
       break
 
     case 1:
-      if (decision.evidenceOrigin === 'observacao') {
+      if (occurrenceText) {
+        headline = occurrenceText.headline
+        riskWindowLabel = occurrenceText.riskWindowLabel
+        statusNote = occurrenceText.message
+      } else if (decision.evidenceOrigin === 'observacao') {
         headline = 'CHUVA FORTE AGORA'
         riskWindowLabel = 'Chuva forte agora na região'
         statusNote = observation
