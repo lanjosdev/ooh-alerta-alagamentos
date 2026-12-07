@@ -502,6 +502,60 @@ Salvar, editar e arquivar pontos pelo Painel. Os 7 pontos curados são **protegi
 - **`DELETE /v1/player/points/:id` → `200 OK`:** **arquiva** (exclusão lógica). O ponto sai de `/assets` e da cena (`404`), mas as revisões ficam guardadas para o monitoramento e o relatório (B-39, B-41).
 - Ficam para o B-33: editar via alvo e câmera sem mudar o local, revisão e publicação.
 
+#### `GET /v1/player/points/:id/timeline?from=&to=` (B-39)
+
+Linha do tempo do monitoramento contínuo de um ponto salvo. O monitoramento roda no backend depois de cada ciclo da rotina de evidências (`MONITORING_ENABLED`, `MONITORING_INTERVAL_SECONDS`, padrão 300 s) e avalia cada ponto não arquivado pela mesma cena de `/v1/player/scene`. O clique livre nunca é monitorado. Só existe com o armazenamento (`STORAGE_PATH`).
+
+- **Query:** `from` e `to` em ISO-8601 com fuso (ex.: `2026-12-07T15:00:00-03:00`). Padrão: `to` = agora (nunca depois de agora) e `from` = `to` − 24 h. Janela máxima de 31 dias. `400` para data inválida, `from` ≥ `to` ou janela maior; `404` para ponto inexistente. O ponto arquivado continua consultável.
+- **Resposta (`ApiResponse`):**
+  - `pointId`, `pointName`, `status`, `from` e `to` (em UTC);
+  - `monitoring`: `{ intervalSeconds, gapThresholdMinutes }` (lacuna = mais de 2 intervalos sem execução);
+  - `stateAtStart`: o último estado gravado antes de `from`, ou `null`;
+  - `changes[]`: só as mudanças de nível ou de origem, cada uma com `at`, `severityLevel`, `evidenceOrigin`, `sceneDriverKind`, `segmentSummary` (`counts` por `segmentState`, `elevatingStreets` com as vias em provável ou confirmado, `driverStreet`) e `reason`:
+    - `inicio`: primeiro estado do ponto;
+    - `mudanca`: nível ou origem mudou;
+    - `retomada`: estado gravado de novo depois de uma lacuna;
+  - `gaps[]`: `{ from, to, minutes }`, períodos sem monitoramento dentro da janela (backend parado, por exemplo). Não há estado inventado nesses períodos;
+  - `dailySummaries[]`: por dia de São Paulo, `minutesByLevel` (`normal`, `atencao`, `alerta`, `critico`, sem contar as lacunas), `alerts` (entradas em ALERTA ou CRÍTICO), `firstAlertAt` e `maxSeverityLevel`.
+- Exemplo (resumido):
+  ```json
+  {
+    "success": true,
+    "message": null,
+    "data": {
+      "pointId": "av-do-estado",
+      "pointName": "Av. do Estado",
+      "status": "revisado",
+      "from": "2026-12-06T18:56:19.864Z",
+      "to": "2026-12-07T18:56:19.864Z",
+      "monitoring": { "intervalSeconds": 300, "gapThresholdMinutes": 10 },
+      "stateAtStart": null,
+      "changes": [
+        {
+          "pointId": "av-do-estado",
+          "at": "2026-12-07T18:54:57.937Z",
+          "severityLevel": 0,
+          "evidenceOrigin": null,
+          "sceneDriverKind": "sem_risco",
+          "segmentSummary": { "counts": { "sem_risco": 1144 }, "elevatingStreets": [], "driverStreet": null },
+          "reason": "inicio"
+        }
+      ],
+      "gaps": [{ "from": "2026-12-06T18:56:19.864Z", "to": "2026-12-07T18:54:57.937Z", "minutes": 1439 }],
+      "dailySummaries": [
+        {
+          "pointId": "av-do-estado",
+          "date": "2026-12-07",
+          "minutesByLevel": { "normal": 0, "atencao": 0, "alerta": 0, "critico": 0 },
+          "alerts": 0,
+          "firstAlertAt": null,
+          "maxSeverityLevel": 0
+        }
+      ]
+    }
+  }
+  ```
+
 ---
 
 ### Base Histórica de Alagamentos (`/v1/history/*`)
