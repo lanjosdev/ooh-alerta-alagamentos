@@ -3,7 +3,7 @@ import type {
   OohPointRecord,
   OohPointRepository,
 } from '../../repositories/ooh-asset-repository.js'
-import { collectProximityStreetNames } from '../points/proximity-street-names.js'
+import { SceneOccurrenceScopeBuilder } from '../segments/scene-occurrence-scope.js'
 import type { SimulationMode } from '../alerts/alert-types.js'
 import type { GetLocationAlertService } from '../alerts/get-location-alert-service.js'
 import type { PlayerAssetSummary } from './player-types.js'
@@ -21,6 +21,8 @@ export class ListPlayerAssetsService {
     private readonly getLocationAlertService: GetLocationAlertService,
     /** Cadastro dos pontos (status, origem, campanha); sem ele, todos contam como curados. */
     private readonly pointRepository?: OohPointRepository,
+    /** Área da cena de cada ponto (B-18/B-19); a mesma usada pela cena do Player. */
+    private readonly occurrenceScopes: SceneOccurrenceScopeBuilder = new SceneOccurrenceScopeBuilder(),
   ) {}
 
   async execute(input: ListPlayerAssetsInput = {}): Promise<PlayerAssetSummary[]> {
@@ -46,7 +48,7 @@ export class ListPlayerAssetsService {
           time: input.time,
           cgeDate: input.cgeDate,
           simulate: input.simulate,
-          scene: { streetNames: collectProximityStreetNames(asset), zone: asset.zone },
+          scene: { occurrenceScope: this.occurrenceScopes.build(asset) },
         })
 
         return {

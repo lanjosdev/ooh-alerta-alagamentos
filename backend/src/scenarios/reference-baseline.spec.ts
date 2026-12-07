@@ -21,7 +21,7 @@ function metrics(overrides: Partial<ScenarioAssetMetrics> = {}): ScenarioAssetMe
 }
 
 function result(date: string, items: ScenarioAssetMetrics[]): ScenarioRunResult {
-  return { scenario: { date, category: 'alagamento', description: '' }, metrics: items, positionedMetrics: [] }
+  return { scenario: { date, category: 'alagamento', description: '' }, metrics: items, nameMetrics: [] }
 }
 
 describe('findRegressions', () => {

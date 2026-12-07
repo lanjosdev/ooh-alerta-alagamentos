@@ -16,6 +16,8 @@ import type {
 } from '../../providers/official-alerts-provider.js'
 import { InMemoryRegionRepository } from '../../repositories/in-memory/in-memory-region-repository.js'
 import { BadRequestError, NotFoundError } from '../../utils/application-error.js'
+import { PilotRoadIndex } from '../history/locate-cge-occurrence.js'
+import type { SceneOccurrenceScope } from '../segments/locate-live-occurrences.js'
 import { GetLocationAlertService } from './get-location-alert-service.js'
 
 function createStubProviders() {
@@ -494,7 +496,7 @@ describe('GetLocationAlertService', () => {
     expect(decision.severityLevel).toBe(3)
   })
 
-  it('só eleva por ocorrência em via da cena (B-05); as demais da zona ficam na aba técnica', async () => {
+  it('na cena, a ocorrência sem posição no bairro do local só garante ATENÇÃO; as demais ficam na aba técnica', async () => {
     const stubs = createStubProviders()
     let nowMs = Date.parse('2026-11-23T18:00:00Z')
     const service = new GetLocationAlertService({
@@ -517,20 +519,49 @@ describe('GetLocationAlertService', () => {
     expect(withoutScene.severityLevel).toBe(1)
     expect(withoutScene.evidenceOrigin).toBe('previsao')
 
+    // Cena sem preparação (vias da consulta rápida): a ocorrência casa só pelo nome, sem posição.
+    const sceneScope = (streetNames: string[], neighborhoods: string[]): SceneOccurrenceScope => ({
+      latitude: coordinates.lat,
+      longitude: coordinates.lon,
+      roadIndex: new PilotRoadIndex([]),
+      neighborhoods,
+      fallbackStreetNames: streetNames,
+      visibleSegmentIds: new Set(),
+    })
+
     const otherStreets = await service.execute({
       ...coordinates,
-      scene: { streetNames: Promise.resolve(['RUA TEODORO SAMPAIO']), zone: 'Zona Oeste' },
+      scene: { occurrenceScope: Promise.resolve(sceneScope(['RUA TEODORO SAMPAIO'], ['Butantã'])) },
     })
     expect(otherStreets.severityLevel).toBe(1)
+    expect(otherStreets.evidenceOrigin).toBe('previsao')
+    expect(otherStreets.flooding.locatedPoints).toEqual([])
 
+    const otherNeighborhood = await service.execute({
+      ...coordinates,
+      scene: { occurrenceScope: sceneScope(['AVENIDA CORIFEU DE AZEVEDO MARQUES'], ['Lapa']) },
+    })
+    expect(otherNeighborhood.evidenceOrigin).toBe('previsao')
+    expect(otherNeighborhood.flooding.locatedPoints[0]?.location).toMatchObject({
+      quality: 'aproximada',
+      effect: 'tecnica',
+    })
+
+    // Intransitável no bairro do local, mas sem posição: ATENÇÃO, nunca CRÍTICO (DEC-11 revista).
     const onSceneStreet = await service.execute({
       ...coordinates,
-      scene: { streetNames: ['AVENIDA CORIFEU DE AZEVEDO MARQUES'], zone: 'Zona Oeste' },
+      scene: { occurrenceScope: sceneScope(['AVENIDA CORIFEU DE AZEVEDO MARQUES'], ['Butantã']) },
     })
-    expect(onSceneStreet.severityLevel).toBe(3)
+    expect(onSceneStreet.severityLevel).toBe(1)
     expect(onSceneStreet.evidenceOrigin).toBe('confirmado')
-    expect(onSceneStreet.flooding.nearbyActiveCount).toBe(1)
-    expect(onSceneStreet.flooding.nearbyImpassableCount).toBe(1)
+    expect(onSceneStreet.flooding.nearbyPoints).toEqual([])
+    expect(onSceneStreet.flooding.locatedPoints[0]?.location).toMatchObject({
+      quality: 'aproximada',
+      distanceMeters: null,
+      segmentIds: [],
+      ceiling: 1,
+      effect: 'atencao',
+    })
   })
 
   it('anota os avisos INMET e mantém Perigo Potencial fora do nível', async () => {

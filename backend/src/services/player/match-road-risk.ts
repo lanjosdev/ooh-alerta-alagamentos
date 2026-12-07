@@ -1,21 +1,19 @@
 import booleanIntersects from '@turf/boolean-intersects'
 import buffer from '@turf/buffer'
 import { lineString, multiPolygon, polygon } from '@turf/helpers'
-import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { FloodSusceptibilityPolygon } from '../../providers/flood-susceptibility-provider.js'
-import type { SeverityLevel } from '../alerts/alert-types.js'
-import { expandStreetAliases } from '../../utils/street-aliases.js'
-import { normalizeStreetName, streetsMatch } from '../../utils/street-name.js'
+import type { LocatedFloodingPoint } from '../alerts/alert-types.js'
 import type { CuratedRoadSegment } from '../../repositories/ooh-asset-repository.js'
-import { isWithinProximityRadius } from '../points/proximity-street-names.js'
 import type { RoadFloodFeature, RoadFloodFeatureCollection } from './player-types.js'
 
-const SEVERITY_BASE_INTENSITY: Record<SeverityLevel, number> = {
-  0: 0,
-  1: 0.3,
-  2: 0.55,
-  3: 0.8,
-}
+/**
+ * Força da mancha do confirmado, fixa pelo grau da ocorrência (docs/11 §4.1): o nível da cena e a
+ * força da chuva não mudam o desenho do trecho; intransitável é sempre mais forte que transitável.
+ */
+export const CONFIRMED_RISK_INTENSITY = {
+  transitavel: 0.7,
+  intransitavel: 1,
+} as const
 
 /**
  * Trecho (ponto preparado, B-32) ou segmento OSM (dados antigos) a casar com as ocorrências.
@@ -25,17 +23,17 @@ export type RoadSegmentForMatching = CuratedRoadSegment
 
 export interface MatchRoadRiskInput {
   roads: readonly RoadSegmentForMatching[]
-  floodingPoints: readonly FloodingPoint[]
+  /**
+   * Ocorrências localizadas na área da cena (B-18). Só as ativas posicionadas no trecho pintam, e
+   * só o trecho delas (`segmentIds`); aproximadas não têm posição e não pintam.
+   */
+  locatedPoints: readonly LocatedFloodingPoint[]
   geoSampaZones: readonly FloodSusceptibilityPolygon[]
-  severityLevel: SeverityLevel
-  corridorAliases?: readonly string[]
   /**
    * Inclui na saída só os trechos do quadro fixo, do corredor alvo ou com mancha (padrão `true`).
    * Os trechos só da margem de 500 m ficam na preparação, para a proximidade e os indicadores.
    */
   onlyVisibleSegments?: boolean
-  /** Raio de proximidade (padrão: o provisório da etapa 2). */
-  proximityRadiusMeters?: number
 }
 
 function toTurfZoneFeature(zone: FloodSusceptibilityPolygon) {
@@ -70,43 +68,36 @@ function isRoadInGeoSampaZone(
   }
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
-}
-
 /**
- * Intensidade da mancha de água de uma via (B-07, DEC-12): só existe com **evidência local**, ou
- * seja, ocorrência próxima ativa casada com a via. Corredor principal e mancha GeoSampa sem
- * evidência não geram mancha; o risco desenhado como contorno ou hachura fica para o B-27.
+ * Intensidade da mancha de água de um trecho (B-07, DEC-12): só existe com ocorrência ativa
+ * posicionada nele, e a força vem só do grau da ocorrência (`CONFIRMED_RISK_INTENSITY`).
  */
-export function calculateRiskIntensity(params: {
-  severityLevel: SeverityLevel
-  matchedCge: boolean
-  matchedCgeImpassable: boolean
-}): number {
-  const { severityLevel, matchedCge, matchedCgeImpassable } = params
-
-  if (severityLevel === 0 || !matchedCge) {
+export function calculateRiskIntensity(params: { matchedCge: boolean; matchedCgeImpassable: boolean }): number {
+  if (!params.matchedCge) {
     return 0
   }
+  return params.matchedCgeImpassable
+    ? CONFIRMED_RISK_INTENSITY.intransitavel
+    : CONFIRMED_RISK_INTENSITY.transitavel
+}
 
-  const base = SEVERITY_BASE_INTENSITY[severityLevel]
-  const bonus = 0.25 + (matchedCgeImpassable ? 0.15 : 0)
-
-  return Math.round(clamp(base + bonus, 0, 1) * 100) / 100
+/** Trechos com ocorrência ativa posicionada: `true` se alguma delas é intransitável. */
+function collectFloodedSegments(points: readonly LocatedFloodingPoint[]): Map<string, boolean> {
+  const segments = new Map<string, boolean>()
+  for (const point of points) {
+    // O que é só técnico (DEC-11) não pinta: a mancha acompanha as ocorrências que contam na cena.
+    if (!point.active || point.location.quality !== 'trecho' || point.location.effect === 'tecnica') {
+      continue
+    }
+    for (const segmentId of point.location.segmentIds) {
+      segments.set(segmentId, (segments.get(segmentId) ?? false) || !point.passable)
+    }
+  }
+  return segments
 }
 
 export function matchRoadRisk(input: MatchRoadRiskInput): RoadFloodFeatureCollection {
-  const activeCgePoints = input.floodingPoints
-    .filter((point) => point.active)
-    .map((point) => ({
-      normalizedStreet: normalizeStreetName(point.street),
-      impassable: !point.passable,
-    }))
-
-  const normalizedAliases = (input.corridorAliases ?? [])
-    .map(normalizeStreetName)
-    .filter((alias) => alias.length > 0)
+  const floodedSegments = collectFloodedSegments(input.locatedPoints)
 
   const zoneFeatures = input.geoSampaZones
     .map(toTurfZoneFeature)
@@ -117,40 +108,18 @@ export function matchRoadRisk(input: MatchRoadRiskInput): RoadFloodFeatureCollec
   const features: RoadFloodFeature[] = input.roads
     .filter((road) => road.coordinates.length >= 2)
     .map((road) => {
-      // Mesma expansão da tabela global usada no nível da cena (`collectSceneStreetNames`), para
-      // que toda ocorrência que eleva a cena também acenda a via que ela casou. Os `aliases` do
-      // ponto curado seguem valendo só para a via alvo.
-      const expandedRoadStreets = expandStreetAliases(road.streetName)
-      const candidatesForRoad = road.isPrimaryCorridor
-        ? [...expandedRoadStreets, ...normalizedAliases]
-        : expandedRoadStreets
-
-      let matchedCge = false
-      let matchedCgeImpassable = false
-
-      // Só trechos a até o raio do ponto acendem (alvo ou vizinho): sem a posição da ocorrência,
-      // uma ocorrência casada pelo nome não pinta a via inteira até a borda do quadro (D11).
-      for (const cgePoint of isWithinProximityRadius(road, input.proximityRadiusMeters)
-        ? activeCgePoints
-        : []) {
-        if (candidatesForRoad.some((candidate) => streetsMatch(candidate, cgePoint.normalizedStreet))) {
-          matchedCge = true
-          if (cgePoint.impassable) {
-            matchedCgeImpassable = true
-          }
-        }
-      }
+      // Só o trecho onde a ocorrência está acende, em qualquer lugar visível da área (a posição é
+      // real, D11); vias sem `segmentId` (consulta rápida) não têm como receber mancha.
+      const flooded = road.segmentId !== undefined ? floodedSegments.get(road.segmentId) : undefined
+      const matchedCge = flooded !== undefined
+      const matchedCgeImpassable = flooded === true
 
       // Ponto preparado: a suscetibilidade graduada do trecho (B-21); dados antigos: interseção ao vivo.
       const inGeoSampaZone =
         road.susceptibility !== undefined
           ? road.susceptibility !== null
           : isRoadInGeoSampaZone(road.coordinates, zoneFeatures)
-      const riskIntensity = calculateRiskIntensity({
-        severityLevel: input.severityLevel,
-        matchedCge,
-        matchedCgeImpassable,
-      })
+      const riskIntensity = calculateRiskIntensity({ matchedCge, matchedCgeImpassable })
 
       return {
         type: 'Feature',

@@ -39,7 +39,11 @@ interface DayMark {
   impassable: boolean
 }
 
-function nearestSegmentId(roads: readonly IndexedRoad[], position: PlanarXY): string | null {
+/**
+ * Trecho mais próximo da posição entre as vias dadas, a até 30 m (snap). Usado pela agregação do
+ * histórico e pelas ocorrências ao vivo (B-18), para que as duas caiam no mesmo trecho.
+ */
+export function nearestSegmentId(roads: readonly IndexedRoad[], position: PlanarXY): string | null {
   let best: { distance: number; segmentId: string } | null = null
   for (const road of roads) {
     if (!road.segmentId) {

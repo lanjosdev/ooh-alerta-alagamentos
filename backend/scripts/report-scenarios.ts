@@ -50,9 +50,9 @@ async function main(): Promise<void> {
   writeLine()
   writeLine(`TOTAL ${formatTotals(current.totals)}`)
 
-  // Informativo (B-14): a régua da regressão continua no Y atual até a etapa 4 (docs/11 §8.1).
-  const positioned = sumScenarioMetrics(results.flatMap((result) => result.positionedMetrics))
-  writeLine(`Y por posição (informativo, ocorrência no trecho a até o raio): ${formatTotals(positioned)}`)
+  // Informativo: o Y antigo, por nome da via na mesma zona; a régua é o Y por posição (docs/11 §8.1).
+  const byName = sumScenarioMetrics(results.flatMap((result) => result.nameMetrics))
+  writeLine(`Y por nome (informativo, via a até o raio na mesma zona): ${formatTotals(byName)}`)
 
   const baseline = readBaseline()
   if (values['update-baseline']) {

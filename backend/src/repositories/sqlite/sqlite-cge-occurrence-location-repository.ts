@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { runInTransaction } from '../../storage/sqlite-database.js'
 import type {
   CgeOccurrenceLocationRepository,
+  PointCgeNeighborhood,
   StoredOccurrenceLocation,
 } from '../cge-occurrence-location-repository.js'
 import { parseJsonColumn } from './sqlite-payload-schemas.js'
@@ -32,6 +33,12 @@ const locationRowSchema = z.object({
 })
 
 const pointIdsSchema = z.array(z.string())
+
+const pointNeighborhoodRowSchema = z.object({
+  point_id: z.string(),
+  neighborhood: z.string(),
+  occurrences: z.number().int(),
+})
 
 function toLocation(row: unknown): StoredOccurrenceLocation {
   const parsed = locationRowSchema.parse(row)
@@ -92,5 +99,27 @@ export class SqliteCgeOccurrenceLocationRepository implements CgeOccurrenceLocat
       .prepare('SELECT * FROM cge_occurrence_locations ORDER BY occurrence_key')
       .all()
       .map(toLocation)
+  }
+
+  async listPointNeighborhoods(params: {
+    sinceDate: string
+    minOccurrences: number
+  }): Promise<PointCgeNeighborhood[]> {
+    return this.db
+      .prepare(
+        `SELECT point.value AS point_id, occurrence.neighborhood AS neighborhood, COUNT(*) AS occurrences
+         FROM cge_occurrence_locations location
+         JOIN json_each(location.point_ids_json) point
+         JOIN cge_history_occurrences occurrence ON occurrence.occurrence_key = location.occurrence_key
+         WHERE location.quality = 'trecho' AND occurrence.reference_date >= ?
+         GROUP BY point.value, occurrence.neighborhood
+         HAVING COUNT(*) >= ?
+         ORDER BY point.value, occurrences DESC, occurrence.neighborhood`,
+      )
+      .all(params.sinceDate, params.minOccurrences)
+      .map((row) => {
+        const parsed = pointNeighborhoodRowSchema.parse(row)
+        return { pointId: parsed.point_id, neighborhood: parsed.neighborhood, occurrences: parsed.occurrences }
+      })
   }
 }

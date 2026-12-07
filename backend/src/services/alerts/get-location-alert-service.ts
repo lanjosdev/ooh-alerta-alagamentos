@@ -37,6 +37,7 @@ import {
 import type {
   AlertLocationInfo,
   EvaluatedOfficialAlert,
+  LocatedFloodingPoint,
   OohAlertDecision,
   SimulationMode,
   SourceExecutionStatus,
@@ -51,6 +52,10 @@ import { EvaluateRiskService } from './evaluate-risk-service.js'
 import { selectNearbyOccurrences } from './occurrence-proximity.js'
 import { evaluateOfficialAlerts } from './official-alert-relevance.js'
 import { HISTORICAL_WEIGHT_BASE } from '../history/provisional-history-thresholds.js'
+import {
+  locateLiveOccurrences,
+  type SceneOccurrenceScope,
+} from '../segments/locate-live-occurrences.js'
 
 const HISTORICAL_FORECAST_PROVIDER_NAME = 'open-meteo-historical'
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
@@ -58,13 +63,12 @@ const CGE_DATE_REGEX = /^\d{2}\/\d{2}\/\d{4}$/
 const TIME_HM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
 
 /**
- * Vias da cena avaliada (Player e lista de ativos): definem quais ocorrências do CGE são
- * "próximas" na etapa 1 (B-05). Aceita uma promise para não serializar a busca das vias OSM
- * com as fontes de risco. `zone` substitui a zona da estação mais próxima (ponto curado).
+ * Área da cena avaliada (Player e lista de pontos): as ocorrências do CGE são localizadas nos
+ * trechos dela (B-18/B-19, localizador v3) e cada uma recebe o teto por localização (DEC-11).
+ * Aceita uma promise para não serializar a busca das vias com as fontes de risco.
  */
 export interface SceneContextInput {
-  streetNames: readonly string[] | Promise<readonly string[]>
-  zone?: string
+  occurrenceScope: SceneOccurrenceScope | Promise<SceneOccurrenceScope>
 }
 
 export type GetLocationAlertInput =
@@ -88,9 +92,10 @@ export type GetLocationAlertInput =
     }
 
 interface ProximityInput {
-  zone: string | null
-  streetNames: readonly string[]
+  /** Regiões: bairro da região, na mesma zona (até o B-45 levar as regiões ao mesmo motor). */
   neighborhoods: readonly string[]
+  /** Cena: área onde as ocorrências são localizadas; null nas regiões e nas coordenadas sem cena. */
+  scope: SceneOccurrenceScope | null
 }
 
 export interface TemporalValidationInput {
@@ -287,13 +292,12 @@ export class GetLocationAlertService {
   private async resolveProximityInput(input: GetLocationAlertInput): Promise<ProximityInput> {
     if (input.mode === 'region') {
       const region = await this.deps.regionRepository.findById(input.regionId)
-      return { zone: null, streetNames: [], neighborhoods: region ? [region.name] : [] }
+      return { neighborhoods: region ? [region.name] : [], scope: null }
     }
     if (!input.scene) {
-      return { zone: null, streetNames: [], neighborhoods: [] }
+      return { neighborhoods: [], scope: null }
     }
-    const streetNames = await input.scene.streetNames
-    return { zone: input.scene.zone ?? null, streetNames, neighborhoods: [] }
+    return { neighborhoods: [], scope: await input.scene.occurrenceScope }
   }
 
   private async executeRealtime(
@@ -638,17 +642,26 @@ export class GetLocationAlertService {
     const impassableInZoneCount = activeInZone.filter((point) => !point.passable).length
     const passableInZoneCount = activeInZone.filter((point) => point.passable).length
 
-    const nearbyPoints = selectNearbyOccurrences(allFloodingPoints, {
-      zone: proximity.zone ?? location.zone,
-      streetNames: proximity.streetNames,
-      neighborhoods: proximity.neighborhoods,
-    })
+    // Cena: ocorrências localizadas nos trechos (B-18/B-19), sem usar a zona como filtro. Regiões:
+    // bairro da região na mesma zona, até o B-45.
+    const locatedPoints: LocatedFloodingPoint[] = proximity.scope
+      ? locateLiveOccurrences(allFloodingPoints, proximity.scope)
+      : []
+    const nearbyPoints: FloodingPoint[] = proximity.scope
+      ? locatedPoints
+          .filter((point) => point.location.effect === 'eleva')
+          .map(({ location: _location, ...point }) => point)
+      : selectNearbyOccurrences(allFloodingPoints, {
+          zone: location.zone,
+          neighborhoods: proximity.neighborhoods,
+        })
     const nearbyActive = nearbyPoints.filter((point) => point.active)
 
     const evaluation = this.evaluateRiskService.execute({
       forecast,
       officialAlerts,
       nearbyOccurrences: nearbyPoints,
+      locatedOccurrences: proximity.scope ? locatedPoints : undefined,
       stationObservation,
       historicalRiskWeight: location.historicalRiskWeight,
       simulate,
@@ -693,6 +706,7 @@ export class GetLocationAlertService {
         passableInZoneCount,
         pointsInZone,
         nearbyPoints,
+        locatedPoints,
         nearbyActiveCount: nearbyActive.length,
         nearbyImpassableCount: nearbyActive.filter((point) => !point.passable).length,
         stationRainfall,

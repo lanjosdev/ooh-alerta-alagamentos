@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { RegionForecast } from '../../providers/forecast-provider.js'
-import type { EvaluatedOfficialAlert, StationObservation } from './alert-types.js'
+import type {
+  EvaluatedOfficialAlert,
+  LiveOccurrenceLocation,
+  LocatedFloodingPoint,
+  StationObservation,
+} from './alert-types.js'
 import { EvidenceStabilityTracker } from '../evidence/evidence-stability-tracker.js'
 import { EvaluateRiskService, type EvaluateRiskInput } from './evaluate-risk-service.js'
 
@@ -34,6 +39,23 @@ function makeFloodingPoint(overrides: Partial<FloodingPoint> = {}): FloodingPoin
     active: true,
     passable: false,
     ...overrides,
+  }
+}
+
+function makeLocated(
+  location: Partial<LiveOccurrenceLocation>,
+  overrides: Partial<FloodingPoint> = {},
+): LocatedFloodingPoint {
+  return {
+    ...makeFloodingPoint(overrides),
+    location: {
+      quality: 'trecho',
+      distanceMeters: 80,
+      segmentIds: ['1:0'],
+      ceiling: 3,
+      effect: 'eleva',
+      ...location,
+    },
   }
 }
 
@@ -251,5 +273,58 @@ describe('EvaluateRiskService (B-05, classes de evidência)', () => {
       triggerOverride: true,
       simulated: true,
     })
+  })
+})
+
+describe('EvaluateRiskService com ocorrências localizadas (B-18/B-19, DEC-11)', () => {
+  const service = new EvaluateRiskService()
+
+  it('CRÍTICO só com intransitável no trecho a até o raio; transitável fica em ALERTA', () => {
+    expect(service.execute(makeInput({ locatedOccurrences: [makeLocated({})] })).severityLevel).toBe(3)
+    expect(
+      service.execute(
+        makeInput({
+          locatedOccurrences: [
+            makeLocated({ ceiling: 2 }, { passable: true, status: 'ativo-transitavel' }),
+          ],
+        }),
+      ).severityLevel,
+    ).toBe(2)
+  })
+
+  it('ATENÇÃO (fora do raio visível ou aproximada no bairro) nunca passa de ATENÇÃO, nem com intransitável', () => {
+    const evaluation = service.execute(
+      makeInput({
+        locatedOccurrences: [
+          makeLocated({ distanceMeters: 1_100, ceiling: 1, effect: 'atencao' }),
+          makeLocated({ quality: 'aproximada', distanceMeters: null, segmentIds: [], ceiling: 1, effect: 'atencao' }),
+        ],
+      }),
+    )
+    expect(evaluation).toMatchObject({ severityLevel: 1, evidenceOrigin: 'confirmado' })
+  })
+
+  it('com modelo e observação (ALERTA), o confirmado só de ATENÇÃO não rebaixa nem troca a origem', () => {
+    const evaluation = service.execute(
+      makeInput({
+        forecast: STRONG_FORECAST,
+        stationObservation: makeObservation(),
+        locatedOccurrences: [makeLocated({ distanceMeters: 1_100, ceiling: 1, effect: 'atencao' })],
+      }),
+    )
+    expect(evaluation).toMatchObject({ severityLevel: 2, evidenceOrigin: 'observacao' })
+  })
+
+  it('aba técnica e ocorrência inativa não mudam o nível; nearbyOccurrences é ignorado na cena', () => {
+    const evaluation = service.execute(
+      makeInput({
+        nearbyOccurrences: [makeFloodingPoint()],
+        locatedOccurrences: [
+          makeLocated({ quality: 'fora_do_piloto', distanceMeters: null, segmentIds: [], ceiling: 0, effect: 'tecnica' }),
+          makeLocated({}, { active: false, status: 'inativo-intransitavel' }),
+        ],
+      }),
+    )
+    expect(evaluation).toMatchObject({ severityLevel: 0, evidenceOrigin: null })
   })
 })
