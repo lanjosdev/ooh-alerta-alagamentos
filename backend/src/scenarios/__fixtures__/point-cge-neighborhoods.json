@@ -1,0 +1,54 @@
+{
+  "generatedAt": "2026-12-03T23:06:10.672Z",
+  "sinceDate": "2021-12-03",
+  "minOccurrences": 3,
+  "points": {
+    "av-23-de-maio-jaceguai": [
+      "Sé",
+      "Vila Mariana",
+      "Mooca",
+      "Pinheiros"
+    ],
+    "av-do-estado": [
+      "Ipiranga",
+      "Mooca",
+      "Sé"
+    ],
+    "av-radial-leste": [
+      "Mooca",
+      "Vila Maria/ Vila Guilherme"
+    ],
+    "av-roberto-marinho": [
+      "Santo Amaro",
+      "Vila Mariana",
+      "Pinheiros",
+      "Butantã"
+    ],
+    "av-washington-luis-congonhas": [
+      "Vila Mariana",
+      "Santo Amaro",
+      "Pinheiros"
+    ],
+    "avenida-alvaro-ramos-2b8050": [
+      "Mooca"
+    ],
+    "marginal-pinheiros": [
+      "Pinheiros",
+      "Butantã",
+      "Santo Amaro"
+    ],
+    "marginal-tiete-lapa": [
+      "Lapa",
+      "Freguesia do Ó",
+      "Sé",
+      "Pirituba/Jaraguá"
+    ],
+    "rua-hassib-mofarrej-c3a91d": [
+      "Lapa"
+    ],
+    "rua-padre-adelino-c01aa3": [
+      "Mooca",
+      "Vila Maria/ Vila Guilherme"
+    ]
+  }
+}

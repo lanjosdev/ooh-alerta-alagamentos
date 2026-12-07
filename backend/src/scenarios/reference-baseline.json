@@ -8,13 +8,13 @@
     "alertLevel": 2,
     "attentionLevel": 1
   },
-  "proximityRule": "alvo-ou-via-a-300m-ou-apelido-na-mesma-zona-cge",
+  "proximityRule": "ocorrencia-no-trecho-a-300m",
   "totals": {
     "steps": 5376,
-    "attentionOrAboveSteps": 231,
-    "alertEpisodes": 9,
-    "occurrences": 10,
-    "hits": 10,
+    "attentionOrAboveSteps": 229,
+    "alertEpisodes": 3,
+    "occurrences": 3,
+    "hits": 3,
     "misses": 0,
     "falseAlarms": 0,
     "fatiguePercent": 4.3
@@ -26,9 +26,9 @@
       "totals": {
         "steps": 672,
         "attentionOrAboveSteps": 19,
-        "alertEpisodes": 2,
-        "occurrences": 2,
-        "hits": 2,
+        "alertEpisodes": 1,
+        "occurrences": 1,
+        "hits": 1,
         "misses": 0,
         "falseAlarms": 0,
         "fatiguePercent": 2.8
@@ -120,14 +120,12 @@
           "steps": 96,
           "attentionOrAboveSteps": 3,
           "fatiguePercent": 3.1,
-          "alertEpisodes": 1,
-          "occurrences": 1,
-          "hits": 1,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
           "misses": 0,
           "falseAlarms": 0,
-          "leadTimesMinutes": [
-            -9
-          ]
+          "leadTimesMinutes": []
         }
       ]
     },
@@ -136,13 +134,13 @@
       "category": "alagamento",
       "totals": {
         "steps": 672,
-        "attentionOrAboveSteps": 25,
-        "alertEpisodes": 3,
-        "occurrences": 4,
-        "hits": 4,
+        "attentionOrAboveSteps": 30,
+        "alertEpisodes": 0,
+        "occurrences": 0,
+        "hits": 0,
         "misses": 0,
         "falseAlarms": 0,
-        "fatiguePercent": 3.7
+        "fatiguePercent": 4.5
       },
       "metrics": [
         {
@@ -151,21 +149,19 @@
           "steps": 96,
           "attentionOrAboveSteps": 10,
           "fatiguePercent": 10.4,
-          "alertEpisodes": 1,
-          "occurrences": 1,
-          "hits": 1,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
           "misses": 0,
           "falseAlarms": 0,
-          "leadTimesMinutes": [
-            -13
-          ]
+          "leadTimesMinutes": []
         },
         {
           "assetId": "marginal-pinheiros",
           "cgeMonitored": true,
           "steps": 96,
-          "attentionOrAboveSteps": 0,
-          "fatiguePercent": 0,
+          "attentionOrAboveSteps": 2,
+          "fatiguePercent": 2.1,
           "alertEpisodes": 0,
           "occurrences": 0,
           "hits": 0,
@@ -190,8 +186,8 @@
           "assetId": "av-23-de-maio-jaceguai",
           "cgeMonitored": true,
           "steps": 96,
-          "attentionOrAboveSteps": 0,
-          "fatiguePercent": 0,
+          "attentionOrAboveSteps": 15,
+          "fatiguePercent": 15.6,
           "alertEpisodes": 0,
           "occurrences": 0,
           "hits": 0,
@@ -203,16 +199,14 @@
           "assetId": "marginal-tiete-lapa",
           "cgeMonitored": true,
           "steps": 96,
-          "attentionOrAboveSteps": 8,
-          "fatiguePercent": 8.3,
-          "alertEpisodes": 1,
-          "occurrences": 1,
-          "hits": 1,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
           "misses": 0,
           "falseAlarms": 0,
-          "leadTimesMinutes": [
-            -13
-          ]
+          "leadTimesMinutes": []
         },
         {
           "assetId": "av-do-estado",
@@ -231,17 +225,14 @@
           "assetId": "av-radial-leste",
           "cgeMonitored": true,
           "steps": 96,
-          "attentionOrAboveSteps": 7,
-          "fatiguePercent": 7.3,
-          "alertEpisodes": 1,
-          "occurrences": 2,
-          "hits": 2,
+          "attentionOrAboveSteps": 3,
+          "fatiguePercent": 3.1,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
           "misses": 0,
           "falseAlarms": 0,
-          "leadTimesMinutes": [
-            -9,
-            11
-          ]
+          "leadTimesMinutes": []
         }
       ]
     },
@@ -359,13 +350,13 @@
       "category": "alagamento",
       "totals": {
         "steps": 672,
-        "attentionOrAboveSteps": 20,
-        "alertEpisodes": 3,
-        "occurrences": 3,
-        "hits": 3,
+        "attentionOrAboveSteps": 13,
+        "alertEpisodes": 1,
+        "occurrences": 1,
+        "hits": 1,
         "misses": 0,
         "falseAlarms": 0,
-        "fatiguePercent": 3
+        "fatiguePercent": 1.9
       },
       "metrics": [
         {
@@ -385,16 +376,14 @@
           "assetId": "marginal-pinheiros",
           "cgeMonitored": true,
           "steps": 96,
-          "attentionOrAboveSteps": 10,
-          "fatiguePercent": 10.4,
-          "alertEpisodes": 1,
-          "occurrences": 1,
-          "hits": 1,
+          "attentionOrAboveSteps": 0,
+          "fatiguePercent": 0,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
           "misses": 0,
           "falseAlarms": 0,
-          "leadTimesMinutes": [
-            -10
-          ]
+          "leadTimesMinutes": []
         },
         {
           "assetId": "av-washington-luis-congonhas",
@@ -413,16 +402,14 @@
           "assetId": "av-23-de-maio-jaceguai",
           "cgeMonitored": true,
           "steps": 96,
-          "attentionOrAboveSteps": 6,
-          "fatiguePercent": 6.3,
-          "alertEpisodes": 1,
-          "occurrences": 1,
-          "hits": 1,
+          "attentionOrAboveSteps": 9,
+          "fatiguePercent": 9.4,
+          "alertEpisodes": 0,
+          "occurrences": 0,
+          "hits": 0,
           "misses": 0,
           "falseAlarms": 0,
-          "leadTimesMinutes": [
-            -7
-          ]
+          "leadTimesMinutes": []
         },
         {
           "assetId": "marginal-tiete-lapa",

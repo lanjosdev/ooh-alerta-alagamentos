@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import { MemoryCache } from '../lib/cache.js'
 import { formatMinutesAsHm } from '../providers/cge-sp/cge-sp-time-window.js'
 import { parseCgeFloodingPointsHtml } from '../providers/cge-sp/cge-sp-parser.js'
@@ -22,6 +24,12 @@ import {
 import type { ReferenceScenario } from './reference-scenarios.js'
 import { readScenarioDayFixture, SCENARIO_FIXTURES_DIR } from './scenario-fixtures.js'
 import { PilotRoadIndex } from '../services/history/locate-cge-occurrence.js'
+import {
+  pointNeighborhoodSnapshotSchema,
+  staticPointNeighborhoods,
+  type PointNeighborhoodMap,
+} from '../services/segments/point-neighborhoods.js'
+import { SceneOccurrenceScopeBuilder } from '../services/segments/scene-occurrence-scope.js'
 import { findNearbyOccurrences, findPositionedNearbyOccurrences } from './scenario-ground-truth.js'
 import {
   computeScenarioAssetMetrics,
@@ -31,12 +39,16 @@ import {
 
 export interface ScenarioRunResult {
   scenario: ReferenceScenario
+  /**
+   * Régua da regressão desde a etapa 4 (4A): "Y por posição", ocorrência localizada no trecho a até
+   * o raio de proximidade (B-14, docs/11 §8.1).
+   */
   metrics: ScenarioAssetMetrics[]
   /**
-   * Mesmas cenas medidas com o "Y por posição" (ocorrência localizada no trecho a até o raio de
-   * proximidade, B-14). Só informativo: a regressão segue no Y atual até a etapa 4 (docs/11 §8.1).
+   * Mesmas cenas medidas com o Y antigo (nome da via a até o raio, na mesma zona do CGE). Só
+   * informativo: mostra o que o Y por nome contaria a mais (as ocorrências fora do trecho, D4).
    */
-  positionedMetrics: ScenarioAssetMetrics[]
+  nameMetrics: ScenarioAssetMetrics[]
 }
 
 export interface RunReferenceScenarioOptions {
@@ -55,6 +67,23 @@ export interface RunReferenceScenarioOptions {
    * Sem valor, usa o provisório do código.
    */
   proximityRadiusMeters?: number
+  /**
+   * Bairros limítrofes por ponto (DEC-11). Sem valor, lê o snapshot versionado
+   * (`__fixtures__/point-cge-neighborhoods.json`, `npm run history:neighborhoods`).
+   */
+  pointNeighborhoods?: PointNeighborhoodMap
+}
+
+export const POINT_NEIGHBORHOODS_SNAPSHOT_FILE = 'point-cge-neighborhoods.json'
+
+/** Snapshot dos bairros limítrofes do replay; sem arquivo, os pontos ficam só com o bairro próprio. */
+export function readPointNeighborhoodsSnapshot(fixturesDir: string = SCENARIO_FIXTURES_DIR): PointNeighborhoodMap {
+  const file = path.join(fixturesDir, POINT_NEIGHBORHOODS_SNAPSHOT_FILE)
+  if (!existsSync(file)) {
+    return new Map()
+  }
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  return new Map(Object.entries(pointNeighborhoodSnapshotSchema.parse(parsed).points))
 }
 
 function coordinateKey(lat: number, lon: number): string {
@@ -73,7 +102,8 @@ function buildReplaySceneService(
   cgeHtml: string,
   forecastsByAssetId: Map<string, HistoricalForecastDay>,
   oohAssetRepository: OohAssetRepository = new InMemoryOohAssetRepository(assets),
-  proximityRadiusMeters?: number,
+  proximityRadiusMeters: number | undefined,
+  pointNeighborhoods: PointNeighborhoodMap,
 ): GetPlayerSceneService {
   const points = parseCgeFloodingPointsHtml(cgeHtml)
   const forecastsByCoordinate = new Map<string, HistoricalForecastDay>()
@@ -151,6 +181,10 @@ function buildReplaySceneService(
     preparePointService,
     cache,
     proximityRadiusMeters,
+    occurrenceScopes: new SceneOccurrenceScopeBuilder({
+      pointNeighborhoods: staticPointNeighborhoods(pointNeighborhoods),
+      proximityRadiusMeters,
+    }),
   })
 }
 
@@ -163,15 +197,17 @@ export async function runReferenceScenario(
   const assets =
     options.assets ??
     (await (options.oohAssetRepository ?? new InMemoryOohAssetRepository()).listAll())
+  const fixturesDir = options.fixturesDir ?? SCENARIO_FIXTURES_DIR
   const fixture = readScenarioDayFixture(
     scenario.date,
     assets.map((asset) => asset.id),
-    options.fixturesDir ?? SCENARIO_FIXTURES_DIR,
+    fixturesDir,
   )
   const points = parseCgeFloodingPointsHtml(fixture.cgeHtml)
   const roadIndex = new PilotRoadIndex(assets)
+  const pointNeighborhoods = options.pointNeighborhoods ?? readPointNeighborhoodsSnapshot(fixturesDir)
   const metrics: ScenarioAssetMetrics[] = []
-  const positionedMetrics: ScenarioAssetMetrics[] = []
+  const nameMetrics: ScenarioAssetMetrics[] = []
 
   for (const asset of assets) {
     const sceneService = buildReplaySceneService(
@@ -180,6 +216,7 @@ export async function runReferenceScenario(
       fixture.forecastsByAssetId,
       options.oohAssetRepository,
       options.proximityRadiusMeters,
+      pointNeighborhoods,
     )
     const steps: ScenarioStep[] = []
     for (let minute = 0; minute < 24 * 60; minute += thresholds.stepMinutes) {
@@ -192,7 +229,7 @@ export async function runReferenceScenario(
       steps.push({ minute, severityLevel: scene.decision.severityLevel })
     }
 
-    metrics.push(
+    nameMetrics.push(
       computeScenarioAssetMetrics({
         assetId: asset.id,
         cgeMonitored: CGE_MONITORED_ASSET_IDS.has(asset.id),
@@ -201,7 +238,7 @@ export async function runReferenceScenario(
         thresholds,
       }),
     )
-    positionedMetrics.push(
+    metrics.push(
       computeScenarioAssetMetrics({
         assetId: asset.id,
         cgeMonitored: CGE_MONITORED_ASSET_IDS.has(asset.id),
@@ -217,7 +254,7 @@ export async function runReferenceScenario(
     )
   }
 
-  return { scenario, metrics, positionedMetrics }
+  return { scenario, metrics, nameMetrics }
 }
 
 export async function runReferenceScenarios(
