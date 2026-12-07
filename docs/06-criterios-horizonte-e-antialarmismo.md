@@ -49,8 +49,8 @@
 | A7 | **Resolvida em memória** (B-06 v1) | Confirmação e histerese por evidência; o estado se perde no reinício (versão completa na etapa 4) |
 | A8 | **Resolvida** (B-05) | Classes de evidência: só modelo + observação local ou ocorrência próxima passam de ATENÇÃO |
 | A9 | **Resolvida** (B-46) | Intensidade recente com decaimento, calculada pela rotina de evidências (B-47 v1) |
-| A10 | Aberta | Validade do provável e prazo máximo do confirmado (B-44, etapa 4) |
-| A11 | Aberta | Histórico só aumenta (B-17, B-44); hoje o peso histórico só entra no score |
+| A10 | **Resolvida** (B-23/B-44, PR 4C) | O provável vale enquanto a observação da estação estiver ativa (permanência de 30 min); o confirmado tem prazo de 6 h (depois, teto ATENÇÃO) e cai um nível com mais de 2 h e a estação sem chuva há 60 min. Valores provisórios da DEC-22, a calibrar no B-42 |
+| A11 | Parcial (B-17, B-20, PR 4B/4C) | Falta de registro fica `chronic: null` (nunca "não crônico") e o peso calculado nunca fica abaixo da base de 0,75; o crônico só aumenta (risco alto, provável). O peso histórico segue só no score |
 
 ---
 
@@ -89,6 +89,6 @@
 - [x] A severidade não oscila entre ciclos consecutivos sem mudança sustentada das evidências (em memória; persistência na etapa 4).
 - [x] Nenhum texto da peça promete antecedência em minutos.
 - [x] A chuva observada usa a intensidade recente; garoa acumulada sem chuva atual não sustenta ALERTA.
-- [ ] Provável e confirmado têm prazo de validade definido e testado.
+- [x] Provável e confirmado têm prazo de validade definido e testado (PR 4C).
 - [ ] A ausência de histórico não reduz o peso de nenhum trecho.
 - [x] Os gates obrigatórios do `backend/` e do `frontend/` passam com código de saída `0` (etapa 1: o frontend não mudou).

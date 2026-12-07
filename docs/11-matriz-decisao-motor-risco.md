@@ -70,6 +70,11 @@ Uma ocorrência aproximada **não tem posição**, portanto **não tem distânci
 
 **Expectativa:** como o CRÍTICO exige localização no trecho, uma via intransitável sem posição aparece no máximo como ATENÇÃO. É conservador e intencional, e deve ser considerado nas demonstrações.
 
+**Validade do confirmado (PR 4C, B-44, DEC-22 provisória):** aplicada às ocorrências que elevam, antes da decisão, e registrada em `location.validity`:
+- **prazo máximo:** mais de 6 h desde o início registrado pelo CGE → teto ATENÇÃO (`prazo_esgotado`); a ocorrência segue pintada e citada;
+- **rebaixamento:** mais de 2 h e a estação do local sem chuva (intensidade efetiva < 1 mm/h) há 60 min → o teto cai um nível (`rebaixado`): CRÍTICO vira ALERTA, ALERTA vira ATENÇÃO. A estação é a do raio de 4 km ou, sem nenhuma, a mais próxima (só para isso). Sem dado (rotina reiniciada há pouco, estação fora do ar ou replay), não rebaixa;
+- o piso é ATENÇÃO: o que só garantia ATENÇÃO ou ficava na aba técnica não muda.
+
 **Localização entregue para o histórico (B-14, DEC-19, 02/12/2026):** `locateCgeOccurrence` (`backend/src/services/history/`) devolve `trecho`, `aproximada` ou `fora_do_piloto`.
 - `trecho`: cruzamento da via com a referência, meio do túnel ou tabela curada. Na amostra de duas temporadas, 69% das ocorrências na área dos 7 pontos.
 - `aproximada`: via na área, posição não resolvida.
@@ -98,9 +103,10 @@ Nomes únicos para o motor, o payload de `/v1/player/scene` (R13/B-25), os feeds
 
 Os nomes antigos do docs/04 R4 (`presumido`, `confirmado-*`) ficam substituídos por estes.
 
-**No payload desde o PR 4B (07/12/2026):** cada trecho de `/v1/player/scene` traz `segmentState` (sem o `provavel`, que entra no PR 4C), `evidenceOrigin` e a **propensão** estática, separada do estado do momento: `propensity { chronic, floodDays5y, susceptibilityGrade }`. O `riskIntensity` continua só no confirmado (DEC-15).
+**No payload desde o PR 4B (07/12/2026):** cada trecho de `/v1/player/scene` traz `segmentState` (o `provavel` entrou no PR 4C), `evidenceOrigin` e a **propensão** estática, separada do estado do momento: `propensity { chronic, floodDays5y, susceptibilityGrade }`. O `riskIntensity` continua só no confirmado (DEC-15).
 - **Risco:** modelo de chuva forte **e** trecho suscetível (GeoSampa) ou crônico; grau **alto** com trecho crônico ou na mancha de 5 anos, senão **moderado** (§2.1). O estado não muda o nível da cena.
 - **Confirmado:** a ocorrência ativa localizada no trecho que conta na cena (a mesma da mancha).
+- **Provável (PR 4C, B-23):** trecho **crônico** (≥ 3 dias com alagamento em 5 anos) com observação local ativa (estável, fora de quarentena, leitura de até 15 min) na estação CGE a até 4 km do **ponto médio do trecho**. Trecho só suscetível nunca forma provável. Sem mancha (`riskIntensity = 0`, DEC-15) e com `evidenceOrigin: 'provavel'`. Os trechos prováveis do momento saem em `decision.flooding.probableSegments` (com distância, `withinRadius`, via alvo, dias em 5 anos e estação). A validade é a permanência da estação: o provável vale até 30 min depois que a intensidade efetiva cai abaixo de 15 mm/h, sem prazo próprio. Só em tempo real, com a rotina de evidências; o replay não tem estações.
 - **Crônico:** os dias com alagamento em 5 anos vêm da mesma agregação do histórico (B-15), recalculada por cena com a posição guardada de cada ocorrência, até a véspera do dia da cena. Assim o ponto salvo e o clique preparado na mesma área têm o mesmo histórico. Nos 10 pontos preparados, o cálculo bate com o `segment_flood_history` (de 5 a 15 trechos crônicos por ponto). `chronic: null` significa sem registro ou fora da base (C11), nunca "não crônico confirmado".
 
 ---
@@ -125,7 +131,7 @@ O backend mantém os **4 níveis** (`NORMAL`, `ATENCAO`, `ALERTA`, `CRITICO`).
 
 **Regra das vizinhas:** trechos em **risco** (alvo ou vizinhas) **nunca elevam a cena acima de ATENÇÃO**; só **provável** e **confirmado** próximos elevam. Isso evita que, com mais vizinhas avaliadas, quase sempre exista algum trecho em risco e a peça viva em alerta.
 
-**Implementação (PR 4B, 07/12/2026):** a tabela é a função pura `decideSceneLevel` (`backend/src/services/segments/decide-scene-level.ts`), usada pelo `EvaluateRiskService` na cena e nas regiões. Ela devolve o nível, a origem e o **motivo da cena** (`decision.sceneDriver`): `kind` (`ocorrencia`, `ocorrencia_fora_do_raio`, `ocorrencia_aproximada`, `chuva_intensa`, `chuva_agora`, `previsao`, `sem_risco`), a via citada, quantas outras vias, qualidade da localização, distância, bairro, início e grau. A via citada é a do tipo que decide a cena, pelo critério corredor alvo → mais próxima → mais dias com alagamento em 5 anos; as outras vias contam vias distintas, não trechos. Os textos leem o `sceneDriver` sem recalcular. Os sinais estabilizados de chuva saem em `decision.signals`. As métricas dos cenários ficaram idênticas.
+**Implementação (PR 4B, 07/12/2026):** a tabela é a função pura `decideSceneLevel` (`backend/src/services/segments/decide-scene-level.ts`), usada pelo `EvaluateRiskService` na cena e nas regiões. Ela devolve o nível, a origem e o **motivo da cena** (`decision.sceneDriver`): `kind` (`ocorrencia`, `ocorrencia_fora_do_raio`, `ocorrencia_aproximada`, `chuva_intensa`, `chuva_agora`, `previsao`, `sem_risco`), a via citada, quantas outras vias, qualidade da localização, distância, bairro, início e grau. A via citada é a do tipo que decide a cena, pelo critério corredor alvo → mais próxima → mais dias com alagamento em 5 anos; as outras vias contam vias distintas, não trechos. Os textos leem o `sceneDriver` sem recalcular. Os sinais estabilizados de chuva saem em `decision.signals`. As métricas dos cenários ficaram idênticas. **No PR 4C**, o motivo ganhou o `kind` `provavel`: provável a até o raio leva a cena a ALERTA (no lugar da "chuva intensa" genérica); fora do raio não soma nada à ATENÇÃO da observação local. Com confirmado no mesmo nível ou acima, o confirmado manda no título e na via citada. A via citada do provável segue o mesmo critério (via alvo → mais próxima → mais dias em 5 anos).
 
 ---
 
@@ -141,7 +147,7 @@ Tabela reescrita em 03/12/2026 com os títulos, textos e tempos verbais do pacot
 | ATENÇÃO por ocorrência no trecho fora do raio, visível **(entregue no PR 4B)** | ATENÇÃO — alagamento próximo | "ALAGAMENTO A 1,2 KM"; "Alagamento na Av. X (CGE, desde 15:38)." e, com previsão, "Previsão de chuva forte nas próximas horas." | Vermelho no trecho da ocorrência; indicador de direção e distância, se fora do quadro (B-29) |
 | ATENÇÃO por ocorrência aproximada no bairro **(entregue no PR 4B)** | ATENÇÃO — alagamento na região | "ALAGAMENTO REGISTRADO"; "Alagamento na Av. X, região de Pinheiros (CGE, desde 15:38).", nunca com distância; com previsão, acrescenta "Previsão de chuva forte nas próximas horas." | Sem mancha (não há posição); rótulo na via na etapa 5 |
 | ALERTA por modelo + observação local | ALERTA — chuva intensa | "ALERTA DE CHUVA INTENSA"; "Chuva intensa agora na região" (sem citar via como alagada) | Risco em azul graduado; sem vermelho |
-| ALERTA por provável **(etapa 4, PR 4C)** | ALERTA — provável | "CHUVA INTENSA AGORA"; "R. X costuma alagar: evite." ou "R. X e outras 2 vias costumam alagar: evite." (agora, nunca "nas próximas horas") | Na etapa 4, sem mancha (`riskIntensity = 0`, DEC-15); na etapa 5, azul ~95–97% com gota estática |
+| ALERTA por provável **(entregue no PR 4C)** | ALERTA — provável | "CHUVA INTENSA AGORA"; "R. X costuma alagar: evite." ou "R. X e outras 2 vias costumam alagar: evite." (agora, nunca "nas próximas horas") | Na etapa 4, sem mancha (`riskIntensity = 0`, DEC-15); na etapa 5, azul ~95–97% com gota estática |
 | ALERTA por confirmado transitável no trecho | ALERTA — confirmado | "ALAGAMENTO REGISTRADO"; "Alagamento na R. X (CGE, desde 15:38)." | Vermelho no trecho, com marcador |
 | CRÍTICO | CRÍTICO — intransitável | "ALAGAMENTO INTRANSITÁVEL"; "R. X intransitável desde 15:38: use a Av. Y" | Vermelho mais largo, com marcador e ícone de bloqueio |
 
@@ -346,6 +352,12 @@ O que explica a mudança:
 - **Visível:** fora do raio, o confirmado só garante ATENÇÃO se o trecho estiver no quadro (ou no corredor alvo). Sem essa exigência, uma ocorrência a 2 km na R. Bresser levava dois pontos a ATENÇÃO num dia de chuva sem ocorrência próxima (03/02: 68 → 100 passos).
 - **Banco real (13/01, 20:30):** Radial Leste em ATENÇÃO com 2 confirmados visíveis a ~1 km e 2 fora do quadro na aba técnica; 23 de Maio em ATENÇÃO (Glicério a 883 m); cerca de 350 ms por cena com o índice em cache.
 
+**Etapa 4 — 4C: provável e validade (B-23, B-44, 07/12/2026).**
+- **Provável** (seção 2.3): trecho crônico + observação local ativa na estação do trecho; a até o raio, ALERTA com o texto "CHUVA INTENSA AGORA" (seção 4). Validade = permanência da estação (30 min), travada por teste.
+- **Confirmado** (seção 2.2): prazo de 6 h e rebaixamento de um nível com a estação sem chuva há 60 min. A rotina de evidências passou a guardar, por estação, a última leitura com chuva (≥ 1 mm/h).
+- **Métricas:** idênticas (3/3/0, 0 falsos alarmes, 3 episódios, 4,3%). O replay não tem estações (sem provável e sem rebaixamento), e nenhuma ocorrência dos cenários passa de 6 h no momento avaliado.
+- **Banco real:** trechos crônicos a até 300 m, candidatos ao provável: Av. do Estado 2 (R. Pres. Batista Pereira e a própria avenida), Roberto Marinho 1 (Vd. Eng. Antonio Moliterno), Marginal Tietê 1; Marginal Pinheiros, Washington Luís, 23 de Maio e Radial Leste nenhum (só ALERTA por confirmado, como previsto nos riscos da etapa). Sem chuva no dia da verificação, nenhum provável ao vivo; os replays de 07/01, 13/01 e 27/01 ficaram com os mesmos níveis do 4B.
+
 **Valores provisórios da etapa 1** (parte da DEC-22; em `backend/src/services/evidence/provisional-evidence-thresholds.ts` e `evaluate-risk-service.ts`):
 
 | Parâmetro | Valor provisório |
@@ -359,6 +371,9 @@ O que explica a mudança:
 | Quarentena | no primeiro ciclo forte: salto > 25 mm num ciclo ou todas as vizinhas até 10 km abaixo de 1/4 do valor; liberada por chuva do ciclo seguinte ≥ metade do limiar ou por vizinha |
 | Leitura velha | mais de 3 ciclos (15 min) não vale como observação |
 | Estabilidade (confirmação / permanência) | previsão 10 / 30 min; INMET 0 / 30 min; estação 10 / 30 min; ocorrências fora do tracker na v1 (o CGE já atrasa o encerramento) |
+| Validade do provável (PR 4C) | a permanência da estação: 30 min depois que a intensidade efetiva cai abaixo de 15 mm/h |
+| Prazo do confirmado (PR 4C) | 6 h desde o início do CGE, depois teto ATENÇÃO |
+| Rebaixamento do confirmado (PR 4C) | um nível, com a ocorrência há mais de 2 h e a estação sem chuva (< 1 mm/h) há 60 min |
 | Ciclo da rotina de evidências | 5 min (`EVIDENCE_ROUTINE_INTERVAL_SECONDS`) |
 
 ---
@@ -382,18 +397,18 @@ Todos fazem parte da DEC-22 no [docs/10](./10-roadmap-e-backlog.md). O raio de p
 ## 10. Critérios de Aceite (Propostos)
 
 - [x] Nenhuma combinação só de modelos, dados estáticos e Estado de Atenção da zona eleva a cena acima de ATENÇÃO (etapa 1; o Estado de Atenção da zona ainda não é lido).
-- [ ] Observação de estação fora do raio máximo não forma "provável".
-- [ ] Leitura implausível de uma estação isolada não forma "provável" antes de ser confirmada.
+- [x] Observação de estação fora do raio máximo não forma "provável" (PR 4C, testado).
+- [x] Leitura implausível de uma estação isolada não forma "provável" antes de ser confirmada (PR 4C: leitura em quarentena ou ainda não estável não forma provável, testado).
 - [x] Ocorrência com localização aproximada em outro bairro não eleva a cena e não aparece na peça; no mesmo bairro ou em bairro limítrofe, não passa de ATENÇÃO e o texto não cita distância (PR 4A e 4B).
 - [x] CRÍTICO só ocorre com ocorrência intransitável localizada no trecho (PR 4A).
 - [x] Uma ocorrência confirmada visível no mapa nunca aparece com o selo NORMAL (PR 4A: nível ATENÇÃO; PR 4B: texto de alagamento, não de previsão).
 - [x] No nível ATENÇÃO, e no ALERTA por modelo + observação, a peça não desenha mancha de água (etapa 1, B-07).
-- [ ] O provável expira sem renovação da observação; o confirmado tem prazo máximo.
+- [x] O provável expira sem renovação da observação; o confirmado tem prazo máximo (PR 4C: permanência de 30 min da estação; confirmado com 6 h e rebaixamento, testados).
 - [x] A chuva observada usa intensidade recente, não o acumulado do período (etapa 1, B-46).
 - [ ] Ausência de histórico nunca reduz o peso de um trecho; o grau do risco segue a seção 2.1. (Etapa 3: o peso calculado nunca fica abaixo da base de 0,75. PR 4B: grau alto por cronicidade no estado do trecho, e falta de registro fica `chronic: null`.)
 - [x] Todo trecho visível na câmera fixa é avaliado (etapa 2, B-12/B-32: união dos quadros 16:9 e 9:16 + 500 m).
 - [x] Trechos em risco nunca elevam a cena acima de ATENÇÃO (etapa 1: a suscetibilidade ainda não entra no nível).
 - [x] Clique livre e ponto salvo no mesmo local, no mesmo instante, mostram o mesmo estado (PR 4A: ocorrências; PR 4B: histórico do trecho pela posição guardada, testado).
-- [ ] O payload, os feeds e o frontend usam os estados canônicos da seção 2.3. (PR 4B: no payload da cena, sem o provável; feeds no 4D; frontend no B-27.)
+- [ ] O payload, os feeds e o frontend usam os estados canônicos da seção 2.3. (PR 4B: no payload da cena; PR 4C: com o provável, inclusive no `evidenceOrigin` do JSON e do `<ooh:evidenceOrigin>`; feeds por trecho no 4D; frontend no B-27.)
 - [ ] Cada situação da seção 4 tem selo, texto e visual definidos.
 - [ ] A via alvo e as vizinhas são desenhadas pelos mesmos critérios de tipo e grau, sem destaque visual próprio para a via alvo; o único marcador do ponto é o pin "você está aqui" (§4.1).
