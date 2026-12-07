@@ -1,3 +1,4 @@
+import type { StabilityStateRecord } from '../../repositories/evidence-state-repository.js'
 import type { StabilityPolicy } from './provisional-evidence-thresholds.js'
 
 interface EvidenceStabilityState {
@@ -24,7 +25,8 @@ interface EvidenceStabilityState {
  * - O tempo é o da observação (`atMs`), o que permite usar o mesmo tracker no replay. Se o tempo
  *   voltar para trás numa chave, o estado dela é reiniciado.
  *
- * O estado se perde no reinício do backend; a versão guardada no armazenamento é da etapa 4.
+ * O estado é gravado pela rotina de evidências ao fim de cada ciclo (`exportStates`) e restaurado
+ * no início dela (`importStates`) quando tem até 1 ciclo (B-06 completo, PR 4E).
  */
 export class EvidenceStabilityTracker {
   private readonly states = new Map<string, EvidenceStabilityState>()
@@ -79,5 +81,21 @@ export class EvidenceStabilityTracker {
 
   clear(): void {
     this.states.clear()
+  }
+
+  /** Estados observados desde `observedSinceMs` (os mais velhos não voltam a valer). */
+  exportStates(observedSinceMs: number): StabilityStateRecord[] {
+    return [...this.states.entries()]
+      .filter(([, state]) => state.lastObservedMs >= observedSinceMs)
+      .map(([key, state]) => ({ key, ...state }))
+  }
+
+  /** Restaura estados gravados; uma chave já observada nesta execução não é sobrescrita. */
+  importStates(records: readonly StabilityStateRecord[]): void {
+    for (const { key, ...state } of records) {
+      if (!this.states.has(key)) {
+        this.states.set(key, { ...state })
+      }
+    }
   }
 }

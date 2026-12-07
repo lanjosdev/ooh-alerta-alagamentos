@@ -332,6 +332,54 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
       );
     `,
   },
+  {
+    // B-47 e B-06 completos: o estado da rotina de evidências sobrevive ao reinício (retomada
+    // conservadora de até 1 ciclo) e cada ciclo fica registrado, com as lacunas entre eles.
+    version: 10,
+    name: 'estado-das-evidencias',
+    sql: `
+      CREATE TABLE evidence_states (
+        evidence_key TEXT PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('forecast', 'inmet', 'station')),
+        stable_level INTEGER NOT NULL,
+        rising_level INTEGER,
+        rising_since TEXT NOT NULL,
+        last_at_or_above_stable TEXT NOT NULL,
+        last_observed TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE station_evidence_states (
+        station_key TEXT PRIMARY KEY,
+        network TEXT NOT NULL CHECK (network IN ('cge', 'cemaden')),
+        samples_json TEXT NOT NULL,
+        intensity_mm_per_hour REAL,
+        effective_mm_per_hour REAL,
+        effective_at TEXT,
+        strong_last_cycle INTEGER NOT NULL,
+        quarantined INTEGER NOT NULL,
+        stable_level INTEGER NOT NULL,
+        last_read_at TEXT,
+        first_read_at TEXT,
+        last_rain_at TEXT,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE evidence_routine_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        status TEXT NOT NULL CHECK (status IN ('em_andamento', 'ok', 'erro')),
+        start_kind TEXT NOT NULL CHECK (start_kind IN ('continuo', 'retomada', 'inicio_limpo')),
+        gap_minutes INTEGER,
+        stations_read INTEGER,
+        stations_failed INTEGER,
+        cemaden_posts_read INTEGER,
+        error TEXT
+      );
+      CREATE INDEX idx_evidence_routine_runs_started ON evidence_routine_runs (started_at);
+    `,
+  },
 ]
 
 const appliedVersionRowSchema = z.object({ version: z.number().int() })

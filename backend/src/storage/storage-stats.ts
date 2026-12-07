@@ -21,6 +21,9 @@ export const STORAGE_DATA_TABLES = [
   'segment_flood_history',
   'street_flood_history',
   'historical_weights',
+  'evidence_states',
+  'station_evidence_states',
+  'evidence_routine_runs',
 ] as const
 
 export type StorageDataTable = (typeof STORAGE_DATA_TABLES)[number]
