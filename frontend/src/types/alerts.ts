@@ -132,6 +132,12 @@ export interface AlertLocationInfo {
   historicalRiskWeight: number
 }
 
+export interface SceneCoverage {
+  prepared: boolean
+  pilotHistory: boolean
+  stationWithinRadius: boolean
+}
+
 export interface OohAlertDecision {
   evaluatedAt: string
   temporal: TemporalContext
@@ -157,6 +163,11 @@ export interface OohAlertDecision {
     pointsInZone: FloodingPoint[]
     stationRainfall: StationRainfall | null
   }
+  /**
+   * Cobertura das evidências da cena (B-45): trechos preparados, histórico do
+   * piloto e estação CGE a até 4 km. Opcional para tolerar payloads antigos.
+   */
+  coverage?: SceneCoverage
   sources: {
     forecast: SourceExecutionStatus
     officialAlerts: SourceExecutionStatus

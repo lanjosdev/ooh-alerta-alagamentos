@@ -1,4 +1,5 @@
 import { env } from '../../env.js'
+import { logger } from '../../lib/logger.js'
 import type { CacheLookupResult, MemoryCache } from '../../lib/cache.js'
 import {
   DEFAULT_CGE_STATION_MAX_DISTANCE_METERS,
@@ -6,7 +7,10 @@ import {
   findCgeStationById,
   findNearestCgeStation,
 } from '../../providers/cge-sp/cge-sp-stations.js'
-import { resolveHistoricalFloodingSnapshot } from '../../providers/cge-sp/cge-sp-time-window.js'
+import {
+  formatMinutesAsHm,
+  resolveHistoricalFloodingSnapshot,
+} from '../../providers/cge-sp/cge-sp-time-window.js'
 import type {
   FloodingMonitorProvider,
   FloodingPoint,
@@ -40,6 +44,7 @@ import type {
   LocatedFloodingPoint,
   OohAlertDecision,
   ProbableSegment,
+  SegmentSimulationMode,
   SimulationMode,
   SourceExecutionStatus,
   StationObservation,
@@ -47,18 +52,20 @@ import type {
   TemporalMode,
 } from './alert-types.js'
 import type { CityEvidenceReader } from '../evidence/city-evidence-routine.js'
+import { PROVISIONAL_EVIDENCE_THRESHOLDS } from '../evidence/provisional-evidence-thresholds.js'
 import { EvidenceStabilityTracker } from '../evidence/evidence-stability-tracker.js'
 import { BuildOohMessageService } from './build-ooh-message-service.js'
 import { EvaluateRiskService } from './evaluate-risk-service.js'
-import { selectNearbyOccurrences } from './occurrence-proximity.js'
 import { evaluateOfficialAlerts } from './official-alert-relevance.js'
 import { HISTORICAL_WEIGHT_BASE } from '../history/provisional-history-thresholds.js'
 import {
   locateLiveOccurrences,
+  locateRegionOccurrences,
   type SceneOccurrenceScope,
 } from '../segments/locate-live-occurrences.js'
 import { applyOccurrenceValidity } from '../segments/occurrence-validity.js'
 import { findProbableSegments } from '../segments/probable-segments.js'
+import { buildSegmentSimulation, isSegmentSimulation } from '../segments/segment-simulation.js'
 
 /** Minutos desde 00:00 da hora local de `referenceAt` (ISO com o fuso de São Paulo). */
 function referenceMinutesOf(referenceAt: string): number {
@@ -101,7 +108,7 @@ export type GetLocationAlertInput =
     }
 
 interface ProximityInput {
-  /** Regiões: bairro da região, na mesma zona (até o B-45 levar as regiões ao mesmo motor). */
+  /** Regiões: bairro da região (ocorrência no bairro = aproximada, teto ATENÇÃO, B-45). */
   neighborhoods: readonly string[]
   /** Cena: área onde as ocorrências são localizadas; null nas regiões e nas coordenadas sem cena. */
   scope: SceneOccurrenceScope | null
@@ -137,6 +144,12 @@ export interface GetLocationAlertDependencies {
    * coordenada, vale o peso da região mais próxima ou a base (C11).
    */
   pointHistoricalWeight?: (lat: number, lon: number) => Promise<number | null>
+  /**
+   * Área da cena do ponto preparado a até 30 m da coordenada (B-45), para o `by-coordinates` usar
+   * os trechos e estados dele. Sem ponto, `null`: só modelo e observação (`coverage.prepared`
+   * falso). Nunca prepara (sem Overpass no request do feed).
+   */
+  preparedPointScope?: (lat: number, lon: number, date?: string) => Promise<SceneOccurrenceScope | null>
   nowFn?: () => Date
   cacheTtls?: {
     forecastSeconds?: number
@@ -304,9 +317,46 @@ export class GetLocationAlertService {
       return { neighborhoods: region ? [region.name] : [], scope: null }
     }
     if (!input.scene) {
-      return { neighborhoods: [], scope: null }
+      const scope = await this.preparedPointScope(input.lat, input.lon, input.date)
+      return { neighborhoods: [], scope }
     }
     return { neighborhoods: [], scope: await input.scene.occurrenceScope }
+  }
+
+  private buildSegmentSimulation(
+    mode: SegmentSimulationMode,
+    proximity: ProximityInput,
+    temporal: TemporalContext,
+    zone: string | null,
+  ) {
+    if (!proximity.scope) {
+      throw new BadRequestError(
+        `Simulação por trecho (${mode}) só vale numa cena com trechos preparados (assetId, clique preparado ou coordenada a até 30 m de um ponto preparado).`,
+      )
+    }
+    const simulation = buildSegmentSimulation({
+      mode,
+      scope: proximity.scope,
+      startedAt: formatMinutesAsHm(referenceMinutesOf(temporal.referenceAt)),
+      zone,
+    })
+    if (!simulation) {
+      throw new BadRequestError(`Nenhum trecho desta cena serve para a simulação ${mode}.`)
+    }
+    return simulation
+  }
+
+  private async preparedPointScope(
+    lat: number,
+    lon: number,
+    date: string | undefined,
+  ): Promise<SceneOccurrenceScope | null> {
+    try {
+      return (await this.deps.preparedPointScope?.(lat, lon, date)) ?? null
+    } catch (error) {
+      logger.warn({ err: error, lat, lon }, 'Área do ponto preparado indisponível; segue sem trechos')
+      return null
+    }
   }
 
   private async executeRealtime(
@@ -670,31 +720,33 @@ export class GetLocationAlertService {
     const impassableInZoneCount = activeInZone.filter((point) => !point.passable).length
     const passableInZoneCount = activeInZone.filter((point) => point.passable).length
 
-    // Cena: ocorrências localizadas nos trechos (B-18/B-19), sem usar a zona como filtro. Regiões:
-    // bairro da região na mesma zona, até o B-45.
-    // Validade do confirmado (B-44): prazo de 6 h e rebaixamento com a estação sem chuva.
-    const locatedPoints: LocatedFloodingPoint[] = proximity.scope
-      ? applyOccurrenceValidity(locateLiveOccurrences(allFloodingPoints, proximity.scope), {
-          referenceMinutes: referenceMinutesOf(temporal.referenceAt),
-          dryMinutes,
-        })
-      : []
-    const nearbyPoints: FloodingPoint[] = proximity.scope
-      ? locatedPoints
-          .filter((point) => point.location.effect === 'eleva')
-          .map(({ location: _location, ...point }) => point)
-      : selectNearbyOccurrences(allFloodingPoints, {
-          zone: location.zone,
-          neighborhoods: proximity.neighborhoods,
-        })
+    // Simulação por trecho (B-45): estado injetado num trecho real, pelo mesmo motor.
+    const segmentSimulation = isSegmentSimulation(simulate)
+      ? this.buildSegmentSimulation(simulate, proximity, temporal, location.zone)
+      : null
+
+    // Cena: ocorrências localizadas nos trechos (B-18/B-19), sem usar a zona como filtro, com a
+    // validade do confirmado (B-44: prazo de 6 h e rebaixamento com a estação sem chuva).
+    // Regiões (B-45): o bairro da região, pela mesma regra da cena (aproximada, teto ATENÇÃO).
+    const locatedPoints: LocatedFloodingPoint[] = segmentSimulation
+      ? segmentSimulation.locatedPoints
+      : proximity.scope
+        ? applyOccurrenceValidity(locateLiveOccurrences(allFloodingPoints, proximity.scope), {
+            referenceMinutes: referenceMinutesOf(temporal.referenceAt),
+            dryMinutes,
+          })
+        : locateRegionOccurrences(allFloodingPoints, proximity.neighborhoods)
+    const sceneProbable = segmentSimulation ? segmentSimulation.probableSegments : probableSegments
+    const nearbyPoints: FloodingPoint[] = locatedPoints
+      .filter((point) => point.location.effect === 'eleva')
+      .map(({ location: _location, ...point }) => point)
     const nearbyActive = nearbyPoints.filter((point) => point.active)
 
-    const evaluation = this.evaluateRiskService.execute({
+    const engineEvaluation = this.evaluateRiskService.execute({
       forecast,
       officialAlerts,
-      nearbyOccurrences: nearbyPoints,
-      locatedOccurrences: proximity.scope ? locatedPoints : undefined,
-      probableSegments,
+      locatedOccurrences: locatedPoints,
+      probableSegments: sceneProbable,
       sceneContext: proximity.scope
         ? {
             targetSegmentIds: proximity.scope.targetSegmentIds,
@@ -704,9 +756,10 @@ export class GetLocationAlertService {
         : undefined,
       stationObservation,
       historicalRiskWeight: location.historicalRiskWeight,
-      simulate,
+      simulate: isSegmentSimulation(simulate) ? undefined : simulate,
+      // A simulação não alimenta a estabilidade real do local.
       stability:
-        stabilityAtMs === null || Number.isNaN(stabilityAtMs)
+        stabilityAtMs === null || Number.isNaN(stabilityAtMs) || segmentSimulation
           ? undefined
           : {
               tracker: this.evidenceStability,
@@ -715,6 +768,16 @@ export class GetLocationAlertService {
               inmetKey: buildInmetCacheKey(location),
             },
     })
+    const evaluation = segmentSimulation
+      ? {
+          ...engineEvaluation,
+          simulated: true,
+          reasons: [
+            `Simulação por trecho (${String(simulate)}): ${segmentSimulation.segment.streetName}, a ${Math.round(segmentSimulation.segment.distanceMeters)} m`,
+            ...engineEvaluation.reasons,
+          ],
+        }
+      : engineEvaluation
 
     const display = this.buildOohMessageService.execute({
       locationName: location.name,
@@ -749,11 +812,21 @@ export class GetLocationAlertService {
         pointsInZone,
         nearbyPoints,
         locatedPoints,
-        probableSegments,
+        probableSegments: sceneProbable,
         nearbyActiveCount: nearbyActive.length,
         nearbyImpassableCount: nearbyActive.filter((point) => !point.passable).length,
         stationRainfall,
         stationObservation,
+      },
+      coverage: {
+        prepared: (proximity.scope?.roadIndex.allPoints().length ?? 0) > 0,
+        pilotHistory: [...(proximity.scope?.segmentFloodDays?.values() ?? [])].some((days) => days > 0),
+        stationWithinRadius:
+          findNearestCgeStation(
+            location.latitude,
+            location.longitude,
+            PROVISIONAL_EVIDENCE_THRESHOLDS.stationMaxRadiusMeters,
+          ) !== null,
       },
       sources: {
         forecast: forecastStatus,

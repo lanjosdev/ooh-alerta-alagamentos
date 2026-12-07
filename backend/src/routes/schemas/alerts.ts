@@ -1,7 +1,17 @@
 import { z } from 'zod'
 import { successResponseSchema } from './common.js'
 
-export const simulationModeSchema = z.enum(['normal', 'attention', 'alert', 'critical'])
+export const simulationModeSchema = z.enum([
+  'normal',
+  'attention',
+  'alert',
+  'critical',
+  // Por trecho (B-45): só na cena (assetId, clique preparado ou coordenada de ponto preparado).
+  'probable-target',
+  'probable-neighbor',
+  'confirmed-impassable-target',
+  'confirmed-neighbor-outside-radius',
+])
 
 export const isoDateSchema = z
   .string()
@@ -311,6 +321,11 @@ export const oohAlertDecisionSchema = z.object({
     nearbyImpassableCount: z.number().int(),
     stationRainfall: stationRainfallSchema.nullable(),
     stationObservation: stationObservationSchema.nullable(),
+  }),
+  coverage: z.object({
+    prepared: z.boolean(),
+    pilotHistory: z.boolean(),
+    stationWithinRadius: z.boolean(),
   }),
   sources: z.object({
     forecast: sourceExecutionStatusSchema,

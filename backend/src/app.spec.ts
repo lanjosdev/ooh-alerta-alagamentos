@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { buildApp } from './app.js'
 import { MemoryCache } from './lib/cache.js'
@@ -19,6 +20,8 @@ import type {
   OfficialWeatherAlert,
 } from './providers/official-alerts-provider.js'
 import type { RoadGeometryProvider, RoadSegment } from './providers/road-geometry-provider.js'
+import { SqliteHistoricalWeightRepository } from './repositories/sqlite/sqlite-historical-weight-repository.js'
+import { openStorageDatabase } from './storage/sqlite-database.js'
 
 // Montar o app abre o SQLite em memória e aplica o seed dos pontos curados (6 MB de JSON). Com
 // as suítes pesadas rodando em paralelo (replay dos cenários, paridade do seed), isso já passou
@@ -381,8 +384,9 @@ describe('Regions, Alerts and Feeds OOH (Integração Offline)', () => {
     const body = response.json()
     expect(body.success).toBe(true)
     expect(body.data.summary.totalRegions).toBe(12)
-    expect(body.data.summary.highestSeverityLabel).toBe('CRITICO')
-    expect(body.data.regions[0].severityLevel).toBe(3)
+    // Regiões pelo mesmo motor (B-45): ocorrência no bairro é aproximada, no máximo ATENÇÃO.
+    expect(body.data.summary.highestSeverityLabel).toBe('ATENCAO')
+    expect(body.data.regions[0].severityLevel).toBe(1)
     expect(body.data.regions[0].location.zone).toBe('Zona Oeste')
   })
 
@@ -390,8 +394,10 @@ describe('Regions, Alerts and Feeds OOH (Integração Offline)', () => {
     const ok = await app.inject({ method: 'GET', url: '/v1/alerts/regions/zona-oeste-butanta' })
     expect(ok.statusCode).toBe(200)
     expect(ok.json().data).toMatchObject({
-      severityLevel: 3,
-      severityLabel: 'CRITICO',
+      severityLevel: 1,
+      severityLabel: 'ATENCAO',
+      evidenceOrigin: 'confirmado',
+      sceneDriver: { kind: 'ocorrencia_aproximada' },
       triggerOverride: true,
       location: {
         id: 'zona-oeste-butanta',
@@ -733,6 +739,54 @@ describe('Player DOOH (/v1/player/* — Integração Offline)', () => {
     expect(missingTarget.statusCode).toBe(400)
   })
 
+  it('GET /v1/player/scene?simulate= por trecho passa pelo mesmo motor e pinta o trecho real (B-45)', async () => {
+    const scene = async (simulate: string) => {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/v1/player/scene?assetId=av-roberto-marinho&simulate=${simulate}`,
+      })
+      expect(res.statusCode).toBe(200)
+      return res.json().data
+    }
+    type Feature = { properties: { segmentState: string; riskIntensity: number; role: string } }
+
+    const impassable = await scene('confirmed-impassable-target')
+    expect(impassable.decision).toMatchObject({
+      severityLevel: 3,
+      evidenceOrigin: 'confirmado',
+      simulated: true,
+      coverage: {
+        prepared: true,
+        pilotHistory: expect.any(Boolean),
+        stationWithinRadius: expect.any(Boolean),
+      },
+    })
+    const painted = impassable.roads.features.filter(
+      (feature: Feature) => feature.properties.segmentState === 'confirmado_intransitavel',
+    )
+    expect(painted).toHaveLength(1)
+    expect(painted[0].properties).toMatchObject({ role: 'alvo', riskIntensity: 1 })
+
+    const outside = await scene('confirmed-neighbor-outside-radius')
+    expect(outside.decision).toMatchObject({ severityLevel: 1, evidenceOrigin: 'confirmado' })
+    expect(outside.decision.flooding.nearbyPoints).toEqual([])
+
+    // Sem base histórica (app de teste), nenhum trecho é crônico: o provável simulado é recusado
+    // como o real não nasceria (B-23). O provável com trecho crônico fica no teste do serviço.
+    const probable = await app.inject({
+      method: 'GET',
+      url: '/v1/player/scene?assetId=av-roberto-marinho&simulate=probable-target',
+    })
+    expect(probable.statusCode).toBe(400)
+
+    // Região não tem trechos: a simulação por trecho é recusada com 400.
+    const region = await app.inject({
+      method: 'GET',
+      url: '/v1/alerts/regions/centro-se?simulate=probable-target',
+    })
+    expect(region.statusCode).toBe(400)
+  })
+
   it('GET /v1/player/scene retorna HTTP 200 degradado com roads.features=[] quando Overpass falha totalmente', async () => {
     const stubs = createDeterministicProviders()
     vi.mocked(stubs.roadGeometryProvider.getNearbyRoads).mockRejectedValue(
@@ -766,6 +820,80 @@ describe('Player DOOH (/v1/player/* — Integração Offline)', () => {
       })
     } finally {
       await degradedApp.close()
+    }
+  })
+})
+
+describe('Paridade Player × by-coordinates no ponto preparado (B-45)', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>
+  let db: DatabaseSync
+
+  beforeAll(async () => {
+    db = openStorageDatabase(':memory:')
+    app = await buildApp({
+      ...createDeterministicProviders(),
+      cache: new MemoryCache(),
+      enableSimulationParams: true,
+      storage: db,
+    })
+    await app.ready()
+  }, APP_SETUP_TIMEOUT_MS)
+
+  afterAll(async () => {
+    await app?.close()
+    db?.close()
+  })
+
+  it('a coordenada do ponto curado usa os trechos dele: mesmo nível e mesma origem que o Player', async () => {
+    const assets = await app.inject({ method: 'GET', url: '/v1/player/assets' })
+    const asset = assets
+      .json()
+      .data.assets.find((item: { id: string }) => item.id === 'av-roberto-marinho')
+    const { latitude, longitude } = asset as { latitude: number; longitude: number }
+
+    const byCoordinates = async (simulate?: string) => {
+      const query = `lat=${latitude}&lon=${longitude}${simulate ? `&simulate=${simulate}` : ''}`
+      return app.inject({ method: 'GET', url: `/v1/alerts/by-coordinates?${query}` })
+    }
+
+    // Sem o peso do ponto (base histórica não agregada), a coordenada não tem trechos.
+    const unprepared = await byCoordinates()
+    expect(unprepared.json().data.coverage.prepared).toBe(false)
+    expect((await byCoordinates('confirmed-impassable-target')).statusCode).toBe(400)
+
+    await new SqliteHistoricalWeightRepository(db).replaceAll([
+      {
+        scope: 'ponto',
+        subjectId: 'av-roberto-marinho',
+        weight: 0.9,
+        basisDays: 4,
+        latitude,
+        longitude,
+        computedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ])
+
+    for (const simulate of [undefined, 'confirmed-impassable-target', 'confirmed-neighbor-outside-radius']) {
+      const scene = await app.inject({
+        method: 'GET',
+        url: `/v1/player/scene?assetId=av-roberto-marinho${simulate ? `&simulate=${simulate}` : ''}`,
+      })
+      const alert = await byCoordinates(simulate)
+      expect(scene.statusCode).toBe(200)
+      expect(alert.statusCode).toBe(200)
+      const sceneDecision = scene.json().data.decision
+      const alertDecision = alert.json().data
+      expect(alertDecision.coverage).toEqual(sceneDecision.coverage)
+      expect(alertDecision.coverage.prepared).toBe(true)
+      expect({
+        level: alertDecision.severityLevel,
+        origin: alertDecision.evidenceOrigin,
+        driver: alertDecision.sceneDriver.kind,
+      }).toEqual({
+        level: sceneDecision.severityLevel,
+        origin: sceneDecision.evidenceOrigin,
+        driver: sceneDecision.sceneDriver.kind,
+      })
     }
   })
 })

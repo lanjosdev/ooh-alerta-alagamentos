@@ -101,7 +101,7 @@ function makeInput(overrides: Partial<EvaluateRiskInput> = {}): EvaluateRiskInpu
   return {
     forecast: null,
     officialAlerts: [],
-    nearbyOccurrences: [],
+    locatedOccurrences: [],
     stationObservation: null,
     historicalRiskWeight: 0.75,
     ...overrides,
@@ -120,8 +120,8 @@ describe('EvaluateRiskService (B-05, classes de evidência)', () => {
     const result = service.execute(
       makeInput({
         forecast: makeForecast({ maxRainProbabilityNext2hPercent: 40, peakRainIntensityNext2hMmPerHour: 2 }),
-        nearbyOccurrences: [
-          makeFloodingPoint({ status: 'inativo-intransitavel', active: false, passable: false }),
+        locatedOccurrences: [
+          makeLocated({}, { status: 'inativo-intransitavel', active: false, passable: false }),
         ],
         historicalRiskWeight: 0.8,
       }),
@@ -206,13 +206,15 @@ describe('EvaluateRiskService (B-05, classes de evidência)', () => {
   it('ocorrência próxima transitável leva a ALERTA e intransitável a CRÍTICO', () => {
     const passable = service.execute(
       makeInput({
-        nearbyOccurrences: [makeFloodingPoint({ status: 'ativo-transitavel', active: true, passable: true })],
+        locatedOccurrences: [
+          makeLocated({ ceiling: 2 }, { status: 'ativo-transitavel', active: true, passable: true }),
+        ],
       }),
     )
     expect(passable).toMatchObject({ severityLevel: 2, evidenceOrigin: 'confirmado' })
 
     const impassable = service.execute(
-      makeInput({ nearbyOccurrences: [makeFloodingPoint()], historicalRiskWeight: 0.9 }),
+      makeInput({ locatedOccurrences: [makeLocated({})], historicalRiskWeight: 0.9 }),
     )
     expect(impassable).toMatchObject({ severityLevel: 3, severityLabel: 'CRITICO', evidenceOrigin: 'confirmado' })
     expect(impassable.riskScore).toBeGreaterThanOrEqual(85)
@@ -316,10 +318,9 @@ describe('EvaluateRiskService com ocorrências localizadas (B-18/B-19, DEC-11)',
     expect(evaluation).toMatchObject({ severityLevel: 2, evidenceOrigin: 'observacao' })
   })
 
-  it('aba técnica e ocorrência inativa não mudam o nível; nearbyOccurrences é ignorado na cena', () => {
+  it('aba técnica e ocorrência inativa não mudam o nível', () => {
     const evaluation = service.execute(
       makeInput({
-        nearbyOccurrences: [makeFloodingPoint()],
         locatedOccurrences: [
           makeLocated({ quality: 'fora_do_piloto', distanceMeters: null, segmentIds: [], ceiling: 0, effect: 'tecnica' }),
           makeLocated({}, { active: false, status: 'inativo-intransitavel' }),

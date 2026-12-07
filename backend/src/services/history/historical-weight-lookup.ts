@@ -13,17 +13,32 @@ export class HistoricalWeightLookup {
 
   /** Peso do ponto preparado a até 30 m da coordenada, ou `null`. */
   async pointWeight(lat: number, lon: number): Promise<number | null> {
-    let best: { distance: number; weight: number } | null = null
+    return (await this.nearestPoint(lat, lon))?.weight ?? null
+  }
+
+  /**
+   * Ponto preparado a até 30 m da coordenada (o mesmo casamento do peso), ou `null`. Usado pelo
+   * `by-coordinates` para avaliar a coordenada com os trechos do ponto (B-45).
+   */
+  async nearestPreparedPointId(lat: number, lon: number): Promise<string | null> {
+    return (await this.nearestPoint(lat, lon))?.subjectId ?? null
+  }
+
+  private async nearestPoint(
+    lat: number,
+    lon: number,
+  ): Promise<{ distance: number; weight: number; subjectId: string } | null> {
+    let best: { distance: number; weight: number; subjectId: string } | null = null
     for (const entry of await this.repository.listAll()) {
       if (entry.scope !== 'ponto') {
         continue
       }
       const distance = getDistanceInMeters(lat, lon, entry.latitude, entry.longitude)
       if (distance <= POINT_WEIGHT_MATCH_METERS && (!best || distance < best.distance)) {
-        best = { distance, weight: entry.weight }
+        best = { distance, weight: entry.weight, subjectId: entry.subjectId }
       }
     }
-    return best?.weight ?? null
+    return best
   }
 
   async regionWeights(): Promise<Map<string, number>> {

@@ -117,5 +117,9 @@ describe('HistoricalWeightLookup e HistoricalWeightRegionRepository', () => {
 
     expect(await lookup.pointWeight(-23.5686, -46.6078)).toBe(0.98)
     expect(await lookup.pointWeight(-23.58, -46.6078)).toBeNull()
+    // O mesmo casamento de 30 m dá o ponto preparado do by-coordinates (B-45); região não conta.
+    expect(await lookup.nearestPreparedPointId(-23.5686, -46.6078)).toBe('p1')
+    expect(await lookup.nearestPreparedPointId(-23.58, -46.6078)).toBeNull()
+    expect(await lookup.nearestPreparedPointId(lapa.latitude, lapa.longitude)).toBeNull()
   })
 })

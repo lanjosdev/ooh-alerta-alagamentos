@@ -19,20 +19,34 @@ export interface ChronicSegment {
   floodDays5y: number
 }
 
+/** Trecho da cena com a distância ao local (provável e simulação por trecho, B-23/B-45). */
+export interface SceneSegment extends ChronicSegment {
+  /** No quadro fixo ou no corredor alvo. */
+  visible: boolean
+}
+
+export interface CollectSceneSegmentsParams {
+  asset: OohAsset
+  segmentFloodDays: ReadonlyMap<string, number>
+  targetSegmentIds: ReadonlySet<string>
+  visibleSegmentIds?: ReadonlySet<string>
+}
+
 /**
  * Trechos crônicos (≥ 3 dias com alagamento em 5 anos) das vias da cena, com a distância ao local.
  * Só eles formam o provável; trecho só suscetível fica em risco (B-23).
  */
-export function collectChronicSegments(params: {
-  asset: OohAsset
-  segmentFloodDays: ReadonlyMap<string, number>
-  targetSegmentIds: ReadonlySet<string>
-}): ChronicSegment[] {
-  const bySegment = new Map<string, ChronicSegment>()
+export function collectChronicSegments(params: CollectSceneSegmentsParams): SceneSegment[] {
+  return collectSceneSegments(params).filter((segment) => segment.floodDays5y >= CHRONIC_MIN_FLOOD_DAYS)
+}
+
+/** Todos os trechos preparados da cena (um por `segmentId`, o mais próximo do local). */
+export function collectSceneSegments(params: CollectSceneSegmentsParams): SceneSegment[] {
+  const bySegment = new Map<string, SceneSegment>()
   for (const road of params.asset.roads) {
     const segmentId = road.segmentId
     const floodDays5y = segmentId ? (params.segmentFloodDays.get(segmentId) ?? 0) : 0
-    if (!segmentId || floodDays5y < CHRONIC_MIN_FLOOD_DAYS || road.coordinates.length === 0) {
+    if (!segmentId || road.coordinates.length === 0) {
       continue
     }
     const middle = road.coordinates[Math.floor(road.coordinates.length / 2)]
@@ -51,6 +65,7 @@ export function collectChronicSegments(params: {
         distanceMeters,
         onTarget: params.targetSegmentIds.has(segmentId),
         floodDays5y,
+        visible: params.visibleSegmentIds?.has(segmentId) ?? false,
       })
     }
   }

@@ -18,6 +18,7 @@ import { InMemoryRegionRepository } from '../../repositories/in-memory/in-memory
 import { BadRequestError, NotFoundError } from '../../utils/application-error.js'
 import { PilotRoadIndex } from '../history/locate-cge-occurrence.js'
 import type { SceneOccurrenceScope } from '../segments/locate-live-occurrences.js'
+import type { SceneSegment } from '../segments/probable-segments.js'
 import { GetLocationAlertService } from './get-location-alert-service.js'
 
 function createStubProviders() {
@@ -172,7 +173,7 @@ function createStubProviders() {
 }
 
 describe('GetLocationAlertService', () => {
-  it('consulta região existente, filtra alagamentos pela zona e cruza todas as fontes', async () => {
+  it('consulta região existente, cruza todas as fontes e trata a ocorrência no bairro como aproximada (B-45)', async () => {
     const stubs = createStubProviders()
     const service = new GetLocationAlertService({
       regionRepository: new InMemoryRegionRepository(),
@@ -189,8 +190,20 @@ describe('GetLocationAlertService', () => {
       cgeStationId: '1000842',
       cgeStationName: 'Butantã',
     })
-    expect(decision.severityLevel).toBe(3)
-    expect(decision.severityLabel).toBe('CRITICO')
+    // Intransitável no bairro da região: aproximada, no máximo ATENÇÃO (mesma regra da cena).
+    expect(decision.severityLevel).toBe(1)
+    expect(decision.severityLabel).toBe('ATENCAO')
+    expect(decision.evidenceOrigin).toBe('confirmado')
+    expect(decision.sceneDriver).toMatchObject({
+      kind: 'ocorrencia_aproximada',
+      streetName: 'AV CORIFEU DE AZEVEDO MARQUES',
+      distanceMeters: null,
+    })
+    expect(decision.flooding.locatedPoints.map((point) => point.location)).toEqual([
+      expect.objectContaining({ quality: 'aproximada', ceiling: 1, effect: 'atencao' }),
+    ])
+    expect(decision.flooding.nearbyPoints).toEqual([])
+    expect(decision.display.headline).toBe('ALAGAMENTO REGISTRADO — Butantã')
     expect(decision.triggerOverride).toBe(true)
     expect(decision.flooding.activeInZoneCount).toBe(1)
     expect(decision.flooding.pointsInZone.map((p) => p.street)).toEqual([
@@ -493,7 +506,7 @@ describe('GetLocationAlertService', () => {
     expect(decision.officialAlerts).toEqual([])
     expect(decision.sources.forecast.status).toBe('ok')
     expect(decision.sources.floodingMonitor.status).toBe('ok')
-    expect(decision.severityLevel).toBe(3)
+    expect(decision.severityLevel).toBe(1)
   })
 
   it('na cena, a ocorrência sem posição no bairro do local só garante ATENÇÃO; as demais ficam na aba técnica', async () => {
@@ -561,6 +574,121 @@ describe('GetLocationAlertService', () => {
       segmentIds: [],
       ceiling: 1,
       effect: 'atencao',
+    })
+  })
+
+  it('simula por trecho na cena e recusa a simulação por trecho sem trechos (B-45)', async () => {
+    const stubs = createStubProviders()
+    const service = new GetLocationAlertService({
+      regionRepository: new InMemoryRegionRepository(),
+      cache: new MemoryCache(),
+      enableSimulationParams: true,
+      nowFn: () => new Date('2026-11-23T18:00:00Z'),
+      ...stubs,
+    })
+    const coordinates = { mode: 'coordinates' as const, lat: -23.5672, lon: -46.729 }
+    const segment = (segmentId: string, overrides: Partial<SceneSegment>): SceneSegment => ({
+      segmentId,
+      streetName: 'Avenida Alvo',
+      latitude: coordinates.lat,
+      longitude: coordinates.lon,
+      distanceMeters: 120,
+      onTarget: true,
+      floodDays5y: 4,
+      visible: true,
+      ...overrides,
+    })
+    const scope: SceneOccurrenceScope = {
+      latitude: coordinates.lat,
+      longitude: coordinates.lon,
+      roadIndex: new PilotRoadIndex([]),
+      neighborhoods: ['Butantã'],
+      fallbackStreetNames: [],
+      visibleSegmentIds: new Set(['alvo', 'vizinha', 'distante']),
+      segmentFloodDays: new Map([['alvo', 4]]),
+      sceneSegments: [
+        segment('alvo', {}),
+        segment('vizinha', { streetName: 'Rua Vizinha', onTarget: false, distanceMeters: 90, floodDays5y: 3 }),
+        segment('distante', { streetName: 'Rua Distante', onTarget: false, distanceMeters: 1180, floodDays5y: 0 }),
+      ],
+    }
+    const run = (simulate: 'probable-target' | 'probable-neighbor' | 'confirmed-impassable-target' | 'confirmed-neighbor-outside-radius') =>
+      service.execute({ ...coordinates, simulate, scene: { occurrenceScope: scope } })
+
+    const probableTarget = await run('probable-target')
+    expect(probableTarget).toMatchObject({ severityLevel: 2, evidenceOrigin: 'provavel', simulated: true })
+    expect(probableTarget.sceneDriver).toMatchObject({ kind: 'provavel', streetName: 'Avenida Alvo' })
+    expect(probableTarget.flooding.probableSegments).toHaveLength(1)
+    expect(probableTarget.flooding.locatedPoints).toEqual([])
+    expect(probableTarget.reasons[0]).toBe('Simulação por trecho (probable-target): Avenida Alvo, a 120 m')
+
+    const probableNeighbor = await run('probable-neighbor')
+    expect(probableNeighbor).toMatchObject({ severityLevel: 2, evidenceOrigin: 'provavel' })
+    expect(probableNeighbor.flooding.probableSegments[0]).toMatchObject({ segmentId: 'vizinha', onTarget: false })
+
+    const impassable = await run('confirmed-impassable-target')
+    expect(impassable).toMatchObject({ severityLevel: 3, evidenceOrigin: 'confirmado' })
+    expect(impassable.flooding.nearbyPoints).toHaveLength(1)
+    expect(impassable.flooding.probableSegments).toEqual([])
+
+    const outside = await run('confirmed-neighbor-outside-radius')
+    expect(outside).toMatchObject({ severityLevel: 1, evidenceOrigin: 'confirmado' })
+    expect(outside.flooding.nearbyPoints).toEqual([])
+    expect(outside.flooding.locatedPoints[0]?.location).toMatchObject({ distanceMeters: 1180, effect: 'atencao' })
+
+    // Cobertura: sem trechos no índice da cena, mas com histórico do piloto.
+    expect(impassable.coverage).toMatchObject({ prepared: false, pilotHistory: true })
+
+    // Região e coordenada sem ponto preparado não têm trechos: 400.
+    await expect(
+      service.execute({ mode: 'region', regionId: 'centro-se', simulate: 'probable-target' }),
+    ).rejects.toThrow(BadRequestError)
+    await expect(service.execute({ ...coordinates, simulate: 'probable-target' })).rejects.toThrow(
+      BadRequestError,
+    )
+  })
+
+  it('coordenada perto de um ponto preparado usa a área dele; sem ponto, segue só com modelo e observação (B-45)', async () => {
+    const stubs = createStubProviders()
+    const coordinates = { mode: 'coordinates' as const, lat: -23.5672, lon: -46.729 }
+    const scope: SceneOccurrenceScope = {
+      latitude: coordinates.lat,
+      longitude: coordinates.lon,
+      roadIndex: new PilotRoadIndex([]),
+      neighborhoods: ['Butantã'],
+      fallbackStreetNames: ['AVENIDA CORIFEU DE AZEVEDO MARQUES'],
+      visibleSegmentIds: new Set(),
+      segmentFloodDays: new Map([['alvo', 3]]),
+    }
+    const preparedPointScope = vi.fn(async () => scope)
+    const withPoint = new GetLocationAlertService({
+      regionRepository: new InMemoryRegionRepository(),
+      cache: new MemoryCache(),
+      nowFn: () => new Date('2026-11-23T18:00:00Z'),
+      preparedPointScope,
+      ...stubs,
+    })
+    const near = await withPoint.execute(coordinates)
+    expect(preparedPointScope).toHaveBeenCalledWith(coordinates.lat, coordinates.lon, undefined)
+    expect(near.flooding.locatedPoints[0]?.location).toMatchObject({ quality: 'aproximada', effect: 'atencao' })
+    expect(near.evidenceOrigin).toBe('confirmado')
+    expect(near.coverage.pilotHistory).toBe(true)
+
+    const failing = new GetLocationAlertService({
+      regionRepository: new InMemoryRegionRepository(),
+      cache: new MemoryCache(),
+      nowFn: () => new Date('2026-11-23T18:00:00Z'),
+      preparedPointScope: async () => {
+        throw new Error('sqlite indisponível')
+      },
+      ...stubs,
+    })
+    const degraded = await failing.execute(coordinates)
+    expect(degraded.flooding.locatedPoints).toEqual([])
+    expect(degraded.coverage).toEqual({
+      prepared: false,
+      pilotHistory: false,
+      stationWithinRadius: true,
     })
   })
 

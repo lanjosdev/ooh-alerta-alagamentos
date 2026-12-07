@@ -210,6 +210,12 @@ Consequência: dois pontos vizinhos que mostram o mesmo trecho desenham esse tre
 - **Indicador de cobertura/confiança por ponto**, na aba técnica, quando o "provável" opera com menos dados:
   - ponto fora da área do piloto (base histórica e pontos crônicos ainda não cobertos);
   - **nenhuma estação dentro do raio máximo**: o "provável" nunca acontece no ponto, e a cena só chega a ALERTA por ocorrência confirmada.
+- **Entregue no PR 4D (07/12/2026, B-45):**
+  - **Regiões:** a ocorrência no bairro da região é **aproximada**, com teto ATENÇÃO, pela mesma regra da cena (sem exceção no código). As regiões deixam de chegar a ALERTA ou CRÍTICO por ocorrência e ficam descontinuadas (DEC-25); a remoção vai no B-51.
+  - **`by-coordinates`:** a coordenada a até 30 m de um ponto preparado usa os trechos, os bairros e o histórico dele, com o mesmo nível e a mesma origem do Player. Sem ponto preparado, só modelo e observação local.
+  - **`simulate=` por trecho:** `probable-target`, `probable-neighbor`, `confirmed-impassable-target` e `confirmed-neighbor-outside-radius`, num trecho real da cena e pela mesma matriz. O provável simulado só nasce em trecho crônico, como o real.
+  - **Cobertura:** `coverage: { prepared, pilotHistory, stationWithinRadius }` em toda decisão, mostrado na aba Técnico. No banco real, a Roberto Marinho tem `stationWithinRadius: false`: só chega a ALERTA por ocorrência confirmada.
+  - Métricas dos cenários idênticas (3/3/0, 0 falsos alarmes, 3 episódios, 4,3%).
 
 ---
 

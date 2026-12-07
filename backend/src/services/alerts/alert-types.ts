@@ -7,7 +7,15 @@ import type { OfficialWeatherAlert } from '../../providers/official-alerts-provi
 
 export type SeverityLevel = 0 | 1 | 2 | 3
 export type SeverityLabel = 'NORMAL' | 'ATENCAO' | 'ALERTA' | 'CRITICO'
-export type SimulationMode = 'normal' | 'attention' | 'alert' | 'critical'
+/** Atalhos de nível (preset), sem passar pelo motor. */
+export type PresetSimulationMode = 'normal' | 'attention' | 'alert' | 'critical'
+/** Estados injetados em trechos reais da cena, pelo mesmo motor (B-45). */
+export type SegmentSimulationMode =
+  | 'probable-target'
+  | 'probable-neighbor'
+  | 'confirmed-impassable-target'
+  | 'confirmed-neighbor-outside-radius'
+export type SimulationMode = PresetSimulationMode | SegmentSimulationMode
 export type TemporalMode = 'realtime' | 'historical' | 'simulated'
 
 export interface TemporalContext {
@@ -117,6 +125,20 @@ export interface ProbableSegment {
   onTarget: boolean
   floodDays5y: number
   stationId: string
+}
+
+/**
+ * Cobertura do local (B-45, docs/11 §7): com que dados o motor por trecho operou.
+ * - `prepared`: há trechos preparados (ponto salvo, clique preparado ou coordenada a até 30 m de um
+ *   ponto preparado); sem eles, só modelo e observação, e nenhuma ocorrência é posicionada;
+ * - `pilotHistory`: a área tem histórico de alagamento nos trechos (base do piloto); sem ele, os
+ *   trechos ficam `chronic: null` e o provável não acontece;
+ * - `stationWithinRadius`: há estação CGE a até 4 km; sem ela, nem observação local nem provável.
+ */
+export interface SceneCoverage {
+  prepared: boolean
+  pilotHistory: boolean
+  stationWithinRadius: boolean
 }
 
 /** Ocorrência do CGE com a localização e o efeito na cena avaliada (B-18/B-19). */
@@ -239,6 +261,8 @@ export interface OohAlertDecision {
     /** Observação local usada pelo motor; null sem estação no raio máximo ou sem rotina ativa. */
     stationObservation: StationObservation | null
   }
+  /** Cobertura do local (B-45). */
+  coverage: SceneCoverage
   sources: {
     forecast: SourceExecutionStatus
     officialAlerts: SourceExecutionStatus

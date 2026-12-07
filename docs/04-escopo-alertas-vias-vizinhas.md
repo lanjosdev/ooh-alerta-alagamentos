@@ -157,6 +157,7 @@ O confirmado fica parado de propósito: o que é fato não "pisca"; o movimento 
 
 ### 3.5 Contrato da API
 - **R13 — Payload de vizinhança em `/v1/player/scene`:** expor a lista de ocorrências próximas (`streetName`, `status`, `distanceMeters`, `bearing`, `direction`, `reference`, `source`), e um estado por feature viária que substitua ou complemente `riskIntensity`. A mudança deve ser retrocompatível ou versionada, e documentada em `backend/API.md`. **Parte entregue (aditiva):** o estado por feature no PR 4B (`segmentState`, ao lado do `riskIntensity`) e as ocorrências localizadas no PR 4A (`decision.flooding.locatedPoints`); a lista completa com direção e rumo fica no B-25.
+- **Um motor nas saídas (PR 4D, B-45):** `by-coordinates` a até 30 m de um ponto preparado decide pelos trechos do ponto (mesmo nível do Player); `simulate=` ganhou cenários por trecho (provável na via alvo ou numa vizinha, intransitável na via alvo, intransitável numa vizinha fora do raio); toda decisão traz `coverage` (trechos preparados, histórico do piloto, estação a até 4 km). As vizinhas nos feeds continuam com a DEC-08 (B-26). As regiões ficam descontinuadas (DEC-25).
 
 ---
 

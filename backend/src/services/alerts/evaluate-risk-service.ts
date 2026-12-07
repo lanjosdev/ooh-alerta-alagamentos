@@ -1,4 +1,3 @@
-import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import type { RegionForecast } from '../../providers/forecast-provider.js'
 import type { EvidenceStabilityTracker } from '../evidence/evidence-stability-tracker.js'
 import { PROVISIONAL_STABILITY_POLICIES } from '../evidence/provisional-evidence-thresholds.js'
@@ -17,7 +16,7 @@ import type {
   RiskEvaluation,
   SeverityLabel,
   SeverityLevel,
-  SimulationMode,
+  PresetSimulationMode,
   StationObservation,
 } from './alert-types.js'
 
@@ -25,15 +24,11 @@ export interface EvaluateRiskInput {
   forecast: RegionForecast | null
   officialAlerts: readonly EvaluatedOfficialAlert[]
   /**
-   * Ocorrências que elevam o local sem localização no trecho (regiões, `selectNearbyOccurrences`):
-   * valem com teto CRÍTICO. Ignoradas quando `locatedOccurrences` vem preenchido.
+   * Ocorrências localizadas, cada uma com efeito e teto por localização (DEC-11): na cena, nos
+   * trechos (B-18/B-19); nas regiões, aproximadas no bairro da região (B-45). Vazio sem cena nem
+   * região (coordenada sem ponto preparado).
    */
-  nearbyOccurrences: readonly FloodingPoint[]
-  /**
-   * Cena: ocorrências localizadas nos trechos (B-18/B-19), cada uma com efeito e teto por
-   * localização (DEC-11). Substitui `nearbyOccurrences` no nível.
-   */
-  locatedOccurrences?: readonly LocatedFloodingPoint[]
+  locatedOccurrences: readonly LocatedFloodingPoint[]
   /** Trechos prováveis da cena (B-23): crônico + observação local ativa. */
   probableSegments?: readonly ProbableSegment[]
   /** Via alvo e histórico dos trechos da cena, para escolher a via citada (DEC-14). */
@@ -41,7 +36,8 @@ export interface EvaluateRiskInput {
   /** Observação local da rotina de evidências (B-46/B-47); null sem estação no raio máximo. */
   stationObservation: StationObservation | null
   historicalRiskWeight: number
-  simulate?: SimulationMode
+  /** Só os atalhos de nível; a simulação por trecho entra como ocorrências e prováveis. */
+  simulate?: PresetSimulationMode
   /**
    * Estabilidade por evidência (B-06 v1). Sem ela, os sinais de modelo valem como chegam (consulta
    * histórica por HTTP). A observação local já chega estável da rotina de evidências.
@@ -71,7 +67,7 @@ export const FORECAST_STRONG_RAIN_THRESHOLD = {
 export const INMET_MODEL_MIN_RANK = 2
 
 const SIMULATION_PRESETS: Record<
-  SimulationMode,
+  PresetSimulationMode,
   {
     severityLevel: SeverityLevel
     severityLabel: SeverityLabel
@@ -121,25 +117,15 @@ const SIMULATION_PRESETS: Record<
   },
 }
 
-/** Ocorrências como entram na decisão: localizadas (cena) ou do bairro da região (eleva, teto 3). */
+/** Ocorrências como entram na decisão (o mesmo formato na cena e nas regiões, B-45). */
 function toSceneOccurrences(input: EvaluateRiskInput): SceneOccurrence[] {
-  if (input.locatedOccurrences) {
-    return input.locatedOccurrences.map(({ location, ...point }) => ({
-      point,
-      effect: location.effect,
-      ceiling: location.ceiling,
-      quality: location.quality === 'fora_do_piloto' ? null : location.quality,
-      distanceMeters: location.distanceMeters,
-      segmentIds: location.segmentIds,
-    }))
-  }
-  return input.nearbyOccurrences.map((point) => ({
+  return input.locatedOccurrences.map(({ location, ...point }) => ({
     point,
-    effect: 'eleva',
-    ceiling: 3,
-    quality: null,
-    distanceMeters: null,
-    segmentIds: [],
+    effect: location.effect,
+    ceiling: location.ceiling,
+    quality: location.quality === 'fora_do_piloto' ? null : location.quality,
+    distanceMeters: location.distanceMeters,
+    segmentIds: location.segmentIds,
   }))
 }
 
@@ -289,7 +275,7 @@ export class EvaluateRiskService {
         `Provável: ${probableInRadius.length} trecho(s) crônico(s) com chuva forte medida agora perto do local`,
       )
     }
-    const expired = (input.locatedOccurrences ?? []).filter(
+    const expired = input.locatedOccurrences.filter(
       (point) => point.active && point.location.validity !== 'vigente',
     )
     if (expired.length >= 1) {
