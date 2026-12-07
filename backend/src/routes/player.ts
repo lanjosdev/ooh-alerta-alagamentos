@@ -1,6 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { ArchivePointController } from '../controllers/player/archive-point-controller.js'
 import type { GetPlayerSceneController } from '../controllers/player/get-player-scene-controller.js'
+import type { GetPointTimelineController } from '../controllers/player/get-point-timeline-controller.js'
 import type { ListPlayerAssetsController } from '../controllers/player/list-player-assets-controller.js'
 import type { SavePointController } from '../controllers/player/save-point-controller.js'
 import type { SearchAddressController } from '../controllers/player/search-address-controller.js'
@@ -15,6 +16,8 @@ import {
   playerSceneQuerySchema,
   playerSceneResponseSchema,
   pointParamsSchema,
+  pointTimelineQuerySchema,
+  pointTimelineResponseSchema,
   savePointBodySchema,
   updatePointBodySchema,
 } from './schemas/player.js'
@@ -28,6 +31,7 @@ export interface PlayerRoutesOptions {
     save: SavePointController
     update: UpdatePointController
     archive: ArchivePointController
+    timeline: GetPointTimelineController
   }
 }
 
@@ -140,5 +144,21 @@ export const playerRoutes: FastifyPluginAsyncZod<PlayerRoutesOptions> = async (a
       },
     },
     (request, reply) => points.archive.handle(request, reply),
+  )
+
+  app.get(
+    '/player/points/:id/timeline',
+    {
+      schema: {
+        tags: ['Player DOOH'],
+        summary: 'Linha do tempo do monitoramento de um ponto salvo (B-39)',
+        description:
+          'Mudanças de nível ou de origem do ponto, lacunas sem monitoramento e resumos diários na janela `from`–`to` (padrão: últimas 24 h; máximo 31 dias). Pontos arquivados continuam consultáveis.',
+        params: pointParamsSchema,
+        querystring: pointTimelineQuerySchema,
+        response: { 200: pointTimelineResponseSchema, ...pointErrors },
+      },
+    },
+    (request, reply) => points.timeline.handle(request, reply),
   )
 }

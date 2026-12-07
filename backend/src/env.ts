@@ -34,6 +34,12 @@ const envSchema = z.object({
     .default('true')
     .transform((value) => value === 'true'),
   EVIDENCE_ROUTINE_INTERVAL_SECONDS: z.coerce.number().int().min(60).default(300),
+  // Monitoramento dos pontos salvos (B-39): roda depois de cada ciclo da rotina de evidências.
+  MONITORING_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  MONITORING_INTERVAL_SECONDS: z.coerce.number().int().min(60).default(300),
   NOMINATIM_USER_AGENT: z
     .string()
     .min(1)
