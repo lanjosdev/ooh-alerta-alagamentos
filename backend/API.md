@@ -36,7 +36,7 @@ Motor por **classes de evidência** (etapa 1 do antialarmismo, [docs/06](../docs
 | :--- | :--- | :--- |
 | **Modelo** | Previsão com chance nas próximas 2h ≥ `60%` e pico ≥ `5 mm/h`, **ou** aviso INMET **vigente** (`inicio`–`fim`), **de chuva** e `severityRank >= 2` | Sozinho, no máximo `ATENCAO`. Previsão + INMET contam como **um** modelo. "Perigo Potencial" (rank 1) só reforça o texto |
 | **Observação local** | Intensidade recente **estável** da estação CGE mais próxima **dentro de 4 km** (`flooding.stationObservation`), com efetiva ≥ `15 mm/h` e fora de quarentena. Só em tempo real (rotina de evidências) | Sozinha, `ATENCAO`; **com o modelo, `ALERTA`** |
-| **Ocorrência próxima** | **Cena** (Player e lista de pontos, desde o PR 4A): alagamento ativo do CGE **localizado no trecho** da cena a até **300 m** do ponto (localizador v3, B-18/B-19), sem usar a zona do CGE como filtro (`flooding.nearbyPoints`). **Regiões:** bairro da região na mesma zona, até o B-45 | Transitável: `ALERTA`; intransitável: `CRITICO` |
+| **Ocorrência próxima** | **Cena** (Player e lista de pontos, desde o PR 4A): alagamento ativo do CGE **localizado no trecho** da cena a até **300 m** do ponto (localizador v3, B-18/B-19), sem usar a zona do CGE como filtro (`flooding.nearbyPoints`). Em `by-coordinates`, o mesmo vale quando a coordenada está a até 30 m de um ponto preparado (PR 4D) | Transitável: `ALERTA`; intransitável: `CRITICO` |
 | **Ocorrência que só garante ATENÇÃO** | Na cena: no trecho **fora do raio e visível no quadro**, ou **aproximada** (sem posição) no bairro do ponto ou num limítrofe (DEC-11, `location.effect = 'atencao'`) | No mínimo e no máximo `ATENCAO`, origem `confirmado` |
 | **Estática** | Peso histórico **calculado** (`location.historicalRiskWeight`, B-17): o do ponto preparado a até 30 m da coordenada, senão o da região mais próxima, senão a base de `0.75`. Vai de `0.75` (sem registro, C11) a `1`, pelos dias com alagamento em 5 anos ([docs/11 §8.1](../docs/11-matriz-decisao-motor-risco.md)) | Só no `riskScore`, nunca no nível |
 
@@ -47,7 +47,14 @@ Motor por **classes de evidência** (etapa 1 do antialarmismo, [docs/06](../docs
 | **1** | `ATENCAO` | `true` | `previsao` ou `observacao` |
 | **0** | `NORMAL` | `false` | `null` |
 
-- **Ocorrências fora das vias da cena** continuam em `flooding.pointsInZone` (aba técnica), mas **não elevam** a cena nem entram no texto. Em `/v1/alerts/by-coordinates` não há vias da cena, então nenhuma ocorrência eleva (limitação até a vizinhança por distância, B-19).
+- **Ocorrências fora das vias da cena** continuam em `flooding.pointsInZone` (aba técnica), mas **não elevam** a cena nem entram no texto.
+- **Um motor, várias saídas (PR 4D, B-45):** Player, `by-coordinates`, regiões e feeds passam pelo mesmo `decideSceneLevel`, com as ocorrências já localizadas (`flooding.locatedPoints`):
+  - **`by-coordinates`:** a coordenada a até 30 m de um ponto preparado (o mesmo casamento do peso histórico) usa os trechos, os bairros e o histórico dele, com o mesmo nível e a mesma origem da cena do Player. Sem ponto preparado, só modelo e observação local (`coverage.prepared: false`), sem preparar nada no request (sem Overpass);
+  - **regiões (descontinuadas, DEC-25):** a ocorrência no bairro da região é **aproximada**, com teto `ATENCAO` (DEC-11 revista), sem filtro de zona. **As regiões não passam mais de `ATENCAO` por ocorrência**: não há trecho, então nada chega a `ALERTA` ou `CRITICO` por alagamento. Modelo + observação local ainda levam a `ALERTA`.
+- **Cobertura (`coverage`, PR 4D):** em toda decisão, `{ prepared, pilotHistory, stationWithinRadius }`:
+  - `prepared`: há trechos preparados na avaliação (ponto salvo, clique preparado ou coordenada a até 30 m de um ponto preparado);
+  - `pilotHistory`: algum trecho da área tem dia com alagamento em 5 anos na base histórica (fora da área do piloto, `false`, e o provável nunca acontece);
+  - `stationWithinRadius`: há estação CGE a até 4 km (sem ela, nunca há provável nem observação local, e a cena só chega a `ALERTA` por ocorrência confirmada).
 - **Estabilidade por evidência (B-06 v1, em memória):** em tempo real, a previsão só vale depois de **10 min** sustentada e se mantém por **30 min** após cair (histerese), por célula de previsão; o INMET só tem a histerese. Logo após reiniciar o backend, a previsão leva até 10 min para elevar a cena. Consultas históricas por HTTP não usam estabilidade.
 - **Textos (B-04):** escala de horas ("nas próximas horas"); `ATENCAO` por previsão ou chuva fala só em chuva; só ocorrência cita alagamento e as vias.
 - **ATENÇÃO por ocorrência (PR 4B, docs/11 §4):** lida do `sceneDriver`, nunca com o texto de previsão:
@@ -89,7 +96,9 @@ Retorna a saúde em tempo real, número de chaves em cache, última latência e 
 
 ### Regiões Monitoradas
 
-#### `GET /v1/regions`
+#### `GET /v1/regions` — descontinuado (DEC-25)
+> **Descontinuado no PR 4D (DEC-25):** as 12 regiões deixam de ser produto. O foco é a via alvo e as vizinhas de cada ponto da campanha. A rota continua respondendo e sai num PR de limpeza depois da etapa 4.
+
 Lista o catálogo inicial de 12 regiões monitoradas na Capital de São Paulo (`IBGE 3550308`).
 
 - **Query params opcionais:**
@@ -107,13 +116,22 @@ Lista o catálogo inicial de 12 regiões monitoradas na Capital de São Paulo (`
   - `cgeDate`: formato legado `DD/MM/AAAA` para consulta histórica do CGE-SP (mutuamente exclusivo com `date` — informar ambos retorna `400`).
 - **Simulação artificial (`ENABLE_SIMULATION_PARAMS=true`):**
   - `simulate`: força nível de resposta (`normal` | `attention` | `alert` | `critical`) marcando `simulated: true`. Quando `ENABLE_SIMULATION_PARAMS=false`, apenas `simulate` retorna `400 Bad Request`.
+  - **Simulação por trecho (PR 4D, B-45):** `simulate` também aceita `probable-target`, `probable-neighbor`, `confirmed-impassable-target` e `confirmed-neighbor-outside-radius`. Em vez do atalho de preset, injeta um estado num **trecho real** da cena, que passa pelo mesmo `decideSceneLevel`, pela mesma mancha e pelos mesmos textos. As ocorrências e os prováveis reais do momento ficam de fora, e a simulação não alimenta a estabilidade real. O primeiro item de `reasons` diz o trecho escolhido ("Simulação por trecho (modo): via, a N m").
+    - `probable-target` / `probable-neighbor`: provável (`ALERTA`, "CHUVA INTENSA AGORA") num trecho **crônico** da via alvo ou de uma vizinha a até 300 m, como o provável real (B-23);
+    - `confirmed-impassable-target`: intransitável no trecho da via alvo a até 300 m (`CRITICO`, mancha `riskIntensity = 1`);
+    - `confirmed-neighbor-outside-radius`: intransitável numa vizinha visível fora do raio (`ATENCAO`, "ALAGAMENTO A X KM").
+    - Vale no Player (`/v1/player/scene`), no clique preparado e em `by-coordinates` a até 30 m de um ponto preparado. **Região, coordenada sem ponto preparado ou cena sem trecho que sirva** (ex.: provável sem trecho crônico) retornam `400 Bad Request`.
 
-#### `GET /v1/alerts/regions`
+#### `GET /v1/alerts/regions` — descontinuado (DEC-25)
+> **Descontinuado no PR 4D (DEC-25):** continua respondendo, pelo mesmo motor da cena (ocorrência no bairro com teto `ATENCAO`), e sai no PR de limpeza depois da etapa 4.
+
 Retorna o panorama consolidado de todas as regiões monitoradas, ordenado por `severityLevel` descendente, `riskScore` descendente e `location.id` ascendente.
 
 - **Query params opcionais:** `zone`, `ibgeCode`, `date`, `time`, `cgeDate`, `simulate`.
 
-#### `GET /v1/alerts/regions/:regionId`
+#### `GET /v1/alerts/regions/:regionId` — descontinuado (DEC-25)
+> **Descontinuado no PR 4D (DEC-25):** como o panorama acima.
+
 Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-oeste-butanta`, `zona-leste-itaquera`). Retorna `404` se a região não existir.
 
 - **Query params opcionais:** `date`, `time`, `cgeDate`, `simulate`.
@@ -253,8 +271,13 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
   - `flooding.probableSegments`: trechos prováveis do momento, cada um com `segmentId`, `streetName`, `distanceMeters`, `withinRadius` (a até 300 m, os únicos que elevam), `onTarget`, `floodDays5y` e `stationId`. Vazio no replay, nas regiões, em `by-coordinates` e com a rotina de evidências desligada.
   - `flooding.stationObservation`: observação local da rotina de evidências (estação até 4 km; `intensityMmPerHour` da janela de ~15 min, `effectiveMmPerHour` com decaimento, `quarantined`, `stableLevel`, `readAt`). É `null` sem estação no raio, sem leitura recente, com a rotina desligada ou em modo histórico. `stationRainfall` continua sendo a leitura bruta.
 
+- **Campos da etapa 4 (aditivos, PR 4D):**
+  - `coverage`: `{ prepared, pilotHistory, stationWithinRadius }`, a cobertura das evidências da decisão (acima, em "Motor de Classificação de Risco"). Também em `decision.coverage` da cena;
+  - `flooding.probableSegments` também sai em `by-coordinates` a até 30 m de um ponto preparado e na simulação por trecho; nas regiões continua vazio.
+
 #### `GET /v1/alerts/by-coordinates?lat=&lon=`
 Decisão hiperlocal para qualquer coordenada (`lat` entre `-90` e `90`, `lon` entre `-180` e `180`):
+- **Perto de um ponto preparado (PR 4D):** a até 30 m de um ponto preparado, a decisão usa os trechos, os bairros e o histórico dele, igual à cena do Player do ponto. Mais longe, só modelo e observação local (`coverage.prepared: false`).
 - **Dentro da Capital SP** (raio de 12 km de uma das 28 estações do CGE-SP, ex.: Vila Leopoldina `-23.5317, -46.7294`): resolve automaticamente para a estação física e zona mais próximas (`Lapa 1000848` / `Zona Oeste`) e consulta o CGE-SP.
 - **Demais municípios** (ex.: Campinas `-22.9099, -47.0626`): opera em modo multi-município combinando Open-Meteo e INMET (interseção *point-in-polygon* GeoJSON), marcando `sources.floodingMonitor.status = "skipped"`.
 
@@ -264,10 +287,14 @@ Decisão hiperlocal para qualquer coordenada (`lat` entre `-90` e `90`, `lon` en
 
 > **Proteção para Players DOOH:** os endpoints `/feed.xml` rejeitam `date` e `time` com **`400 Bad Request`** para evitar que replays históricos sejam exibidos em telas de rua como alertas em tempo real.
 
-#### `GET /v1/alerts/feed.xml`
+#### `GET /v1/alerts/feed.xml` — descontinuado (DEC-25)
+> **Descontinuado no PR 4D (DEC-25):** o feed consolidado passa a ser o dos pontos da campanha (ligado à DEC-02 e à DEC-08), no PR de limpeza depois da etapa 4.
+
 Feed RSS 2.0 consolidado de todas as regiões monitoradas (aceita `zone`, `ibgeCode`, `cgeDate`, `simulate`).
 
-#### `GET /v1/alerts/regions/:regionId/feed.xml`
+#### `GET /v1/alerts/regions/:regionId/feed.xml` — descontinuado (DEC-25)
+> **Descontinuado no PR 4D (DEC-25):** sai com as demais rotas de região.
+
 Feed RSS 2.0 individual para consumo direto por um player DOOH associado à região (aceita `cgeDate`, `simulate`).
 
 #### `GET /v1/alerts/by-coordinates/feed.xml?lat=&lon=`
