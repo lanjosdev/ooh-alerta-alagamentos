@@ -79,7 +79,7 @@ function makeDecision(overrides: Partial<OohAlertDecision>): OohAlertDecision {
       stationRainfall: null,
       stationObservation: null,
     },
-    coverage: { prepared: false, pilotHistory: false, stationWithinRadius: true },
+    coverage: { prepared: false, pilotHistory: false, stationWithinRadius: true, cemadenWithinRadius: false },
     sources: {
       forecast: okStatus('open-meteo'),
       officialAlerts: okStatus('inmet'),

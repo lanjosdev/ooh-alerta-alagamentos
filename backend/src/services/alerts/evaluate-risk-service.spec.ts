@@ -87,6 +87,7 @@ function makeObservation(overrides: Partial<StationObservation> = {}): StationOb
   return {
     stationId: '1000842',
     stationName: 'Butantã',
+    network: 'cge',
     distanceMeters: 1800,
     intensityMmPerHour: 24,
     effectiveMmPerHour: 24,
