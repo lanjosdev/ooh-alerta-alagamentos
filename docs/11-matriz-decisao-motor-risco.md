@@ -200,6 +200,11 @@ Consequência: dois pontos vizinhos que mostram o mesmo trecho desenham esse tre
 - **Coletor da temporada (B-43):** guarda os dados brutos (leituras das estações, página de alagamentos do CGE, cópias do SIGRC). É urgente e independe do desenho do motor.
 - **Rotina de evidências da cidade (B-47):** dentro do backend, lê a cada ciclo as estações (base da intensidade recente, já que o `recentDeltaMm` só existe com leituras anteriores da mesma estação), as ocorrências e as previsões, aplica a quarentena de leituras implausíveis e guarda o estado estável de cada evidência (B-06).
 - O monitoramento por ponto (B-39) só **consome** esse resultado, para a **linha do tempo** e o **relatório de campanha**.
+- **Entregue no PR 4E (07/12/2026, B-47, B-06 e B-48):**
+  - **Estado gravado:** a cada ciclo, o estado das estações e a estabilidade de cada evidência vão para o armazenamento numa transação (migração v10), e o ciclo fica registrado.
+  - **Retomada conservadora:** no reinício, o estado volta só se tiver até 1 ciclo (5 min). Mais velho, é descartado e as evidências precisam ser confirmadas de novo (a previsão leva de novo até 10 min). A lacuna entre o último ciclo e o reinício fica registrada (`gap_minutes`).
+  - **CEMADEN na observação local:** os postos do CEMADEN entram como estações, lidos do que o coletor gravou (sem nova chamada ao CEMADEN). Medição ausente vale como sem chuva, porque o posto só manda a cada 10 min quando chove. A observação local passa a ser a da estação mais próxima com leitura recente das duas redes, e a cobertura mostra `cemadenWithinRadius`.
+  - Métricas dos cenários idênticas (o replay não usa a rotina).
 
 ---
 
