@@ -36,7 +36,8 @@ Motor por **classes de evidência** (etapa 1 do antialarmismo, [docs/06](../docs
 | :--- | :--- | :--- |
 | **Modelo** | Previsão com chance nas próximas 2h ≥ `60%` e pico ≥ `5 mm/h`, **ou** aviso INMET **vigente** (`inicio`–`fim`), **de chuva** e `severityRank >= 2` | Sozinho, no máximo `ATENCAO`. Previsão + INMET contam como **um** modelo. "Perigo Potencial" (rank 1) só reforça o texto |
 | **Observação local** | Intensidade recente **estável** da estação CGE mais próxima **dentro de 4 km** (`flooding.stationObservation`), com efetiva ≥ `15 mm/h` e fora de quarentena. Só em tempo real (rotina de evidências) | Sozinha, `ATENCAO`; **com o modelo, `ALERTA`** |
-| **Ocorrência próxima** | Alagamento ativo do CGE na **mesma zona** cuja via casa com uma via da cena (alvo, vizinhas, apelidos) ou, nos feeds de região, cujo bairro casa com a região (`flooding.nearbyPoints`) | Transitável: `ALERTA`; intransitável: `CRITICO` |
+| **Ocorrência próxima** | **Cena** (Player e lista de pontos, desde o PR 4A): alagamento ativo do CGE **localizado no trecho** da cena a até **300 m** do ponto (localizador v3, B-18/B-19), sem usar a zona do CGE como filtro (`flooding.nearbyPoints`). **Regiões:** bairro da região na mesma zona, até o B-45 | Transitável: `ALERTA`; intransitável: `CRITICO` |
+| **Ocorrência que só garante ATENÇÃO** | Na cena: no trecho **fora do raio e visível no quadro**, ou **aproximada** (sem posição) no bairro do ponto ou num limítrofe (DEC-11, `location.effect = 'atencao'`) | No mínimo e no máximo `ATENCAO`, origem `confirmado` |
 | **Estática** | Peso histórico **calculado** (`location.historicalRiskWeight`, B-17): o do ponto preparado a até 30 m da coordenada, senão o da região mais próxima, senão a base de `0.75`. Vai de `0.75` (sem registro, C11) a `1`, pelos dias com alagamento em 5 anos ([docs/11 §8.1](../docs/11-matriz-decisao-motor-risco.md)) | Só no `riskScore`, nunca no nível |
 
 | Nível | `severityLabel` | `triggerOverride` | `evidenceOrigin` |
@@ -179,6 +180,7 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
         "passableInZoneCount": 0,
         "pointsInZone": [],
         "nearbyPoints": [],
+        "locatedPoints": [],
         "nearbyActiveCount": 0,
         "nearbyImpassableCount": 0,
         "stationRainfall": {
@@ -214,7 +216,14 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
 - **Campos da etapa 1 (aditivos):**
   - `evidenceOrigin`: evidência mais forte que sustenta o nível (`previsao`, `observacao`, `confirmado` ou `null`).
   - `officialAlerts[].inEffect` / `rainRelated` / `countsForRisk`: vigência no momento da avaliação, pertinência a chuva e se o aviso entra no motor.
-  - `flooding.nearbyPoints`, `nearbyActiveCount`, `nearbyImpassableCount`: ocorrências próximas (as únicas que elevam). Os campos `*InZone` seguem para a aba técnica.
+  - `flooding.nearbyPoints`, `nearbyActiveCount`, `nearbyImpassableCount`: ocorrências que **elevam** a cena (na cena, as localizadas no trecho a até 300 m). Os campos `*InZone` seguem para a aba técnica.
+- **Campo da etapa 4 (aditivo, PR 4A):** `flooding.locatedPoints` lista as ocorrências do dia localizadas na área da cena (no trecho ou aproximadas), cada uma com `location`:
+  - `quality`: `trecho` ou `aproximada` (as `fora_do_piloto` ficam de fora, só em `pointsInZone`);
+  - `distanceMeters`: do ponto à posição no trecho; `null` sem posição;
+  - `segmentIds`: trecho da ocorrência (o único que recebe mancha); vazio sem posição;
+  - `ceiling` (`0`–`3`) e `effect` (`eleva`, `atencao` ou `tecnica`), pelo teto por localização da DEC-11 ([docs/11 §2.2](../docs/11-matriz-decisao-motor-risco.md)).
+
+  Vazio nas regiões e em `by-coordinates` (sem cena). Inclui ocorrências inativas do dia (só as ativas contam no nível).
   - `flooding.stationObservation`: observação local da rotina de evidências (estação até 4 km; `intensityMmPerHour` da janela de ~15 min, `effectiveMmPerHour` com decaimento, `quarantined`, `stableLevel`, `readAt`). É `null` sem estação no raio, sem leitura recente, com a rotina desligada ou em modo histórico. `stationRainfall` continua sendo a leitura bruta.
 
 #### `GET /v1/alerts/by-coordinates?lat=&lon=`
@@ -299,7 +308,8 @@ Executa busca textual de endereços e avenidas restrita ao Estado de São Paulo 
 #### `GET /v1/player/scene`
 Orquestra a cena completa pronta para o Player Criativo DOOH (`PlayerSceneData`): decisão de risco (`decision`, contendo `decision.temporal` como fonte única), textos editoriais PT-BR (`editorial`), câmera com `bounds`, `FeatureCollection` GeoJSON dos trechos viários com `riskIntensity` (`0..1`) e status detalhado das 5 fontes.
 
-- **Mancha de água só com evidência local (B-07, DEC-12):** `riskIntensity > 0` só em via com `matchedCge: true`, ou seja, casada com uma **ocorrência próxima** ativa (`decision.flooding.nearbyPoints`). Corredor principal e trechos em mancha GeoSampa sem ocorrência ficam com `riskIntensity: 0`; `inGeoSampaZone` continua no payload para o contorno ou hachura do risco (B-27). As vias da cena (curadas ou OSM, mais os apelidos do ponto) definem quais ocorrências são próximas. A mesma tabela global de apelidos (B-09) que amplia os nomes da cena vale para cada via no `matchedCge`, para que toda ocorrência que eleva a cena acenda a via que ela casou; os `aliases` do ponto curado continuam valendo só para a via alvo (`isPrimaryCorridor`).
+- **Mancha de água só no trecho da ocorrência (B-07, B-18, PR 4A):** `riskIntensity > 0` e `matchedCge: true` só no trecho (`segmentId`) onde uma ocorrência **ativa** foi localizada (`decision.flooding.locatedPoints[].location.segmentIds`), dentro ou fora do raio; o trecho entra no payload mesmo fora do quadro. Aproximadas e vias sem `segmentId` (consulta rápida do clique) não têm mancha. Corredor principal e trechos em mancha GeoSampa sem ocorrência ficam com `riskIntensity: 0`.
+- **Força da mancha pelo grau, não pela cena (docs/11 §4.1):** `riskIntensity` é fixo pelo grau da ocorrência: `0.7` transitável, `1` intransitável (intransitável prevalece no mesmo trecho). A mesma ocorrência tem o mesmo valor em ATENÇÃO, ALERTA ou CRÍTICO. O frontend ainda aplica o nível da cena no desenho até o B-27.
 
 - **Trechos e parte fixa (etapa 2, B-12, B-21, B-22, B-32):** catálogo e clique livre passam pelo mesmo serviço de preparação.
   - Cada item de `roads.features` é um **trecho** de até 250 m com `segmentId`, `role` (`alvo`/`vizinho`), `distanceMeters` (do ponto até a linha), `inFrame` e `susceptibility` (`null` fora de mancha; senão `grade` `alto`/`moderado`, `returnPeriods`, `maxDepthMeters` e `lowStretches`, o recorte do trecho baixo). `inGeoSampaZone` = `susceptibility !== null`. Os campos novos são opcionais no schema (retrocompatível).
