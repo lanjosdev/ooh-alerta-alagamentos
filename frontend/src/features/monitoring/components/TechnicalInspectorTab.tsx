@@ -8,6 +8,7 @@ import {
   Info,
   ListChecks,
   Map as MapIcon,
+  ShieldCheck,
 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -146,6 +147,40 @@ export function TechnicalInspectorTab({
           )}
         </CardContent>
       </Card>
+
+      {decision.coverage ? (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>Cobertura das Evidências</span>
+            </CardTitle>
+            <CardDescription>
+              O que o motor tinha para decidir este local
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-1.5 text-xs" aria-label="Cobertura das evidências">
+              {[
+                { label: 'Trechos preparados', value: decision.coverage.prepared },
+                { label: 'Histórico do piloto', value: decision.coverage.pilotHistory },
+                {
+                  label: 'Estação CGE a até 4 km',
+                  value: decision.coverage.stationWithinRadius,
+                },
+              ].map(({ label, value }) => (
+                <li
+                  key={label}
+                  className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-2.5 py-2"
+                >
+                  <span className="text-foreground">{label}</span>
+                  <Badge variant={value ? 'default' : 'outline'}>{value ? 'Sim' : 'Não'}</Badge>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader className="pb-3">

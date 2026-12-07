@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { getValidatedEnv } from '@/env'
@@ -117,5 +117,36 @@ describe('TechnicalInspectorTab — cena preparada (etapa 2)', () => {
     await user.click(screen.getByRole('tab', { name: /GeoJSON \(Cena DOOH\)/i }))
     expect(screen.getByText(/Trechos em mancha GeoSampa: 2/i)).toBeInTheDocument()
     expect(screen.getByText(/Trechos avaliados: 2436/i)).toBeInTheDocument()
+  })
+
+  it('renders the evidence coverage card only when the decision carries coverage', () => {
+    const { unmount } = renderWithQuery(
+      <TechnicalInspectorTab
+        decision={mockRegionButanta}
+        target={{ kind: 'region', regionId: 'zona-oeste-butanta' }}
+        scenario={{}}
+      />,
+    )
+    expect(screen.queryByText('Cobertura das Evidências')).not.toBeInTheDocument()
+    unmount()
+
+    renderWithQuery(
+      <TechnicalInspectorTab
+        decision={{
+          ...mockRegionButanta,
+          coverage: { prepared: true, pilotHistory: false, stationWithinRadius: true },
+        }}
+        target={{ kind: 'region', regionId: 'zona-oeste-butanta' }}
+        scenario={{}}
+      />,
+    )
+
+    const list = screen.getByRole('list', { name: 'Cobertura das evidências' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Trechos preparadosSim',
+      'Histórico do pilotoNão',
+      'Estação CGE a até 4 kmSim',
+    ])
   })
 })
