@@ -3,8 +3,8 @@ import { CgeSpPagesClient } from '../providers/cge-sp/cge-sp-pages.js'
 import { GeoSampaOccurrenceProvider } from '../providers/geosampa/geosampa-occurrence-provider.js'
 import { InmetAlertsProvider } from '../providers/inmet/inmet-alerts-provider.js'
 import { OpenMeteoForecastProvider } from '../providers/open-meteo/open-meteo-forecast-provider.js'
+import type { ForecastProvider } from '../providers/forecast-provider.js'
 import type { CollectorSource } from '../repositories/collector-run-repository.js'
-import { InMemoryOohAssetRepository } from '../repositories/in-memory/in-memory-ooh-asset-repository.js'
 import type { StorageRepositories } from '../repositories/sqlite/sqlite-repositories.js'
 import { AggregateFloodHistoryService } from '../services/history/aggregate-flood-history-service.js'
 import { LocateHistoricalOccurrencesService } from '../services/history/locate-historical-occurrences-service.js'
@@ -17,9 +17,15 @@ import { CollectIssuedForecastsService } from './collect-issued-forecasts.js'
 import { CollectSigrcOccurrencesService } from './collect-sigrc-occurrences.js'
 import type { CollectorTask } from './collector-task.js'
 
+export interface SeasonCollectorOverrides {
+  /** Só para testes: substitui o Open-Meteo da previsão emitida. */
+  forecastProvider?: Pick<ForecastProvider, 'getHourlyForecast'>
+}
+
 /** Monta as tarefas do coletor da temporada com os provedores reais. */
 export function createSeasonCollectorTasks(
   repositories: StorageRepositories,
+  overrides: SeasonCollectorOverrides = {},
 ): Record<CollectorSource, CollectorTask> {
   const cgePages = new CgeSpPagesClient()
   // Localiza as ocorrências dos dias recém-coletados nas áreas dos pontos salvos (B-14).
@@ -55,9 +61,10 @@ export function createSeasonCollectorTasks(
       provider: new InmetAlertsProvider(),
       repository: repositories.inmetAlerts,
     }),
+    // B-53: todos os pontos salvos não arquivados (curados e da tela), não só o catálogo curado.
     'issued-forecasts': new CollectIssuedForecastsService({
-      forecastProvider: new OpenMeteoForecastProvider(),
-      assetRepository: new InMemoryOohAssetRepository(),
+      forecastProvider: overrides.forecastProvider ?? new OpenMeteoForecastProvider(),
+      assetRepository: repositories.oohAssets,
       repository: repositories.issuedForecasts,
     }),
     'cemaden-stations': new CollectCemadenStationsService({

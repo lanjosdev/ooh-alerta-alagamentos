@@ -14,7 +14,8 @@ export interface CollectIssuedForecastsDependencies {
 }
 
 /**
- * Previsão como foi emitida, de hora em hora, para os pontos curados. O replay usa a série
+ * Previsão como foi emitida, de hora em hora, para todos os pontos salvos não arquivados (curados e
+ * da tela; B-53), que entram ou saem no ciclo seguinte ao cadastro ou ao arquivamento. O replay usa a série
  * histórica "colada", que não mostra o que o modelo previa horas antes; esta coleta permite
  * medir a antecedência real na calibração (B-42).
  */
