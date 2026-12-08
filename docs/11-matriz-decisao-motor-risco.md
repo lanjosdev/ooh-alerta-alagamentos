@@ -395,7 +395,7 @@ O que explica a mudança:
 
 | Tema | Pergunta |
 | :--- | :--- |
-| Limiares | Intensidade recente (mm em N min) que define "chuva intensa" por estação; limiar do modelo para "chuva forte". **Caminho de calibração da chuva que define o provável: a V-11** (janelas de 15 a 120 min antes de cada ocorrência, chuva antecedente e pontos de rio, com as leituras do coletor; o cadastro no CEMADEN, DEC-24, daria 5 anos) |
+| Limiares | Intensidade recente (mm em N min) que define "chuva intensa" por estação; limiar do modelo para "chuva forte". **Caminho de calibração da chuva que define o provável: a V-11** (janelas de 15 a 120 min antes de cada ocorrência, chuva antecedente e pontos de rio, com as leituras do coletor; o cadastro no CEMADEN, DEC-24, daria 5 anos). **Desde 08/12/2026:** fontes abertas para os 5 anos já registrados (INMET horário, planilhas diárias do CGE, Open-Meteo histórico, IMERG) e o B-54, que guarda a chuva antes de cada alagamento histórico e leva o limiar por ponto ao motor. Hoje o limiar é único para todos os trechos |
 | Validades | Prazo de expiração do provável e prazo máximo do confirmado sem encerramento. **Provisório (03/12/2026):** provável 30 min após a intensidade cair abaixo de 15 mm/h; confirmado com prazo máximo de 6 h e rebaixamento de um nível após 2 h com a estação sem chuva (< 1 mm/h) há 60 min |
 | Bairros limítrofes | Mínimo de ocorrências no trecho para um bairro do CGE contar como limítrofe. **Provisório: 3 em 5 anos** (etapa 4, seção 2.2) |
 | Raio máximo da estação | Distância máxima entre estação e trecho para a observação valer como local |
