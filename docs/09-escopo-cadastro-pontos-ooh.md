@@ -151,6 +151,7 @@ Clicar ou buscar um endereço, conferir o Preview, ajustar a via alvo se precisa
   - **Lacunas e retomada:** sem execução por mais de 2 intervalos, o período é lacuna e não é creditado a nenhum nível; na volta, cada ponto grava o estado de novo (`retomada`). Um reinício a até 2 intervalos continua do último estado gravado, sem regravar.
   - **Consulta:** `GET /v1/player/points/:id/timeline?from=&to=` (padrão: últimas 24 h; máximo 31 dias) devolve o estado no início da janela, as mudanças, as lacunas e os resumos ([`backend/API.md`](../backend/API.md)). O ponto arquivado continua consultável.
   - **Substitui o aquecimento:** a lista de pontos deixou de ser avaliada a cada ciclo só para aquecer o cache; o monitoramento já avalia os pontos.
+- **Replay do motor (B-52, registrado em 08/12/2026):** a linha do tempo só tem o que a rotina gravou ao vivo. Para rever um dia passado como se fosse ao vivo, o motor roda com relógio simulado sobre o que o coletor gravou (**fiel**, desde 30/11/2026) ou sobre o CGE do dia e a série histórica do Open-Meteo (**aproximado**, antes disso, sem provável). Vale para pontos salvos e coordenada de clique, sem gravar no banco real. Divisão em PRs e estimativa no [docs/10](./10-roadmap-e-backlog.md); a previsão emitida para todos os pontos salvos (B-53) melhora a fidelidade dos pontos fora dos 7 curados.
 
 ### 5.6 Implicações da campanha de até 4 meses
 
