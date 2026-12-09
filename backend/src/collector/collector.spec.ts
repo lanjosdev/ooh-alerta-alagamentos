@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RegionForecast } from '../providers/forecast-provider.js'
 import type { OfficialAlertsProvider } from '../providers/official-alerts-provider.js'
 import { InMemoryOohAssetRepository } from '../repositories/in-memory/in-memory-ooh-asset-repository.js'
+import { SqliteOohAssetRepository } from '../repositories/sqlite/sqlite-ooh-asset-repository.js'
 import { createSqliteRepositories, type StorageRepositories } from '../repositories/sqlite/sqlite-repositories.js'
 import { openStorageDatabase } from '../storage/sqlite-database.js'
 import {
@@ -20,6 +21,7 @@ import { CollectInmetAlertsService } from './collect-inmet-alerts.js'
 import { CollectIssuedForecastsService } from './collect-issued-forecasts.js'
 import { CollectSigrcOccurrencesService } from './collect-sigrc-occurrences.js'
 import { nextAlignedRun, runCollectorTask, type CollectorTask } from './collector-task.js'
+import { createSeasonCollectorTasks } from './create-season-collector.js'
 
 const cgeFixturesDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -266,6 +268,31 @@ describe('CollectIssuedForecastsService', () => {
     const stored = await repos.issuedForecasts.listForecasts()
     expect(stored).toHaveLength(6)
     expect(stored[0].issuedAt).toBe('2026-12-01T15:00:00.000Z')
+  })
+
+  it('no coletor da temporada, cobre todo ponto salvo e deixa de fora o arquivado (B-53)', async () => {
+    const points = new SqliteOohAssetRepository(db, () => new Date('2026-12-01T12:00:00.000Z'))
+    const base = await points.findById('marginal-pinheiros')
+    if (!base) {
+      throw new Error('ponto semeado ausente')
+    }
+    await points.createDraft({
+      asset: { ...base, id: 'ponto-da-tela-b53', name: 'Ponto da tela' },
+      origin: 'tela',
+      campaign: null,
+      method: 'teste',
+    })
+    await points.archive('av-radial-leste')
+    const tasks = createSeasonCollectorTasks(repos, {
+      forecastProvider: { getHourlyForecast: async () => forecast },
+    })
+
+    const result = await tasks['issued-forecasts'].execute(new Date('2026-12-01T15:00:42.000Z'))
+
+    const assetIds = (await repos.issuedForecasts.listForecasts()).map((entry) => entry.assetId)
+    expect(result.itemsCount).toBe(7)
+    expect(assetIds).toContain('ponto-da-tela-b53')
+    expect(assetIds).not.toContain('av-radial-leste')
   })
 })
 

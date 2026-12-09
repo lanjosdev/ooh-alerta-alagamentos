@@ -41,7 +41,7 @@ Deixe a janela aberta (pode ficar minimizada). O coletor faz uma passada imediat
 | Estações do CGE | 5 min |
 | Pluviômetros do CEMADEN (79 na capital) | 10 min |
 | Avisos INMET | 15 min |
-| Previsão emitida | 60 min |
+| Previsão emitida (todos os pontos salvos não arquivados, B-53) | 60 min |
 | Ocorrências da Defesa Civil | 6 h |
 | Histórico do CGE (D-1 e dias recentes sem cópia final, B-13) | 6 h |
 
