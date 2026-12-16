@@ -1,48 +1,48 @@
 import type { StyleSpecification } from 'maplibre-gl'
 import type { CSSProperties } from 'react'
 import { sanitizeAccentHex } from '@/features/player/utils/playerUrlState'
-import type { SeverityLevel } from '@/types/alerts'
 
 export const EXPLORER_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
 
 export type RgbaColor = [number, number, number, number]
 
-export const FLOOD_COLOR_OUTER_GLOW: RgbaColor = [14, 116, 244, 72]
-export const FLOOD_COLOR_MID_BODY: RgbaColor = [37, 99, 235, 168]
-export const FLOOD_COLOR_CORE_CYAN: RgbaColor = [125, 232, 255, 238]
+/**
+ * Desenho por trecho (B-27, DEC-15): dois eixos, sem animação e sem depender do nível da cena.
+ * - Azul (risco e provável) graduado em 3 degraus de opacidade, largura e tom, só no trecho baixo
+ *   (`lowStretches`; sem recorte, o trecho inteiro, de até 250 m).
+ * - Vermelho só no confirmado, mais largo que o azul; o intransitável mais largo ainda, com bloqueio.
+ * Valores iniciais, a validar em quadro real (DEC-13). Se o degrau 1 sumir na tela, subir o piso
+ * `BLUE_OPACITY_FLOOR` (30–35%) e o degrau 2 junto (60–65%).
+ */
+export const BLUE_OPACITY_FLOOR = 0.25
 
-export interface SeverityVisualProfile {
-  widthMultiplier: number
-  glowOpacity: number
-  flowSpeed: number
-  pulseStrength: number
+export const BLUE_STEP_COLORS: Readonly<Record<1 | 2 | 3, RgbaColor>> = {
+  1: [59, 130, 246, Math.round(255 * BLUE_OPACITY_FLOOR)],
+  2: [37, 99, 235, Math.round(255 * 0.58)],
+  3: [29, 78, 216, Math.round(255 * 0.96)],
 }
 
-export const SEVERITY_VISUAL_PROFILES: Readonly<Record<SeverityLevel, SeverityVisualProfile>> = {
-  0: {
-    widthMultiplier: 0,
-    glowOpacity: 0,
-    flowSpeed: 0,
-    pulseStrength: 0,
-  },
-  1: {
-    widthMultiplier: 0.78,
-    glowOpacity: 0.68,
-    flowSpeed: 1.15,
-    pulseStrength: 0.22,
-  },
-  2: {
-    widthMultiplier: 1.05,
-    glowOpacity: 0.86,
-    flowSpeed: 1.85,
-    pulseStrength: 0.34,
-  },
-  3: {
-    widthMultiplier: 1.38,
-    glowOpacity: 1.0,
-    flowSpeed: 2.6,
-    pulseStrength: 0.45,
-  },
+export const BLUE_STEP_WIDTH_METERS: Readonly<Record<1 | 2 | 3, number>> = {
+  1: 10,
+  2: 12,
+  3: 14,
+}
+
+export const BLUE_MIN_WIDTH_PIXELS = 3
+
+export const RED_CONFIRMED_COLOR: RgbaColor = [220, 38, 38, 240]
+/** Contorno claro do vermelho, para separar do azul e do traço cinza das vias. */
+export const RED_CASING_COLOR: RgbaColor = [255, 255, 255, 230]
+export const RED_CASING_EXTRA_METERS = 6
+
+export const RED_WIDTH_METERS: Readonly<Record<'transitavel' | 'intransitavel', number>> = {
+  transitavel: 18,
+  intransitavel: 24,
+}
+
+export const RED_MIN_WIDTH_PIXELS: Readonly<Record<'transitavel' | 'intransitavel', number>> = {
+  transitavel: 5,
+  intransitavel: 7,
 }
 
 export const PLAYER_ACCENT_PRESETS: ReadonlyArray<{ label: string; hex: string }> = [
