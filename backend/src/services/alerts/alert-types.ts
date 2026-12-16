@@ -15,6 +15,9 @@ export type SegmentSimulationMode =
   | 'probable-neighbor'
   | 'confirmed-impassable-target'
   | 'confirmed-neighbor-outside-radius'
+  | 'confirmed-passable-target'
+  | 'confirmed-impassable-neighbor'
+  | 'probable-target-with-outside-occurrence'
 export type SimulationMode = PresetSimulationMode | SegmentSimulationMode
 export type TemporalMode = 'realtime' | 'historical' | 'simulated'
 
@@ -71,6 +74,34 @@ export interface SceneDriver {
   startedAt: string | null
   /** Grau da ocorrência citada; null fora dos tipos de ocorrência. */
   passable: boolean | null
+  /**
+   * A via citada é a via alvo (B-25): ocorrência num trecho da via alvo (ou aproximada com o nome
+   * dela) ou provável num trecho dela. Permite o "nesta via" sem citar o nome (DEC-14 revista).
+   * `false` nos motivos sem via citada.
+   */
+  onTarget: boolean
+  /**
+   * A posição citada está a até o raio de proximidade (B-25). Com o `kind`
+   * `ocorrencia_fora_do_raio`, `true` indica uma ocorrência no raio que perdeu força pela validade
+   * (B-44), e não uma ocorrência distante. `null` sem posição (aproximada ou motivo sem via).
+   */
+  withinRadius: boolean | null
+}
+
+/**
+ * Ocorrência no trecho, visível, que só garante ATENÇÃO (fora do raio ou com validade reduzida),
+ * escolhida pelo mesmo critério da via citada (DEC-14). Sai mesmo quando a chuva decide o nível, para
+ * que o título não esconda uma mancha vermelha no mapa (etapa 5, divergência 11 do plano). Não muda o
+ * nível, a origem nem o `sceneDriver`.
+ */
+export interface VisibleOccurrence {
+  streetName: string
+  otherStreetsCount: number
+  distanceMeters: number | null
+  startedAt: string | null
+  passable: boolean
+  onTarget: boolean
+  withinRadius: boolean | null
 }
 
 /** Sinais de chuva já estabilizados que entraram na decisão (usados pelo estado dos trechos). */
@@ -106,6 +137,17 @@ export interface LiveOccurrenceLocation {
    * teto ATENÇÃO); `rebaixado` (mais de 2 h e estação sem chuva há 60 min, um nível abaixo).
    */
   validity: OccurrenceValidity
+  /**
+   * Na hora de localizar, a posição está a até o raio de proximidade (B-25). Não muda com a validade:
+   * a ocorrência rebaixada no raio continua `true`. `null` sem posição.
+   */
+  withinRadius: boolean | null
+  /** O trecho está no quadro fixo ou no corredor alvo; `null` sem posição. */
+  visible: boolean | null
+  /** Posição no trecho `[lon, lat]`; `null` sem posição. */
+  position: [number, number] | null
+  /** Rumo do local até a posição (graus a partir do norte); `null` sem posição. */
+  bearingDegrees: number | null
 }
 
 export type OccurrenceValidity = 'vigente' | 'prazo_esgotado' | 'rebaixado'
@@ -183,6 +225,8 @@ export interface RiskEvaluation {
   /** Evidência mais forte que sustenta o nível (confirmado → observação → previsão); null em NORMAL. */
   evidenceOrigin: EvidenceOrigin | null
   sceneDriver: SceneDriver
+  /** Ocorrência visível que só garante ATENÇÃO (B-25); null sem nenhuma. */
+  visibleOccurrence: VisibleOccurrence | null
   signals: SceneSignals
 }
 
@@ -240,6 +284,7 @@ export interface OohAlertDecision {
   reasons: string[]
   evidenceOrigin: EvidenceOrigin | null
   sceneDriver: SceneDriver
+  visibleOccurrence: VisibleOccurrence | null
   signals: SceneSignals
   display: OohDisplayMessage
   forecast: RegionForecast | null

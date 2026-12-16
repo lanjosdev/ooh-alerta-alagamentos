@@ -126,6 +126,7 @@ function toSceneOccurrences(input: EvaluateRiskInput): SceneOccurrence[] {
     quality: location.quality === 'fora_do_piloto' ? null : location.quality,
     distanceMeters: location.distanceMeters,
     segmentIds: location.segmentIds,
+    withinRadius: location.withinRadius,
   }))
 }
 
@@ -191,8 +192,11 @@ export class EvaluateRiskService {
           neighborhood: null,
           startedAt: null,
           passable: null,
+          onTarget: false,
+          withinRadius: null,
         },
         signals: preset.signals,
+        visibleOccurrence: null,
       }
     }
 
@@ -332,6 +336,7 @@ export class EvaluateRiskService {
       reasons,
       evidenceOrigin: decision.origin,
       sceneDriver: decision.driver,
+      visibleOccurrence: decision.visibleOccurrence,
       signals: { model: modelSignal, localObservation: observationSignal },
     }
   }

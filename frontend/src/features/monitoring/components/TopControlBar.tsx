@@ -17,7 +17,7 @@ import {
 } from '@/features/monitoring/utils/scenarios'
 import { getProviderStatusMeta } from '@/features/monitoring/utils/severity'
 import { cn } from '@/lib/utils'
-import type { SimulationMode, SourcesStatusData } from '@/types/alerts'
+import type { PresetSimulationMode, SourcesStatusData } from '@/types/alerts'
 
 export interface TopControlBarProps {
   selection: TemporalSelection
@@ -30,7 +30,7 @@ export interface TopControlBarProps {
   onRefresh: () => void
 }
 
-const SIMULATION_OPTIONS: ReadonlyArray<{ value: SimulationMode; label: string }> = [
+const SIMULATION_OPTIONS: ReadonlyArray<{ value: PresetSimulationMode; label: string }> = [
   { value: 'normal', label: 'Normal (0)' },
   { value: 'attention', label: 'Atenção (1)' },
   { value: 'alert', label: 'Alerta (2)' },
@@ -158,7 +158,7 @@ export function TopControlBar({
     setOpenPopover(null)
   }
 
-  const handleSelectSimulation = (simulate: SimulationMode) => {
+  const handleSelectSimulation = (simulate: PresetSimulationMode) => {
     onChangeSelection({ mode: 'simulated', simulate })
     setOpenPopover(null)
   }

@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { SceneEvidencePanel } from '@/features/monitoring/components/SceneEvidencePanel'
 import { useRssFeed } from '@/features/monitoring/hooks/useRssFeed'
 import { formatDateTimeBr } from '@/features/monitoring/utils/formatters'
 import { getProviderStatusMeta } from '@/features/monitoring/utils/severity'
@@ -189,6 +190,11 @@ export function TechnicalInspectorTab({
           </CardContent>
         </Card>
       ) : null}
+
+      <SceneEvidencePanel
+        decision={scene?.decision ?? decision}
+        features={scene?.roads.features ?? []}
+      />
 
       <Card>
         <CardHeader className="pb-3">

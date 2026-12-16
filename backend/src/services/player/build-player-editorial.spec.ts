@@ -40,6 +40,7 @@ function makeDecision(overrides: Partial<OohAlertDecision>): OohAlertDecision {
     triggerOverride: false,
     evidenceOrigin: null,
     sceneDriver: signalSceneDriver('sem_risco'),
+    visibleOccurrence: null,
     signals: { model: false, localObservation: false },
     severityLevel: 0,
     severityLabel: 'NORMAL',

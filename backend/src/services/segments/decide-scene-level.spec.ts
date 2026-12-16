@@ -32,6 +32,12 @@ function occurrence(
     quality: options.quality === undefined ? 'trecho' : options.quality,
     distanceMeters: options.distanceMeters === undefined ? 100 : options.distanceMeters,
     segmentIds: options.segmentIds ?? [],
+    withinRadius:
+      options.withinRadius !== undefined
+        ? options.withinRadius
+        : options.quality === 'aproximada' || options.distanceMeters === null
+          ? null
+          : (options.distanceMeters ?? 100) <= 300,
   }
 }
 
@@ -297,5 +303,149 @@ describe('decideSceneLevel — provável (B-23)', () => {
       probableSegments: [probable('R. GUAICURUS')],
     })
     expect(decision).toMatchObject({ level: 2, origin: 'provavel', driver: { kind: 'provavel' } })
+  })
+})
+
+describe('decideSceneLevel — via alvo e raio no motivo (B-25)', () => {
+  it('ocorrência no trecho da via alvo: onTarget e withinRadius', () => {
+    const decision = decideSceneLevel({
+      signals: NONE,
+      occurrences: [occurrence('Avenida Alvo', { passable: false, segmentIds: ['1:2'] })],
+      context: { targetSegmentIds: new Set(['1:2']) },
+    })
+    expect(decision.driver).toMatchObject({ kind: 'ocorrencia', onTarget: true, withinRadius: true })
+  })
+
+  it('ocorrência numa vizinha fora do raio: onTarget falso e withinRadius falso', () => {
+    const decision = decideSceneLevel({
+      signals: NONE,
+      occurrences: [
+        occurrence('Rua Vizinha', { effect: 'atencao', ceiling: 1, distanceMeters: 1180, segmentIds: ['9:0'] }),
+      ],
+      context: { targetSegmentIds: new Set(['1:2']) },
+    })
+    expect(decision.driver).toMatchObject({
+      kind: 'ocorrencia_fora_do_raio',
+      onTarget: false,
+      withinRadius: false,
+    })
+  })
+
+  it('ocorrência no raio rebaixada pela validade: o kind segue fora do raio, mas withinRadius é true (caso do "0,0 KM")', () => {
+    const decision = decideSceneLevel({
+      signals: NONE,
+      occurrences: [
+        occurrence('Avenida Alvo', {
+          effect: 'atencao',
+          ceiling: 1,
+          distanceMeters: 0,
+          withinRadius: true,
+          segmentIds: ['1:2'],
+        }),
+      ],
+      context: { targetSegmentIds: new Set(['1:2']) },
+    })
+    expect(decision.level).toBe(1)
+    expect(decision.driver).toMatchObject({
+      kind: 'ocorrencia_fora_do_raio',
+      distanceMeters: 0,
+      onTarget: true,
+      withinRadius: true,
+    })
+  })
+
+  it('aproximada: withinRadius nulo, onTarget pelo nome da via alvo', () => {
+    const decision = decideSceneLevel({
+      signals: NONE,
+      occurrences: [
+        occurrence('Avenida Alvo', { effect: 'atencao', ceiling: 1, quality: 'aproximada', distanceMeters: null }),
+      ],
+      context: { targetStreetNames: ['Avenida Alvo'] },
+    })
+    expect(decision.driver).toMatchObject({
+      kind: 'ocorrencia_aproximada',
+      onTarget: true,
+      withinRadius: null,
+    })
+  })
+
+  it('provável: onTarget do trecho e withinRadius verdadeiro', () => {
+    const decision = decideSceneLevel({
+      signals: OBSERVATION,
+      occurrences: [],
+      probableSegments: [probable('Avenida Alvo', { onTarget: true })],
+    })
+    expect(decision.driver).toMatchObject({ kind: 'provavel', onTarget: true, withinRadius: true })
+  })
+
+  it('motivos sem via: onTarget falso e withinRadius nulo', () => {
+    for (const signals of [NONE, MODEL, OBSERVATION, BOTH]) {
+      expect(decideSceneLevel({ signals, occurrences: [] }).driver).toMatchObject({
+        onTarget: false,
+        withinRadius: null,
+      })
+    }
+  })
+})
+
+describe('decideSceneLevel — ocorrência visível quando a chuva decide (B-25, divergência 11)', () => {
+  const outside = () =>
+    occurrence('Rua Distante', {
+      passable: false,
+      effect: 'atencao',
+      ceiling: 1,
+      distanceMeters: 1180,
+      segmentIds: ['9:0'],
+    })
+
+  it('provável no raio + ocorrência visível fora do raio: nível, origem e motivo da chuva, com a ocorrência ao lado', () => {
+    const withOccurrence = decideSceneLevel({
+      signals: OBSERVATION,
+      occurrences: [outside()],
+      probableSegments: [probable('Avenida Alvo', { onTarget: true })],
+    })
+    const withoutOccurrence = decideSceneLevel({
+      signals: OBSERVATION,
+      occurrences: [],
+      probableSegments: [probable('Avenida Alvo', { onTarget: true })],
+    })
+    expect(withOccurrence.level).toBe(withoutOccurrence.level)
+    expect(withOccurrence.origin).toBe(withoutOccurrence.origin)
+    expect(withOccurrence.driver).toEqual(withoutOccurrence.driver)
+    expect(withOccurrence.visibleOccurrence).toEqual({
+      streetName: 'Rua Distante',
+      otherStreetsCount: 0,
+      distanceMeters: 1180,
+      startedAt: '15:38',
+      passable: false,
+      onTarget: false,
+      withinRadius: false,
+    })
+    expect(withoutOccurrence.visibleOccurrence).toBeNull()
+  })
+
+  it('modelo + observação local (ALERTA de chuva intensa) também traz a ocorrência visível', () => {
+    const decision = decideSceneLevel({ signals: BOTH, occurrences: [outside()] })
+    expect(decision).toMatchObject({ level: 2, driver: { kind: 'chuva_intensa' } })
+    expect(decision.visibleOccurrence?.streetName).toBe('Rua Distante')
+  })
+
+  it('sem chuva, a ocorrência visível é o próprio motivo', () => {
+    const decision = decideSceneLevel({ signals: NONE, occurrences: [outside()] })
+    expect(decision.driver).toMatchObject({ kind: 'ocorrencia_fora_do_raio', streetName: 'Rua Distante' })
+    expect(decision.visibleOccurrence?.streetName).toBe('Rua Distante')
+  })
+
+  it('aproximada, ocorrência que eleva ou inativa não entram', () => {
+    const decision = decideSceneLevel({
+      signals: BOTH,
+      occurrences: [
+        occurrence('Rua Aproximada', { effect: 'atencao', ceiling: 1, quality: 'aproximada', distanceMeters: null }),
+        occurrence('Rua Inativa', { effect: 'atencao', ceiling: 1, distanceMeters: 900, active: false }),
+      ],
+    })
+    expect(decision.visibleOccurrence).toBeNull()
+    const elevating = decideSceneLevel({ signals: NONE, occurrences: [occurrence('Rua Perto')] })
+    expect(elevating.visibleOccurrence).toBeNull()
   })
 })

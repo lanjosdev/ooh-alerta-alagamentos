@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getDistanceInMeters, isLocationWithinRadius } from './location.js'
+import { getBearingDegrees, getDistanceInMeters, isLocationWithinRadius } from './location.js'
 
 describe('location utils', () => {
   const pracaDaSe = { lat: -23.55052, lon: -46.63331 }
@@ -41,5 +41,22 @@ describe('location utils', () => {
         2000,
       ),
     ).toBe(false)
+  })
+})
+
+describe('getBearingDegrees', () => {
+  const origin = { lat: -23.55, lon: -46.63 }
+
+  it('aponta para o norte, leste, sul e oeste', () => {
+    expect(getBearingDegrees(origin.lat, origin.lon, origin.lat + 0.01, origin.lon)).toBeCloseTo(0, 0)
+    expect(getBearingDegrees(origin.lat, origin.lon, origin.lat, origin.lon + 0.01)).toBeCloseTo(90, 0)
+    expect(getBearingDegrees(origin.lat, origin.lon, origin.lat - 0.01, origin.lon)).toBeCloseTo(180, 0)
+    expect(getBearingDegrees(origin.lat, origin.lon, origin.lat, origin.lon - 0.01)).toBeCloseTo(270, 0)
+  })
+
+  it('fica sempre entre 0 e 360', () => {
+    const bearing = getBearingDegrees(origin.lat, origin.lon, origin.lat + 0.01, origin.lon - 0.0001)
+    expect(bearing).toBeGreaterThanOrEqual(0)
+    expect(bearing).toBeLessThan(360)
   })
 })

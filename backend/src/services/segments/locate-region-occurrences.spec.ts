@@ -27,7 +27,7 @@ describe('locateRegionOccurrences (B-45, regiões pelo mesmo motor)', () => {
     expect(located).toHaveLength(1)
     expect(located[0]).toMatchObject({
       street: 'R XAVIER DE TOLEDO',
-      location: { quality: 'aproximada', distanceMeters: null, ceiling: 1, effect: 'atencao', validity: 'vigente' },
+      location: { quality: 'aproximada', distanceMeters: null, ceiling: 1, effect: 'atencao', validity: 'vigente', withinRadius: null, visible: null, position: null, bearingDegrees: null },
     })
   })
 
@@ -55,6 +55,7 @@ describe('locateRegionOccurrences (B-45, regiões pelo mesmo motor)', () => {
           quality: 'aproximada',
           distanceMeters: null,
           segmentIds: [],
+          withinRadius: null,
         },
       ],
     })

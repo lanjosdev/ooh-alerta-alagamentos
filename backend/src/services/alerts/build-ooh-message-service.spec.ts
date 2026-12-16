@@ -71,6 +71,7 @@ describe('BuildOohMessageService', () => {
         reasons: ['Alagamento ativo'],
         evidenceOrigin: 'confirmado',
         sceneDriver: signalSceneDriver('ocorrencia'),
+        visibleOccurrence: null,
         signals: { model: false, localObservation: false },
       },
       forecast: sampleForecast,
@@ -101,6 +102,7 @@ describe('BuildOohMessageService', () => {
         reasons: ['Normal'],
         evidenceOrigin: null,
         sceneDriver: signalSceneDriver('sem_risco'),
+        visibleOccurrence: null,
         signals: { model: false, localObservation: false },
       },
       forecast: sampleForecast,
@@ -123,6 +125,7 @@ describe('BuildOohMessageService', () => {
         reasons: ['Simulação'],
         evidenceOrigin: 'confirmado',
         sceneDriver: signalSceneDriver('ocorrencia'),
+        visibleOccurrence: null,
         signals: { model: false, localObservation: false },
       },
       forecast: null,
@@ -145,6 +148,7 @@ describe('BuildOohMessageService', () => {
       reasons: [],
       evidenceOrigin: origin,
       sceneDriver: signalSceneDriver('sem_risco'),
+      visibleOccurrence: null,
       signals: { model: false, localObservation: false },
     })
     const occurrence: FloodingPoint = {

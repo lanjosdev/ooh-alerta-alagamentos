@@ -55,6 +55,11 @@ function makeLocated(
       ceiling: 3,
       effect: 'eleva',
       validity: 'vigente',
+      withinRadius:
+        location.quality === 'aproximada' ? null : (location.distanceMeters ?? 80) <= 300,
+      visible: true,
+      position: null,
+      bearingDegrees: null,
       ...location,
     },
   }

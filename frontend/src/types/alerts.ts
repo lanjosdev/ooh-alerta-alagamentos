@@ -1,6 +1,17 @@
 export type SeverityLevel = 0 | 1 | 2 | 3
 export type SeverityLabel = 'NORMAL' | 'ATENCAO' | 'ALERTA' | 'CRITICO'
-export type SimulationMode = 'normal' | 'attention' | 'alert' | 'critical'
+/** Atalhos de nível (preset), sem passar pelo motor. */
+export type PresetSimulationMode = 'normal' | 'attention' | 'alert' | 'critical'
+/** Estados injetados em trechos reais da cena, pelo mesmo motor (B-45, B-25). Só na cena. */
+export type SegmentSimulationMode =
+  | 'probable-target'
+  | 'probable-neighbor'
+  | 'confirmed-impassable-target'
+  | 'confirmed-neighbor-outside-radius'
+  | 'confirmed-passable-target'
+  | 'confirmed-impassable-neighbor'
+  | 'probable-target-with-outside-occurrence'
+export type SimulationMode = PresetSimulationMode | SegmentSimulationMode
 export type TemporalMode = 'realtime' | 'historical' | 'simulated'
 
 export interface TemporalContext {
@@ -98,6 +109,80 @@ export interface FloodingPoint {
   passable: boolean
 }
 
+/** Origem da evidência que sustenta o nível (docs/11 §2.3). */
+export type EvidenceOrigin = 'previsao' | 'observacao' | 'provavel' | 'confirmado'
+
+/** Motivo da cena (B-20, B-25): o que decidiu o nível e a via citada nos feeds. */
+export interface SceneDriver {
+  kind:
+    | 'ocorrencia'
+    | 'ocorrencia_fora_do_raio'
+    | 'ocorrencia_aproximada'
+    | 'provavel'
+    | 'chuva_intensa'
+    | 'chuva_agora'
+    | 'previsao'
+    | 'sem_risco'
+  streetName: string | null
+  otherStreetsCount: number
+  locationQuality: 'trecho' | 'aproximada' | null
+  distanceMeters: number | null
+  neighborhood: string | null
+  startedAt: string | null
+  passable: boolean | null
+  /** A via citada é a via alvo (B-25); ausente em payloads anteriores. */
+  onTarget?: boolean
+  /** A posição citada está a até o raio (B-25); null sem posição. */
+  withinRadius?: boolean | null
+}
+
+export interface SceneSignals {
+  model: boolean
+  localObservation: boolean
+}
+
+/** Ocorrência visível que só garante ATENÇÃO, mesmo quando a chuva decide o nível (B-25). */
+export interface VisibleOccurrence {
+  streetName: string
+  otherStreetsCount: number
+  distanceMeters: number | null
+  startedAt: string | null
+  passable: boolean
+  onTarget: boolean
+  withinRadius: boolean | null
+}
+
+/** Localização da ocorrência na área da cena (B-18/B-19, B-44, B-25). */
+export interface LiveOccurrenceLocation {
+  quality: 'trecho' | 'aproximada' | 'fora_do_piloto'
+  distanceMeters: number | null
+  segmentIds: string[]
+  ceiling: SeverityLevel
+  effect: 'eleva' | 'atencao' | 'tecnica'
+  validity: 'vigente' | 'prazo_esgotado' | 'rebaixado'
+  /** Campos do B-25, ausentes em payloads anteriores. */
+  withinRadius?: boolean | null
+  visible?: boolean | null
+  /** `[lon, lat]` da posição no trecho. */
+  position?: [number, number] | null
+  bearingDegrees?: number | null
+}
+
+export interface LocatedFloodingPoint extends FloodingPoint {
+  location: LiveOccurrenceLocation
+}
+
+/** Trecho provável (B-23): crônico com chuva forte medida agora. */
+export interface ProbableSegment {
+  segmentId: string
+  streetName: string
+  distanceMeters: number
+  withinRadius: boolean
+  onTarget: boolean
+  floodDays5y: number
+  stationId: string
+}
+
 export interface StationRainfall {
   stationId: string
   stationName: string | null
@@ -150,6 +235,11 @@ export interface OohAlertDecision {
   riskScore: number
   simulated: boolean
   reasons: string[]
+  /** Campos da etapa 4 e do B-25, opcionais para tolerar payloads antigos. */
+  evidenceOrigin?: EvidenceOrigin | null
+  sceneDriver?: SceneDriver
+  visibleOccurrence?: VisibleOccurrence | null
+  signals?: SceneSignals
   display: {
     headline: string
     message: string
@@ -163,6 +253,10 @@ export interface OohAlertDecision {
     impassableInZoneCount: number
     passableInZoneCount: number
     pointsInZone: FloodingPoint[]
+    /** Ocorrências localizadas na área da cena (B-18), com posição e rumo (B-25). */
+    locatedPoints?: LocatedFloodingPoint[]
+    /** Trechos prováveis da cena (B-23). */
+    probableSegments?: ProbableSegment[]
     stationRainfall: StationRainfall | null
   }
   /**

@@ -12,6 +12,8 @@ function driver(overrides: Partial<SceneDriver>): SceneDriver {
     neighborhood: 'Mooca',
     startedAt: '15:38',
     passable: true,
+    onTarget: false,
+    withinRadius: false,
     ...overrides,
   }
 }

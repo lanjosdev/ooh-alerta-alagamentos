@@ -69,6 +69,20 @@ describe('playerUrlState', () => {
     })
   })
 
+  it('accepts per-segment simulations in the player URL and ignores unknown modes (B-25)', () => {
+    for (const simulate of [
+      'probable-target',
+      'confirmed-passable-target',
+      'confirmed-impassable-neighbor',
+      'probable-target-with-outside-occurrence',
+    ] as const) {
+      expect(parsePlayerUrlParams(`?mode=player&asset=av-roberto-marinho&simulate=${simulate}`).scenario).toEqual({
+        simulate,
+      })
+    }
+    expect(parsePlayerUrlParams('?mode=player&simulate=probable-everywhere').scenario).toEqual({})
+  })
+
   it('builds canonical /?mode=player URLs omitting default brand values', () => {
     expect(
       buildCleanPlayerUrl(

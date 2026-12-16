@@ -99,7 +99,7 @@ Nomes únicos para o motor, o payload de `/v1/player/scene` (R13/B-25), os feeds
 | :--- | :--- |
 | `segmentState` | `sem_risco`, `risco_moderado`, `risco_alto`, `provavel`, `confirmado_transitavel`, `confirmado_intransitavel` |
 | `location` (ocorrências) | `trecho`, `aproximada` (`fora_do_piloto` só na base histórica e na aba técnica) |
-| `evidenceOrigin` (selo e aba técnica) | `previsao`, `observacao`, `observacao_zona`, `provavel`, `confirmado` |
+| `evidenceOrigin` (selo e aba técnica) | `previsao`, `observacao`, `provavel`, `confirmado` (o `observacao_zona` previsto aqui não foi implementado: a observação na zona não tem ramo próprio no motor; corrigido no PR 5A) |
 
 Os nomes antigos do docs/04 R4 (`presumido`, `confirmado-*`) ficam substituídos por estes.
 
@@ -236,6 +236,24 @@ Consequência: dois pontos vizinhos que mostram o mesmo trecho desenham esse tre
 - Regra de regressão: falso alarme, alerta perdido e cansaço de alerta não pioram entre etapas.
 
 ### 8.1 Implementação provisória (etapa 0, 30/11/2026)
+
+> **Distância do pin à borda do quadro (PR 5A, 16/12/2026, insumo da DEC-22 / B-42):** medida nos 10 pontos preparados, a partir do quadro fixo da câmera (`computeCameraFrame`, o mesmo que gera os `frameRings`), só leitura do banco. O raio de 300 m **não muda** na etapa 5.
+>
+> | Ponto | 16:9 (larg. × alt.) | menor distância 16:9 | 9:16 (larg. × alt.) | menor distância 9:16 |
+> | :--- | :--- | ---: | :--- | ---: |
+> | av-roberto-marinho | 3374 × 1898 m | 899 m | 1808 × 3215 m | 900 m |
+> | marginal-pinheiros | 3378 × 1900 m | 875 m | 1537 × 2733 m | 606 m |
+> | av-washington-luis-congonhas | 3303 × 1858 m | 895 m | 1743 × 3098 m | 864 m |
+> | av-23-de-maio-jaceguai | 2909 × 1637 m | 798 m | 1390 × 2471 m | 628 m |
+> | marginal-tiete-lapa | 2202 × 1239 m | 402 m | 1684 × 2994 m | 823 m |
+> | av-do-estado | 3301 × 1857 m | 884 m | 1445 × 2569 m | 674 m |
+> | av-radial-leste | 3124 × 1757 m | 851 m | 1666 × 2962 m | 825 m |
+> | rua-hassib-mofarrej-c3a91d | 2915 × 1640 m | 792 m | 1570 × 2791 m | 785 m |
+> | rua-padre-adelino-c01aa3 | 2915 × 1640 m | 792 m | 1570 × 2791 m | 785 m |
+> | avenida-alvaro-ramos-2b8050 | 2915 × 1640 m | 792 m | 1570 × 2791 m | 785 m |
+>
+> O pin coincide com o centro da câmera em todos os pontos. A menor distância vai de **402 m** (Marginal Tietê, 16:9, borda de cima) a 900 m. Ou seja, o círculo de 300 m cabe inteiro no quadro dos dois formatos, e de 90% a 97% da área visível fica fora do raio (o círculo tem 0,28 km², contra 2,7 a 6,4 km² de quadro), onde uma ocorrência só garante ATENÇÃO. Os três pontos criados pelo clique têm o mesmo tamanho de quadro.
+
 
 O B-35 está implementado em `backend/src/scenarios/`, conforme [`backend/docs/architecture.md` §3.3](../backend/docs/architecture.md).
 

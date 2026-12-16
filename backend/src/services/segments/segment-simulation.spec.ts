@@ -136,4 +136,65 @@ describe('buildSegmentSimulation (B-45)', () => {
     expect(simulate('confirmed-neighbor-outside-radius', onlyTarget)).toBeNull()
     expect(simulate('probable-target', [])).toBeNull()
   })
+
+  it('reconhece os modos novos da etapa 5 (B-25)', () => {
+    expect(isSegmentSimulation('confirmed-passable-target')).toBe(true)
+    expect(isSegmentSimulation('confirmed-impassable-neighbor')).toBe(true)
+    expect(isSegmentSimulation('probable-target-with-outside-occurrence')).toBe(true)
+  })
+
+  it('confirmed-passable-target: transitável na via alvo, teto ALERTA, com posição e rumo', () => {
+    const result = simulate('confirmed-passable-target')
+    expect(result?.segment.segmentId).toBe('alvo-cronico')
+    expect(result?.locatedPoints[0]).toMatchObject({
+      status: 'ativo-transitavel',
+      passable: true,
+      location: {
+        ceiling: 2,
+        effect: 'eleva',
+        withinRadius: true,
+        visible: true,
+        position: [-46.63, -23.55],
+      },
+    })
+    expect(result?.locatedPoints[0]?.location.bearingDegrees).toEqual(expect.any(Number))
+  })
+
+  it('confirmed-impassable-neighbor: intransitável na vizinha a até o raio, teto CRÍTICO', () => {
+    const result = simulate('confirmed-impassable-neighbor')
+    expect(result?.segment.segmentId).toBe('viz-cronica')
+    expect(result?.locatedPoints[0]).toMatchObject({
+      street: 'Rua Crônica',
+      passable: false,
+      location: { ceiling: 3, effect: 'eleva', withinRadius: true },
+    })
+  })
+
+  it('confirmed-neighbor-outside-radius: marca a ocorrência como fora do raio', () => {
+    expect(simulate('confirmed-neighbor-outside-radius')?.locatedPoints[0]?.location).toMatchObject({
+      withinRadius: false,
+      visible: true,
+    })
+  })
+
+  it('probable-target-with-outside-occurrence: provável na via alvo e intransitável visível fora do raio', () => {
+    const result = simulate('probable-target-with-outside-occurrence')
+    expect(result?.segment.segmentId).toBe('alvo-cronico')
+    expect(result?.probableSegments).toEqual([
+      expect.objectContaining({ segmentId: 'alvo-cronico', onTarget: true, withinRadius: true }),
+    ])
+    expect(result?.locatedPoints).toHaveLength(1)
+    expect(result?.locatedPoints[0]).toMatchObject({
+      street: 'Rua Distante',
+      passable: false,
+      location: { ceiling: 1, effect: 'atencao', withinRadius: false, visible: true },
+    })
+  })
+
+  it('probable-target-with-outside-occurrence sem um dos dois trechos devolve null', () => {
+    const withoutOutside = SEGMENTS.filter((segment) => segment.segmentId !== 'viz-fora')
+    const withoutChronic = SEGMENTS.map((segment) => ({ ...segment, floodDays5y: 0 }))
+    expect(simulate('probable-target-with-outside-occurrence', withoutOutside)).toBeNull()
+    expect(simulate('probable-target-with-outside-occurrence', withoutChronic)).toBeNull()
+  })
 })

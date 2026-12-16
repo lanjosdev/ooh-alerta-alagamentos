@@ -792,6 +792,55 @@ describe('Player DOOH (/v1/player/* — Integração Offline)', () => {
     expect(region.statusCode).toBe(400)
   })
 
+  it('GET /v1/player/scene expõe via alvo, raio, posição e rumo das ocorrências (B-25)', async () => {
+    const scene = async (simulate: string) => {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/v1/player/scene?assetId=av-roberto-marinho&simulate=${simulate}`,
+      })
+      expect(res.statusCode).toBe(200)
+      return res.json().data
+    }
+
+    const passable = await scene('confirmed-passable-target')
+    expect(passable.decision).toMatchObject({
+      severityLevel: 2,
+      evidenceOrigin: 'confirmado',
+      sceneDriver: { kind: 'ocorrencia', onTarget: true, withinRadius: true, passable: true },
+      visibleOccurrence: null,
+    })
+    const [located] = passable.decision.flooding.locatedPoints
+    expect(located.location).toMatchObject({ withinRadius: true, effect: 'eleva' })
+    expect(located.location.position).toEqual([expect.any(Number), expect.any(Number)])
+    expect(located.location.bearingDegrees).toBeGreaterThanOrEqual(0)
+    expect(located.location.bearingDegrees).toBeLessThanOrEqual(360)
+
+    const neighbor = await scene('confirmed-impassable-neighbor')
+    expect(neighbor.decision).toMatchObject({
+      severityLevel: 3,
+      sceneDriver: { kind: 'ocorrencia', onTarget: false, withinRadius: true, passable: false },
+    })
+
+    const outside = await scene('confirmed-neighbor-outside-radius')
+    expect(outside.decision.sceneDriver).toMatchObject({
+      kind: 'ocorrencia_fora_do_raio',
+      onTarget: false,
+      withinRadius: false,
+    })
+    expect(outside.decision.visibleOccurrence).toMatchObject({
+      streetName: outside.decision.sceneDriver.streetName,
+      withinRadius: false,
+      passable: false,
+    })
+
+    // Sem base histórica no app de teste, o provável (e a combinação com a ocorrência) é recusado.
+    const combined = await app.inject({
+      method: 'GET',
+      url: '/v1/player/scene?assetId=av-roberto-marinho&simulate=probable-target-with-outside-occurrence',
+    })
+    expect(combined.statusCode).toBe(400)
+  })
+
   it('GET /v1/player/scene retorna HTTP 200 degradado com roads.features=[] quando Overpass falha totalmente', async () => {
     const stubs = createDeterministicProviders()
     vi.mocked(stubs.roadGeometryProvider.getNearbyRoads).mockRejectedValue(
