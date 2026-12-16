@@ -15,11 +15,20 @@ const HEX_SIX_REGEX = /^[0-9a-fA-F]{6}$/
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
 const TIME_HM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
 const CGE_DATE_REGEX = /^\d{2}\/\d{2}\/\d{4}$/
-const VALID_SIMULATIONS: ReadonlySet<SimulationMode> = new Set([
+// Os modos por trecho (B-45, B-25) só valem na cena: o Player aceita, o painel de monitoramento não
+// (lista de pontos e regiões recusariam com 400).
+const VALID_SIMULATIONS: ReadonlySet<SimulationMode> = new Set<SimulationMode>([
   'normal',
   'attention',
   'alert',
   'critical',
+  'probable-target',
+  'probable-neighbor',
+  'confirmed-impassable-target',
+  'confirmed-neighbor-outside-radius',
+  'confirmed-passable-target',
+  'confirmed-impassable-neighbor',
+  'probable-target-with-outside-occurrence',
 ])
 
 export type AppRoute = 'monitoring' | 'player'

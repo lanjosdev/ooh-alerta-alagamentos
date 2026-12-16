@@ -1,4 +1,5 @@
 import type {
+  EvidenceOrigin,
   OohAlertDecision,
   SeverityLabel,
   SeverityLevel,
@@ -107,6 +108,27 @@ export interface RoadFloodFeatureProperties {
   distanceMeters?: number
   inFrame?: boolean
   susceptibility?: SegmentSusceptibility | null
+  /** Estado do momento (B-20, B-23); quem decide o desenho por trecho no B-27. */
+  segmentState?: SegmentState
+  evidenceOrigin?: EvidenceOrigin | null
+  /** Propensão estática do trecho, separada do estado do momento (B-20). */
+  propensity?: SegmentPropensity | null
+}
+
+/** Estado canônico de um trecho (docs/11 §2.3). */
+export type SegmentState =
+  | 'sem_risco'
+  | 'risco_moderado'
+  | 'risco_alto'
+  | 'provavel'
+  | 'confirmado_transitavel'
+  | 'confirmado_intransitavel'
+
+export interface SegmentPropensity {
+  /** `null` sem registro ou fora da base: nunca "não crônico confirmado" (C11). */
+  chronic: boolean | null
+  floodDays5y: number
+  susceptibilityGrade: 'alto' | 'moderado' | null
 }
 
 /** Suscetibilidade GeoSampa graduada do trecho (B-21); o desenho por grau vem na etapa 5. */
