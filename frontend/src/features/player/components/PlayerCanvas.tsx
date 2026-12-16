@@ -53,7 +53,13 @@ function TelemetryBadgeCard({ scene, compact }: { scene: PlayerSceneData; compac
   )
 }
 
-function BrandEmblem({ brandConfig, compact }: { brandConfig: PlayerBrandConfig; compact?: boolean }) {
+function BrandEmblem({
+  brandConfig,
+  compact,
+}: {
+  brandConfig: PlayerBrandConfig
+  compact?: boolean
+}) {
   const initials = brandConfig.brand
     .split(/\s+/)
     .filter(Boolean)
@@ -180,6 +186,7 @@ export function PlayerCanvas({
             camera={scene.camera}
             roads={scene.roads}
             severityLevel={scene.decision.severityLevel}
+            occurrences={scene.decision.flooding.locatedPoints}
             format="landscape"
             targetPin={targetPin}
           />
@@ -238,6 +245,7 @@ export function PlayerCanvas({
           camera={scene.camera}
           roads={scene.roads}
           severityLevel={scene.decision.severityLevel}
+          occurrences={scene.decision.flooding.locatedPoints}
           format="portrait"
           targetPin={targetPin}
         />

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPlayerBwStyle } from '@/features/player/styles/mapStyles'
 import { mockPlayerSceneCritical, mockPlayerSceneNormal } from '@/test/fixtures/player'
 import { maplibreMockState } from '@/test/mocks/maplibre'
+import type { RoadFloodFeature, RoadFloodFeatureCollection } from '@/types/player'
 import { FloodGenerativeMap } from './FloodGenerativeMap'
 
 vi.mock('maplibre-gl', async () => {
@@ -42,10 +43,11 @@ describe('FloodGenerativeMap', () => {
     expect(map.fitBounds).toHaveBeenCalled()
 
     const latestProps = maplibreMockState.overlayPropsHistory.at(-1) as {
-      layers?: Array<{ props?: { beforeId?: string } }>
+      layers?: Array<{ id?: string; props?: { beforeId?: string } }>
     }
     expect(Array.isArray(latestProps.layers)).toBe(true)
-    expect(latestProps.layers).toHaveLength(3)
+    // Resposta sem estado por trecho: o confirmado (riskIntensity > 0) vira vermelho com contorno.
+    expect(latestProps.layers?.map((layer) => layer.id)).toEqual(['flood-red-casing', 'flood-red'])
     for (const layer of latestProps.layers ?? []) {
       expect(layer.props?.beforeId).toBe('road-name-minor')
     }
@@ -64,7 +66,79 @@ describe('FloodGenerativeMap', () => {
     expect(map.remove).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps deck.gl layers empty when severityLevel is 0 (NORMAL)', () => {
+  it('draws per segment state: blue steps, red with casing and a blocked marker (B-27)', () => {
+    const [base] = mockPlayerSceneCritical.roads.features
+    if (!base) {
+      throw new Error('fixture sem trechos')
+    }
+    const withState = (
+      segmentId: string,
+      segmentState: RoadFloodFeature['properties']['segmentState'],
+    ): RoadFloodFeature => ({
+      ...base,
+      properties: { ...base.properties, segmentId, segmentState, riskIntensity: 0 },
+    })
+    const roads: RoadFloodFeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        withState('1:0', 'risco_moderado'),
+        withState('2:0', 'provavel'),
+        withState('3:0', 'confirmado_intransitavel'),
+        withState('4:0', 'sem_risco'),
+      ],
+    }
+    const { container } = render(
+      <FloodGenerativeMap
+        camera={mockPlayerSceneCritical.camera}
+        roads={roads}
+        severityLevel={2}
+        format="portrait"
+      />,
+    )
+
+    const latestProps = maplibreMockState.overlayPropsHistory.at(-1) as {
+      layers?: Array<{ id?: string }>
+    }
+    expect(latestProps.layers?.map((layer) => layer.id)).toEqual([
+      'flood-blue-1',
+      'flood-blue-3',
+      'flood-red-casing',
+      'flood-red',
+    ])
+    expect(maplibreMockState.markers).toHaveLength(1)
+    expect(container.querySelector('.player-flood-marker--blocked')).not.toBeNull()
+    expect(screen.getByRole('img', { name: 'Alagamento intransitável' })).toBeInTheDocument()
+  })
+
+  it('draws the same segment the same way in ATENÇÃO and CRÍTICO, without animation', () => {
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame')
+    const layerIdsAt = (severityLevel: 1 | 3) => {
+      maplibreMockState.reset()
+      const { unmount } = render(
+        <FloodGenerativeMap
+          camera={mockPlayerSceneCritical.camera}
+          roads={mockPlayerSceneCritical.roads}
+          severityLevel={severityLevel}
+          format="landscape"
+        />,
+      )
+      const latestProps = maplibreMockState.overlayPropsHistory.at(-1) as {
+        layers?: Array<{ id?: string; props?: { data?: unknown } }>
+      }
+      const snapshot = latestProps.layers?.map((layer) => ({
+        id: layer.id,
+        data: layer.props?.data,
+      }))
+      unmount()
+      return snapshot
+    }
+
+    expect(layerIdsAt(1)).toEqual(layerIdsAt(3))
+    expect(rafSpy).not.toHaveBeenCalled()
+    rafSpy.mockRestore()
+  })
+
+  it('keeps deck.gl layers empty when no segment is drawn (NORMAL)', () => {
     render(
       <FloodGenerativeMap
         camera={mockPlayerSceneNormal.camera}
@@ -92,7 +166,8 @@ describe('FloodGenerativeMap', () => {
       />,
     )
 
-    expect(maplibreMockState.markers).toHaveLength(1)
+    // O pin e o marcador do trecho vermelho do fixture.
+    expect(maplibreMockState.markers).toHaveLength(2)
     const targetMarker = maplibreMockState.markers[0]
     expect(targetMarker.options?.anchor).toBe('center')
     expect(targetMarker.setLngLat).toHaveBeenCalledWith(mockPlayerSceneCritical.camera.center)

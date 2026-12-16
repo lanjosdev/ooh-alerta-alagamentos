@@ -1,172 +1,110 @@
-import { Layer, LayerExtension } from '@deck.gl/core'
 import { PathLayer } from '@deck.gl/layers'
 import { MapboxOverlay } from '@deck.gl/mapbox'
 import { Map as MapLibreMap, Marker } from 'maplibre-gl'
 import { useEffect, useMemo, useRef } from 'react'
 import {
   createPlayerBwStyle,
-  FLOOD_COLOR_CORE_CYAN,
-  FLOOD_COLOR_MID_BODY,
-  FLOOD_COLOR_OUTER_GLOW,
-  SEVERITY_VISUAL_PROFILES,
+  RED_CASING_COLOR,
+  RED_CASING_EXTRA_METERS,
   type RgbaColor,
 } from '@/features/player/styles/mapStyles'
+import {
+  buildFloodMarkers,
+  buildSegmentVisuals,
+  type FloodMarker,
+  type SegmentVisual,
+} from '@/features/player/utils/segmentVisual'
 import { cn } from '@/lib/utils'
-import type { SeverityLevel } from '@/types/alerts'
-import type {
-  PlayerCamera,
-  PlayerFormat,
-  RoadFloodFeature,
-  RoadFloodFeatureCollection,
-} from '@/types/player'
+import type { LocatedFloodingPoint, SeverityLevel } from '@/types/alerts'
+import type { PlayerCamera, PlayerFormat, RoadFloodFeatureCollection } from '@/types/player'
 
-interface FloodFlowLayerProps {
+/** Um traço desenhado: cada trecho baixo de um trecho vira um traço. */
+interface FloodStroke {
+  path: Array<[number, number]>
+  color: RgbaColor
+  widthMeters: number
+}
+
+/** `beforeId` do modo `interleaved` do `@deck.gl/mapbox`: a mancha fica sob os nomes das vias. */
+interface InterleavedLayerProps {
   beforeId?: string
-  floodTime?: number
-  floodFlowSpeed?: number
-  floodPulseStrength?: number
 }
 
-const FLOOD_FLOW_SHADER_MODULE = {
-  name: 'floodFlow',
-  uniformTypes: {
-    uTime: 'f32',
-    uFlowSpeed: 'f32',
-    uPulseStrength: 'f32',
-  },
-  inject: {
-    'fs:#decl': `
-      layout(std140) uniform floodFlowUniforms {
-        float uTime;
-        float uFlowSpeed;
-        float uPulseStrength;
-      } floodFlow;
-    `,
-    'fs:DECKGL_FILTER_COLOR': `
-      float flowWave = 0.5 + 0.5 * sin(geometry.uv.y * 0.14 - floodFlow.uTime * floodFlow.uFlowSpeed);
-      float centerGlow = 1.0 - smoothstep(0.0, 1.0, abs(geometry.uv.x));
-      float pulse = 1.0 + floodFlow.uPulseStrength * (0.65 * flowWave + 0.35 * sin(floodFlow.uTime * 2.4));
-      color.rgb = mix(color.rgb, vec3(0.55, 0.92, 1.0), centerGlow * flowWave * 0.35);
-      color.a *= clamp(0.72 + 0.28 * flowWave, 0.0, 1.0) * min(pulse, 1.35);
-    `,
-  },
-} as const
+const FLOOD_LAYER_BEFORE_ID = 'road-name-minor'
 
-class FloodFlowExtension extends LayerExtension {
-  static extensionName = 'FloodFlowExtension'
-
-  static defaultProps = {
-    floodTime: 0,
-    floodFlowSpeed: 1.5,
-    floodPulseStrength: 0.3,
-  }
-
-  getShaders() {
-    return {
-      modules: [FLOOD_FLOW_SHADER_MODULE],
-    }
-  }
-
-  updateState(this: Layer<FloodFlowLayerProps>): void {
-    this.setShaderModuleProps({
-      floodFlow: {
-        uTime: this.props.floodTime ?? 0,
-        uFlowSpeed: this.props.floodFlowSpeed ?? 1.5,
-        uPulseStrength: this.props.floodPulseStrength ?? 0.3,
-      },
-    })
-  }
+function toStrokes(visuals: readonly SegmentVisual[]): FloodStroke[] {
+  return visuals.flatMap((visual) =>
+    visual.paths.map((path) => ({
+      path,
+      color: visual.color,
+      widthMeters: visual.widthMeters,
+    })),
+  )
 }
 
-const SHARED_FLOOD_FLOW_EXTENSION = new FloodFlowExtension()
-
-function scaleColorAlpha(color: RgbaColor, alphaMultiplier: number): RgbaColor {
-  return [
-    color[0],
-    color[1],
-    color[2],
-    Math.max(0, Math.min(255, Math.round(color[3] * alphaMultiplier))),
-  ]
-}
-
-function buildFloodLayers(
-  features: RoadFloodFeature[],
-  severityLevel: SeverityLevel,
-  elapsedSeconds: number,
-  reducedMotion: boolean,
-): PathLayer<RoadFloodFeature, FloodFlowLayerProps>[] {
-  if (severityLevel === 0 || features.length === 0) {
-    return []
-  }
-
-  const profile = SEVERITY_VISUAL_PROFILES[severityLevel]
-  const pulseFactor = reducedMotion
-    ? 1
-    : 1 + 0.08 * Math.sin(elapsedSeconds * profile.flowSpeed * 1.4)
-
-  const outerColor = scaleColorAlpha(FLOOD_COLOR_OUTER_GLOW, profile.glowOpacity)
-  const midColor = scaleColorAlpha(FLOOD_COLOR_MID_BODY, profile.glowOpacity)
-  const coreColor = scaleColorAlpha(FLOOD_COLOR_CORE_CYAN, profile.glowOpacity)
-
-  const sharedProps = {
-    beforeId: 'road-name-minor',
-    data: features,
-    getPath: (feature: RoadFloodFeature) => feature.geometry.coordinates,
-    widthUnits: 'meters' as const,
+function strokeLayer(
+  id: string,
+  strokes: FloodStroke[],
+  minWidthPixels: number,
+  override?: { color: RgbaColor; extraMeters: number },
+): PathLayer<FloodStroke, InterleavedLayerProps> {
+  return new PathLayer<FloodStroke, InterleavedLayerProps>({
+    id,
+    beforeId: FLOOD_LAYER_BEFORE_ID,
+    data: strokes,
+    getPath: (stroke) => stroke.path,
+    getColor: (stroke) => override?.color ?? stroke.color,
+    getWidth: (stroke) => stroke.widthMeters + (override?.extraMeters ?? 0),
+    widthUnits: 'meters',
+    widthMinPixels: minWidthPixels + (override ? 2 : 0),
     jointRounded: true,
     capRounded: true,
     antialiasing: true,
     pickable: false,
-    updateTriggers: {
-      getWidth: [severityLevel],
-      getColor: [severityLevel],
-    },
-  }
+  })
+}
 
-  return [
-    new PathLayer<RoadFloodFeature, FloodFlowLayerProps>({
-      ...sharedProps,
-      id: 'flood-outer-glow',
-      widthScale: profile.widthMultiplier * pulseFactor,
-      widthMinPixels: 8,
-      widthMaxPixels: 68,
-      getWidth: (feature) => 22 + feature.properties.riskIntensity * 34,
-      getColor: (feature) =>
-        scaleColorAlpha(outerColor, 0.55 + feature.properties.riskIntensity * 0.45),
-      extensions: [SHARED_FLOOD_FLOW_EXTENSION],
-      floodTime: elapsedSeconds,
-      floodFlowSpeed: profile.flowSpeed * 0.75,
-      floodPulseStrength: profile.pulseStrength * 0.8,
-    }),
-    new PathLayer<RoadFloodFeature, FloodFlowLayerProps>({
-      ...sharedProps,
-      id: 'flood-mid-body',
-      widthScale: profile.widthMultiplier * pulseFactor,
-      widthMinPixels: 5,
-      widthMaxPixels: 42,
-      getWidth: (feature) => 12 + feature.properties.riskIntensity * 20,
-      getColor: (feature) =>
-        scaleColorAlpha(midColor, 0.65 + feature.properties.riskIntensity * 0.35),
-      extensions: [SHARED_FLOOD_FLOW_EXTENSION],
-      floodTime: elapsedSeconds,
-      floodFlowSpeed: profile.flowSpeed,
-      floodPulseStrength: profile.pulseStrength,
-    }),
-    new PathLayer<RoadFloodFeature, FloodFlowLayerProps>({
-      ...sharedProps,
-      id: 'flood-flow-core',
-      widthScale: profile.widthMultiplier,
-      widthMinPixels: 2.5,
-      widthMaxPixels: 20,
-      getWidth: (feature) => 5 + feature.properties.riskIntensity * 9,
-      getColor: (feature) =>
-        scaleColorAlpha(coreColor, 0.7 + feature.properties.riskIntensity * 0.3),
-      extensions: [SHARED_FLOOD_FLOW_EXTENSION],
-      floodTime: elapsedSeconds,
-      floodFlowSpeed: profile.flowSpeed * 1.35,
-      floodPulseStrength: profile.pulseStrength * 1.1,
-    }),
-  ]
+/**
+ * Camadas estáticas por trecho (B-27, DEC-15): azul por degrau, depois o vermelho com contorno claro.
+ * Nada anima e nada depende do nível da cena.
+ */
+function buildFloodLayers(
+  visuals: readonly SegmentVisual[],
+): PathLayer<FloodStroke, InterleavedLayerProps>[] {
+  const layers: PathLayer<FloodStroke, InterleavedLayerProps>[] = []
+  for (const step of [1, 2, 3] as const) {
+    const blue = visuals.filter((visual) => visual.kind === 'azul' && visual.step === step)
+    if (blue.length > 0) {
+      layers.push(strokeLayer(`flood-blue-${step}`, toStrokes(blue), blue[0]?.minWidthPixels ?? 0))
+    }
+  }
+  const red = visuals.filter((visual) => visual.kind === 'vermelho')
+  if (red.length > 0) {
+    const strokes = toStrokes(red)
+    const minWidthPixels = Math.min(...red.map((visual) => visual.minWidthPixels))
+    layers.push(
+      strokeLayer('flood-red-casing', strokes, minWidthPixels, {
+        color: RED_CASING_COLOR,
+        extraMeters: RED_CASING_EXTRA_METERS,
+      }),
+      strokeLayer('flood-red', strokes, minWidthPixels),
+    )
+  }
+  return layers
+}
+
+function buildFloodMarkerElement(marker: FloodMarker): HTMLDivElement {
+  const root = document.createElement('div')
+  root.className = cn('player-flood-marker', marker.blocked && 'player-flood-marker--blocked')
+  root.setAttribute('role', 'img')
+  root.setAttribute('aria-label', marker.blocked ? 'Alagamento intransitável' : 'Alagamento')
+  if (marker.blocked) {
+    const bar = document.createElement('span')
+    bar.className = 'player-flood-marker__bar'
+    bar.setAttribute('aria-hidden', 'true')
+    root.appendChild(bar)
+  }
+  return root
 }
 
 export interface PlayerTargetPin {
@@ -177,8 +115,11 @@ export interface PlayerTargetPin {
 export interface FloodGenerativeMapProps {
   camera: PlayerCamera
   roads: RoadFloodFeatureCollection
+  /** Só para inspeção (`data-severity-level`): o desenho depende do trecho, não da cena. */
   severityLevel: SeverityLevel
   format: PlayerFormat
+  /** Ocorrências localizadas (PR 5A): posição do marcador no trecho vermelho. */
+  occurrences?: readonly LocatedFloodingPoint[]
   targetPin?: PlayerTargetPin
   className?: string
 }
@@ -212,6 +153,7 @@ export function FloodGenerativeMap({
   roads,
   severityLevel,
   format,
+  occurrences,
   targetPin,
   className,
 }: FloodGenerativeMapProps) {
@@ -219,15 +161,16 @@ export function FloodGenerativeMap({
   const mapRef = useRef<MapLibreMap | null>(null)
   const overlayRef = useRef<MapboxOverlay | null>(null)
   const targetMarkerRef = useRef<Marker | null>(null)
-  const rafIdRef = useRef<number | null>(null)
+  const floodMarkersRef = useRef<Marker[]>([])
 
   const targetLon = targetPin?.coordinates[0]
   const targetLat = targetPin?.coordinates[1]
   const targetLabel = targetPin?.label
 
-  const activeFloodFeatures = useMemo(
-    () => roads.features.filter((feature) => feature.properties.riskIntensity > 0),
-    [roads.features],
+  const visuals = useMemo(() => buildSegmentVisuals(roads.features), [roads.features])
+  const floodMarkers = useMemo(
+    () => buildFloodMarkers(visuals, occurrences),
+    [visuals, occurrences],
   )
 
   useEffect(() => {
@@ -261,13 +204,13 @@ export function FloodGenerativeMap({
     resizeObserver.observe(container)
 
     return () => {
-      if (rafIdRef.current !== null) {
-        cancelAnimationFrame(rafIdRef.current)
-        rafIdRef.current = null
-      }
       resizeObserver.disconnect()
       targetMarkerRef.current?.remove()
       targetMarkerRef.current = null
+      for (const marker of floodMarkersRef.current) {
+        marker.remove()
+      }
+      floodMarkersRef.current = []
       try {
         map.removeControl(overlay)
       } catch {
@@ -325,97 +268,35 @@ export function FloodGenerativeMap({
     if (!overlay) {
       return
     }
+    overlay.setProps({ layers: buildFloodLayers(visuals) })
+  }, [visuals])
 
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current)
-      rafIdRef.current = null
-    }
-
-    if (severityLevel === 0 || activeFloodFeatures.length === 0) {
-      overlay.setProps({ layers: [] })
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) {
       return
     }
 
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-    if (prefersReducedMotion) {
-      overlay.setProps({
-        layers: buildFloodLayers(activeFloodFeatures, severityLevel, 0, true),
-      })
-      return
-    }
-
-    let startMs: number | null = null
-    let isDisposed = false
-
-    const renderFrame = (timestampMs: number) => {
-      if (isDisposed || document.hidden) {
-        rafIdRef.current = null
-        return
-      }
-
-      if (startMs === null) {
-        startMs = timestampMs
-      }
-
-      const elapsedSeconds = (timestampMs - startMs) / 1000
-      overlay.setProps({
-        layers: buildFloodLayers(activeFloodFeatures, severityLevel, elapsedSeconds, false),
-      })
-      rafIdRef.current = requestAnimationFrame(renderFrame)
-    }
-
-    const handleVisibilityChange = () => {
-      if (isDisposed) {
-        return
-      }
-
-      if (document.hidden) {
-        if (rafIdRef.current !== null) {
-          cancelAnimationFrame(rafIdRef.current)
-          rafIdRef.current = null
-        }
-        return
-      }
-
-      if (rafIdRef.current === null) {
-        rafIdRef.current = requestAnimationFrame(renderFrame)
-      }
-    }
-
-    overlay.setProps({
-      layers: buildFloodLayers(activeFloodFeatures, severityLevel, 0, false),
-    })
-
-    if (!document.hidden) {
-      rafIdRef.current = requestAnimationFrame(renderFrame)
-    }
-
-    document.addEventListener('visibilitychange', handleVisibilityChange)
+    floodMarkersRef.current = floodMarkers.map((floodMarker) =>
+      new Marker({ element: buildFloodMarkerElement(floodMarker), anchor: 'center' })
+        .setLngLat(floodMarker.position)
+        .addTo(map),
+    )
 
     return () => {
-      isDisposed = true
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-      if (rafIdRef.current !== null) {
-        cancelAnimationFrame(rafIdRef.current)
-        rafIdRef.current = null
+      for (const marker of floodMarkersRef.current) {
+        marker.remove()
       }
+      floodMarkersRef.current = []
     }
-  }, [activeFloodFeatures, severityLevel])
+  }, [floodMarkers])
 
   return (
     <div
       className={cn('relative h-full w-full overflow-hidden bg-player-paper', className)}
       data-severity-level={severityLevel}
     >
-      <div
-        ref={containerRef}
-        className="h-full w-full"
-        data-testid="flood-generative-map-canvas"
-      />
+      <div ref={containerRef} className="h-full w-full" data-testid="flood-generative-map-canvas" />
       <div className="pointer-events-none absolute bottom-2 left-2 z-10 rounded bg-player-telemetry-bg px-1.5 py-0.5 text-[10px] font-medium text-player-ink-muted shadow-xs">
         © OpenStreetMap • OpenFreeMap
       </div>
