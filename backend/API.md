@@ -120,7 +120,8 @@ Lista o catálogo inicial de 12 regiões monitoradas na Capital de São Paulo (`
   - **Simulação por trecho (PR 4D, B-45):** `simulate` também aceita `probable-target`, `probable-neighbor`, `confirmed-impassable-target` e `confirmed-neighbor-outside-radius`. Em vez do atalho de preset, injeta um estado num **trecho real** da cena, que passa pelo mesmo `decideSceneLevel`, pela mesma mancha e pelos mesmos textos. As ocorrências e os prováveis reais do momento ficam de fora, e a simulação não alimenta a estabilidade real. O primeiro item de `reasons` diz o trecho escolhido ("Simulação por trecho (modo): via, a N m").
     - `probable-target` / `probable-neighbor`: provável (`ALERTA`, "CHUVA INTENSA AGORA") num trecho **crônico** da via alvo ou de uma vizinha a até 300 m, como o provável real (B-23);
     - `confirmed-impassable-target`: intransitável no trecho da via alvo a até 300 m (`CRITICO`, mancha `riskIntensity = 1`);
-    - `confirmed-neighbor-outside-radius`: intransitável numa vizinha visível fora do raio (`ATENCAO`, "ALAGAMENTO A X KM").
+    - `confirmed-neighbor-outside-radius`: intransitável numa vizinha visível fora do raio (`ATENCAO`, "ALAGAMENTO A X KM");
+    - **PR 5A (B-25):** `confirmed-passable-target` (transitável no trecho da via alvo a até 300 m, `ALERTA`), `confirmed-impassable-neighbor` (intransitável numa vizinha a até 300 m, `CRITICO`) e `probable-target-with-outside-occurrence` (provável crônico na via alvo **e** intransitável numa vizinha visível fora do raio: `ALERTA` pela chuva, com `decision.visibleOccurrence` preenchido). O último exige os dois trechos e o histórico de crônicos; sem eles, `400`.
     - Vale no Player (`/v1/player/scene`), no clique preparado e em `by-coordinates` a até 30 m de um ponto preparado. **Região, coordenada sem ponto preparado ou cena sem trecho que sirva** (ex.: provável sem trecho crônico) retornam `400 Bad Request`.
 
 #### `GET /v1/alerts/regions` — descontinuado (DEC-25)
@@ -276,6 +277,12 @@ Retorna a decisão detalhada de risco para uma região específica (ex.: `zona-o
 - **Campos da etapa 4 (aditivos, PR 4D):**
   - `coverage`: `{ prepared, pilotHistory, stationWithinRadius, cemadenWithinRadius }` (o último desde o PR 4E), a cobertura das evidências da decisão (acima, em "Motor de Classificação de Risco"). Também em `decision.coverage` da cena;
   - `flooding.probableSegments` também sai em `by-coordinates` a até 30 m de um ponto preparado e na simulação por trecho; nas regiões continua vazio.
+
+- **Campos da etapa 5 (aditivos, PR 5A, B-25):** o nível, `evidenceOrigin` e `sceneDriver.kind` não mudam; só ganham contexto para os textos e a peça:
+  - `sceneDriver.onTarget` (`boolean`): a via citada é a via alvo do ponto (mesmo critério da escolha do motivo). `false` nos motivos sem via (`chuva_*`, `previsao`, `sem_risco`);
+  - `sceneDriver.withinRadius` (`boolean | null`): a ocorrência ou o provável citado está a até 300 m. `null` sem posição (aproximada) ou sem via. Uma ocorrência no raio com validade reduzida (`prazo_esgotado`/`rebaixado`) sai com `kind: 'ocorrencia_fora_do_raio'` e `withinRadius: true`: o título não deve dizer "A 0,0 KM" (corrigido no PR 5D);
+  - `decision.visibleOccurrence` (`object | null`): a ocorrência no trecho que só garante ATENÇÃO (fora do raio e visível, ou rebaixada no raio), escolhida pelo mesmo critério do motivo (via alvo → mais próxima → mais dias em 5 anos), **mesmo quando a chuva decide o nível** (provável ou modelo + observação em ALERTA). Campos: `streetName`, `otherStreetsCount`, `distanceMeters`, `startedAt`, `passable`, `onTarget`, `withinRadius`. `null` sem ocorrência assim e nos presets de `simulate`;
+  - `flooding.locatedPoints[].location` ganha `withinRadius` (`boolean | null`), `visible` (`boolean | null`, dentro do quadro de algum formato), `position` (`[lon, lat] | null`, a posição no trecho) e `bearingDegrees` (`0`–`360` a partir do norte, do ponto até a ocorrência, inteiro). Todos `null` na aproximada.
 
 #### `GET /v1/alerts/by-coordinates?lat=&lon=`
 Decisão hiperlocal para qualquer coordenada (`lat` entre `-90` e `90`, `lon` entre `-180` e `180`):
