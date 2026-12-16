@@ -19,6 +19,7 @@ import { BadRequestError, NotFoundError } from '../../utils/application-error.js
 import { PilotRoadIndex } from '../history/locate-cge-occurrence.js'
 import type { SceneOccurrenceScope } from '../segments/locate-live-occurrences.js'
 import type { SceneSegment } from '../segments/probable-segments.js'
+import type { SegmentSimulationMode } from './alert-types.js'
 import { GetLocationAlertService } from './get-location-alert-service.js'
 
 function createStubProviders() {
@@ -612,7 +613,7 @@ describe('GetLocationAlertService', () => {
         segment('distante', { streetName: 'Rua Distante', onTarget: false, distanceMeters: 1180, floodDays5y: 0 }),
       ],
     }
-    const run = (simulate: 'probable-target' | 'probable-neighbor' | 'confirmed-impassable-target' | 'confirmed-neighbor-outside-radius') =>
+    const run = (simulate: SegmentSimulationMode) =>
       service.execute({ ...coordinates, simulate, scene: { occurrenceScope: scope } })
 
     const probableTarget = await run('probable-target')
@@ -635,6 +636,17 @@ describe('GetLocationAlertService', () => {
     expect(outside).toMatchObject({ severityLevel: 1, evidenceOrigin: 'confirmado' })
     expect(outside.flooding.nearbyPoints).toEqual([])
     expect(outside.flooding.locatedPoints[0]?.location).toMatchObject({ distanceMeters: 1180, effect: 'atencao' })
+
+    // B-25: provável na via alvo + intransitável visível fora do raio. A chuva decide o nível e o
+    // motivo; a ocorrência sai em visibleOccurrence, sem mudar nada da decisão.
+    const combined = await run('probable-target-with-outside-occurrence')
+    expect(combined).toMatchObject({
+      severityLevel: 2,
+      evidenceOrigin: 'provavel',
+      sceneDriver: { kind: 'provavel', streetName: 'Avenida Alvo', onTarget: true },
+      visibleOccurrence: { streetName: 'Rua Distante', distanceMeters: 1180, passable: false, withinRadius: false },
+    })
+    expect(probableTarget.visibleOccurrence).toBeNull()
 
     // Cobertura: sem trechos no índice da cena, mas com histórico do piloto.
     expect(impassable.coverage).toMatchObject({ prepared: false, pilotHistory: true })
