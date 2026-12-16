@@ -807,6 +807,7 @@ export class GetLocationAlertService {
       reasons: evaluation.reasons,
       evidenceOrigin: evaluation.evidenceOrigin,
       sceneDriver: evaluation.sceneDriver,
+      visibleOccurrence: evaluation.visibleOccurrence,
       signals: evaluation.signals,
       display,
       forecast,

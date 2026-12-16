@@ -1,6 +1,6 @@
 import type { FloodingPoint } from '../../providers/flooding-monitor-provider.js'
 import { normalizeRegionText } from '../../repositories/region-repository.js'
-import { getDistanceInMeters } from '../../utils/location.js'
+import { getBearingDegrees, getDistanceInMeters } from '../../utils/location.js'
 import { normalizeStreetName, streetsMatch } from '../../utils/street-name.js'
 import type {
   LiveOccurrenceLocation,
@@ -47,6 +47,14 @@ export interface SceneOccurrenceScope {
   sceneSegments?: readonly SceneSegment[]
 }
 
+/** Ocorrência sem posição (aproximada, fora do piloto ou região). */
+const NO_POSITION = {
+  withinRadius: null,
+  visible: null,
+  position: null,
+  bearingDegrees: null,
+} as const
+
 /** Teto por grau da ocorrência no trecho a até o raio: intransitável até CRÍTICO. */
 function trechoCeiling(point: FloodingPoint): SeverityLevel {
   return point.passable ? 2 : 3
@@ -81,6 +89,7 @@ function approximateLocation(point: FloodingPoint, scope: SceneOccurrenceScope):
     ceiling: inNeighborhood ? 1 : 0,
     effect: inNeighborhood ? 'atencao' : 'tecnica',
     validity: 'vigente',
+    ...NO_POSITION,
   }
 }
 
@@ -92,6 +101,7 @@ function outsideLocation(): LiveOccurrenceLocation {
     ceiling: 0,
     effect: 'tecnica',
     validity: 'vigente',
+    ...NO_POSITION,
   }
 }
 
@@ -126,6 +136,15 @@ export function locateLiveOccurrence(point: FloodingPoint, scope: SceneOccurrenc
   )
   const position = indexedPoint.projection.toPlanar([location.longitude, location.latitude])
   const segmentId = nearestSegmentId(scope.roadIndex.matchRoads(indexedPoint, point.street), position)
+  const visible = segmentId !== null && scope.visibleSegmentIds.has(segmentId)
+  // Posição e rumo (B-25): para o marcador no mapa e o indicador fora do quadro (B-29).
+  const positionDetails = {
+    visible,
+    position: [location.longitude, location.latitude] as [number, number],
+    bearingDegrees: Math.round(
+      getBearingDegrees(scope.latitude, scope.longitude, location.latitude, location.longitude),
+    ),
+  }
   if (distanceMeters <= radius) {
     return {
       quality: 'trecho',
@@ -134,11 +153,12 @@ export function locateLiveOccurrence(point: FloodingPoint, scope: SceneOccurrenc
       ceiling: trechoCeiling(point),
       effect: 'eleva',
       validity: 'vigente',
+      withinRadius: true,
+      ...positionDetails,
     }
   }
   // Fora do raio, só o confirmado visível (trecho no quadro fixo) garante ATENÇÃO; o resto da área
   // avaliada fica na aba técnica.
-  const visible = segmentId !== null && scope.visibleSegmentIds.has(segmentId)
   return {
     quality: 'trecho',
     distanceMeters,
@@ -146,6 +166,8 @@ export function locateLiveOccurrence(point: FloodingPoint, scope: SceneOccurrenc
     ceiling: visible ? 1 : 0,
     effect: visible ? 'atencao' : 'tecnica',
     validity: 'vigente',
+    withinRadius: false,
+    ...positionDetails,
   }
 }
 
@@ -172,6 +194,7 @@ export function locateRegionOccurrences(
         ceiling: 1,
         effect: 'atencao',
         validity: 'vigente',
+        ...NO_POSITION,
       },
     }))
 }

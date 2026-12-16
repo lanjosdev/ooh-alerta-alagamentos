@@ -25,6 +25,10 @@ function located(
       ceiling: passable ? 2 : 3,
       effect: 'eleva',
       validity: 'vigente',
+      withinRadius: true,
+      visible: true,
+      position: null,
+      bearingDegrees: null,
       ...options.location,
     },
   }

@@ -11,6 +11,10 @@ export const simulationModeSchema = z.enum([
   'probable-neighbor',
   'confirmed-impassable-target',
   'confirmed-neighbor-outside-radius',
+  // B-25: casos da matriz de títulos da etapa 5 (DEC-14 revista).
+  'confirmed-passable-target',
+  'confirmed-impassable-neighbor',
+  'probable-target-with-outside-occurrence',
 ])
 
 export const isoDateSchema = z
@@ -194,6 +198,9 @@ const floodingPointSchema = z.object({
   passable: z.boolean(),
 })
 
+/** Coordenada `[lon, lat]`. */
+const coordPairSchema = z.tuple([z.number(), z.number()])
+
 /** Ocorrência localizada na área da cena, com o efeito no nível (B-18/B-19, DEC-11). */
 const locatedFloodingPointSchema = floodingPointSchema.extend({
   location: z.object({
@@ -203,6 +210,11 @@ const locatedFloodingPointSchema = floodingPointSchema.extend({
     ceiling: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
     effect: z.enum(['eleva', 'atencao', 'tecnica']),
     validity: z.enum(['vigente', 'prazo_esgotado', 'rebaixado']),
+    // B-25: posição para o marcador e o indicador fora do quadro; null sem posição.
+    withinRadius: z.boolean().nullable(),
+    visible: z.boolean().nullable(),
+    position: coordPairSchema.nullable(),
+    bearingDegrees: z.number().min(0).max(360).nullable(),
   }),
 })
 
@@ -261,6 +273,21 @@ export const sceneDriverSchema = z.object({
   neighborhood: z.string().nullable(),
   startedAt: z.string().nullable(),
   passable: z.boolean().nullable(),
+  /** B-25: a via citada é a via alvo ("nesta via"). */
+  onTarget: z.boolean(),
+  /** B-25: a posição citada está a até o raio; null sem posição. */
+  withinRadius: z.boolean().nullable(),
+})
+
+/** Ocorrência visível que só garante ATENÇÃO, mesmo com a chuva decidindo o nível (B-25). */
+export const visibleOccurrenceSchema = z.object({
+  streetName: z.string(),
+  otherStreetsCount: z.number().int().min(0),
+  distanceMeters: z.number().nullable(),
+  startedAt: z.string().nullable(),
+  passable: z.boolean(),
+  onTarget: z.boolean(),
+  withinRadius: z.boolean().nullable(),
 })
 
 export const sceneSignalsSchema = z.object({
@@ -301,6 +328,7 @@ export const oohAlertDecisionSchema = z.object({
   reasons: z.array(z.string()),
   evidenceOrigin: evidenceOriginSchema.nullable(),
   sceneDriver: sceneDriverSchema,
+  visibleOccurrence: visibleOccurrenceSchema.nullable(),
   signals: sceneSignalsSchema,
   display: z.object({
     headline: z.string(),

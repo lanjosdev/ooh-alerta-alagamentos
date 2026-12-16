@@ -10,6 +10,7 @@ import type {
   SceneDriverKind,
   SceneSignals,
   SeverityLevel,
+  VisibleOccurrence,
 } from '../alerts/alert-types.js'
 
 /** Ocorrência como entra na decisão: grau, efeito e teto por localização (DEC-11). */
@@ -20,6 +21,8 @@ export interface SceneOccurrence {
   quality: 'trecho' | 'aproximada' | null
   distanceMeters: number | null
   segmentIds: readonly string[]
+  /** A posição está a até o raio (antes da validade); null sem posição. */
+  withinRadius: boolean | null
 }
 
 /** Contexto da cena para escolher a via citada (DEC-14); ausente nas regiões. */
@@ -45,6 +48,11 @@ export interface SceneLevelDecision {
   elevating: readonly SceneOccurrence[]
   /** Ocorrências ativas que só garantem ATENÇÃO. */
   attentionOnly: readonly SceneOccurrence[]
+  /**
+   * Ocorrência no trecho, visível, que só garante ATENÇÃO, mesmo quando a chuva decide o nível
+   * (B-25); null sem nenhuma.
+   */
+  visibleOccurrence: VisibleOccurrence | null
 }
 
 const NO_DRIVER_DETAILS = {
@@ -55,6 +63,8 @@ const NO_DRIVER_DETAILS = {
   neighborhood: null,
   startedAt: null,
   passable: null,
+  onTarget: false,
+  withinRadius: null,
 } as const
 
 /** Motivo sem ocorrência citada (sinais de chuva, NORMAL ou simulação). */
@@ -124,6 +134,32 @@ function occurrenceDriver(
     neighborhood: chosen.point.neighborhood || null,
     startedAt: startedAt(chosen.point),
     passable: chosen.point.passable,
+    onTarget: isOnTarget(chosen, context),
+    withinRadius: chosen.withinRadius,
+  }
+}
+
+/**
+ * Ocorrência visível que só garante ATENÇÃO (no trecho fora do raio, ou no raio com validade
+ * reduzida), pelo critério da via citada. Independe do que decidiu o nível.
+ */
+function visibleOccurrenceOf(
+  attentionOnly: readonly SceneOccurrence[],
+  context: SceneDriverContext | undefined,
+): VisibleOccurrence | null {
+  const onSegment = attentionOnly.filter((entry) => entry.quality === 'trecho')
+  const driver = occurrenceDriver('ocorrencia_fora_do_raio', onSegment, context)
+  if (driver.streetName === null || driver.passable === null) {
+    return null
+  }
+  return {
+    streetName: driver.streetName,
+    otherStreetsCount: driver.otherStreetsCount,
+    distanceMeters: driver.distanceMeters,
+    startedAt: driver.startedAt,
+    passable: driver.passable,
+    onTarget: driver.onTarget,
+    withinRadius: driver.withinRadius,
   }
 }
 
@@ -151,6 +187,8 @@ function probableDriver(segments: readonly ProbableSegment[]): SceneDriver {
     otherStreetsCount: Math.max(0, streets.size - 1),
     locationQuality: 'trecho',
     distanceMeters: Math.round(chosen.distanceMeters),
+    onTarget: chosen.onTarget,
+    withinRadius: chosen.withinRadius,
   }
 }
 
@@ -223,5 +261,12 @@ export function decideSceneLevel(input: DecideSceneLevelInput): SceneLevelDecisi
     )
   }
 
-  return { level, origin, driver, elevating, attentionOnly }
+  return {
+    level,
+    origin,
+    driver,
+    elevating,
+    attentionOnly,
+    visibleOccurrence: visibleOccurrenceOf(attentionOnly, context),
+  }
 }

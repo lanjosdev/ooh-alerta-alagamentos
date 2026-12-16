@@ -46,6 +46,7 @@ function makeDecision(
     simulated: false,
     evidenceOrigin: 'confirmado',
     sceneDriver: signalSceneDriver('ocorrencia'),
+    visibleOccurrence: null,
     signals: { model: false, localObservation: false },
     reasons: ['Alagamento ativo'],
     display: {
