@@ -178,7 +178,7 @@ Consequência: dois pontos vizinhos que mostram o mesmo trecho desenham esse tre
 - o grau vem do próprio trecho (crônico, GeoSampa, ocorrência);
 - nem o nível da cena nem a força da chuva mudam o desenho do trecho.
 
-**No PR 4A**, o `riskIntensity` do payload passou a ser fixo pelo grau da ocorrência (`CONFIRMED_RISK_INTENSITY`: transitável 0,7, intransitável 1), sem o antigo `SEVERITY_BASE` que somava o nível da cena: a mesma ocorrência tem o mesmo valor em ATENÇÃO, ALERTA ou CRÍTICO. O frontend ainda aplica o nível da cena no desenho (`SEVERITY_VISUAL_PROFILES` em `FloodGenerativeMap.tsx`: largura, brilho e pulso por nível, cor ciano); isso sai no B-27 (etapa 5), junto com o desenho em vermelho e azul.
+**No PR 4A**, o `riskIntensity` do payload passou a ser fixo pelo grau da ocorrência (`CONFIRMED_RISK_INTENSITY`: transitável 0,7, intransitável 1), sem o antigo `SEVERITY_BASE` que somava o nível da cena: a mesma ocorrência tem o mesmo valor em ATENÇÃO, ALERTA ou CRÍTICO. **No PR 5B (B-27)**, o frontend deixou de aplicar o nível da cena: o desenho sai só do `segmentState` de cada trecho (azul em 3 degraus no trecho baixo, vermelho no confirmado), sem animação. Valores em [docs/04 §3.4.1](./04-escopo-alertas-vias-vizinhas.md).
 
 ---
 

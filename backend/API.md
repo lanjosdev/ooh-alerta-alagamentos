@@ -377,8 +377,8 @@ Orquestra a cena completa pronta para o Player Criativo DOOH (`PlayerSceneData`)
   - `evidenceOrigin`: `confirmado`, `provavel`, `previsao` ou `null` (sem risco);
   - `propensity`: `{ chronic, floodDays5y, susceptibilityGrade }`, a propensão estática. `chronic` é `true` com ≥ 3 dias com alagamento em 5 anos no trecho, `false` com 1 ou 2, `null` sem registro ou fora da base histórica (C11). Os dias vêm da base histórica até a véspera do dia da cena, iguais para o ponto salvo e o clique preparado. `null` nas vias sem `segmentId`.
 
-  O `riskIntensity` continua só no confirmado; o desenho do risco em azul fica para o B-27.
-- **Força da mancha pelo grau, não pela cena (docs/11 §4.1):** `riskIntensity` é fixo pelo grau da ocorrência: `0.7` transitável, `1` intransitável (intransitável prevalece no mesmo trecho). A mesma ocorrência tem o mesmo valor em ATENÇÃO, ALERTA ou CRÍTICO. O frontend ainda aplica o nível da cena no desenho até o B-27.
+  O `riskIntensity` continua só no confirmado e fica **descontinuado em favor de `segmentState`**: desde o PR 5B (B-27), o Player desenha pelo `segmentState` e só usa o `riskIntensity` em respostas sem estado por trecho. O campo segue calculado; a remoção fica para depois dos feeds e do F-01.
+- **Força da mancha pelo grau, não pela cena (docs/11 §4.1):** `riskIntensity` é fixo pelo grau da ocorrência: `0.7` transitável, `1` intransitável (intransitável prevalece no mesmo trecho). A mesma ocorrência tem o mesmo valor em ATENÇÃO, ALERTA ou CRÍTICO. Desde o PR 5B, o frontend também não aplica o nível da cena no desenho.
 
 - **Trechos e parte fixa (etapa 2, B-12, B-21, B-22, B-32):** catálogo e clique livre passam pelo mesmo serviço de preparação.
   - Cada item de `roads.features` é um **trecho** de até 250 m com `segmentId`, `role` (`alvo`/`vizinho`), `distanceMeters` (do ponto até a linha), `inFrame` e `susceptibility` (`null` fora de mancha; senão `grade` `alto`/`moderado`, `returnPeriods`, `maxDepthMeters` e `lowStretches`, o recorte do trecho baixo). `inGeoSampaZone` = `susceptibility !== null`. Os campos novos são opcionais no schema (retrocompatível).
