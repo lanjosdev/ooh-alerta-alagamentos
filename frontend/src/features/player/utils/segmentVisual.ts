@@ -45,11 +45,16 @@ const BLUE_STEPS: Readonly<Partial<Record<SegmentState, BlueStep>>> = {
   provavel: 3,
 }
 
-function bluePaths(feature: RoadFloodFeature): LonLat[][] {
+function bluePaths(feature: RoadFloodFeature, step: BlueStep): LonLat[][] {
+  // O provável vem do histórico de ocorrências do trecho, não da mancha GeoSampa: o trecho inteiro,
+  // de até 250 m (decidido em 17/12/2026).
+  if (step === 3) {
+    return [feature.geometry.coordinates]
+  }
   const lowStretches = feature.properties.susceptibility?.lowStretches?.coordinates ?? []
   const stretches = lowStretches.filter((line) => line.length >= 2)
-  // Sem recorte do trecho baixo (crônico sem mancha GeoSampa, provável), o trecho inteiro, de até
-  // 250 m (decidido em 16/12/2026).
+  // Risco sem recorte do trecho baixo (crônico sem mancha GeoSampa): o trecho inteiro (decidido em
+  // 16/12/2026).
   return stretches.length > 0 ? stretches : [feature.geometry.coordinates]
 }
 
@@ -58,7 +63,7 @@ function blueVisual(feature: RoadFloodFeature, step: BlueStep): SegmentVisual {
     kind: 'azul',
     step,
     segmentId: feature.properties.segmentId ?? null,
-    paths: bluePaths(feature),
+    paths: bluePaths(feature, step),
     color: BLUE_STEP_COLORS[step],
     widthMeters: BLUE_STEP_WIDTH_METERS[step],
     minWidthPixels: BLUE_MIN_WIDTH_PIXELS,

@@ -95,16 +95,25 @@ describe('segmentVisualOf (B-27, B-22)', () => {
     expect(steps[0]?.color).toEqual(BLUE_STEP_COLORS[1])
   })
 
-  it('pinta o azul só no trecho baixo e, sem recorte, o trecho inteiro', () => {
+  it('pinta o risco só no trecho baixo e, sem recorte, o trecho inteiro', () => {
     expect(
       segmentVisualOf(feature('risco_alto', { susceptibility: susceptibility(true) }))?.paths,
     ).toEqual([LOW_STRETCH])
-    expect(segmentVisualOf(feature('provavel', { susceptibility: null }))?.paths).toEqual([
-      SEGMENT_PATH,
-    ])
+    expect(
+      segmentVisualOf(feature('risco_moderado', { susceptibility: susceptibility(true) }))?.paths,
+    ).toEqual([LOW_STRETCH])
     expect(
       segmentVisualOf(feature('risco_alto', { susceptibility: susceptibility(false) }))?.paths,
     ).toEqual([SEGMENT_PATH])
+  })
+
+  it('pinta o provável no trecho inteiro, mesmo com trecho baixo recortado', () => {
+    expect(
+      segmentVisualOf(feature('provavel', { susceptibility: susceptibility(true) }))?.paths,
+    ).toEqual([SEGMENT_PATH])
+    expect(segmentVisualOf(feature('provavel', { susceptibility: null }))?.paths).toEqual([
+      SEGMENT_PATH,
+    ])
   })
 
   it('desenha o confirmado em vermelho no trecho inteiro, mais largo que o provável', () => {

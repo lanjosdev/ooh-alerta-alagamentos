@@ -132,7 +132,8 @@ Hoje a mancha **não diferencia** alerta de risco (presumido) de ocorrência rea
 
 **Entregue no PR 5B (16/12/2026, B-27 e B-22 desenho)**, em `frontend/src/features/player/utils/segmentVisual.ts` (módulo puro, sem deck.gl) e constantes em `styles/mapStyles.ts`. Valores iniciais, a validar em quadro real (DEC-13):
 - azul em 3 degraus: moderado 25% (`BLUE_OPACITY_FLOOR`), alto 58%, provável 96%, com o tom escurecendo e a largura de 10, 12 e 14 m (mínimo de 3 px);
-- o azul pinta o `lowStretches`; **trecho sem recorte** (crônico sem mancha GeoSampa, provável sem mancha, resposta sem `susceptibility`) é desenhado **inteiro**, até 250 m (decidido em 16/12/2026);
+- o azul do **risco** pinta o `lowStretches`; **trecho sem recorte** (crônico sem mancha GeoSampa, resposta sem `susceptibility`) é desenhado **inteiro**, até 250 m (decidido em 16/12/2026);
+- o **provável** é sempre desenhado no **trecho inteiro**, mesmo com recorte: ele vem do histórico de ocorrências do trecho, não da mancha GeoSampa, e o recorte curto virava um traço pequeno no quadro (decidido em 17/12/2026, depois da verificação na Marginal Tietê);
 - vermelho no trecho inteiro do confirmado, com contorno branco (+6 m): 18 m no transitável e 24 m no intransitável (mínimo de 5 e 7 px), sempre mais largo que o provável;
 - marcador estático no trecho vermelho, na posição da ocorrência (`location.position`, PR 5A) ou no meio do trecho; o intransitável tem marcador maior com a barra de bloqueio;
 - saíram o `SEVERITY_VISUAL_PROFILES`, o shader de fluxo, o pulso, o laço de `requestAnimationFrame` e o ciano: o mesmo trecho é desenhado igual em ATENÇÃO, ALERTA ou CRÍTICO;
